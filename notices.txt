@@ -26,4 +26,4 @@
 20	INTRODUCED=2026-11-07T14:59:16-08:00 GATE=golangci LINTER=dupl	Refresh historical duplicate findings after formatting changed their source ranges.
 21	INTRODUCED=2026-11-09T20:29:20-08:00 GATE=golangci PATTERN=.* UPGRADE=1	Apply the current formatters and baseline existing Golangci findings from the committed consumer revision. Later source changes remain subject to lint checks.
 22	INTRODUCED=2026-11-09T20:29:20-08:00 GATE=staticcheck-extra PATTERN=.* UPGRADE=1	Baseline existing custom analyzer findings from the committed consumer revision after formatting. Commit the generated baseline and applied notice records.
-23	INTRODUCED=2026-11-26T22:53:03-08:00 GATE=golangci LINTER=revive RULE=file-length-limit	Refresh historical file-length findings after blank lines left the line count.
+23	INTRODUCED=2026-11-26T22:53:03-08:00 GATE=golangci LINTER=revive RULE=file-length-limit	Refresh historical file-length findings after the rule stopped counting blank lines.
