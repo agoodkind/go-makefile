@@ -28,7 +28,17 @@ func (runner *Runner) run(ctx context.Context, options settings) int {
 		return 0
 	}
 
-	maximum, complete := runner.process(ctx, options, records, appliedFile, applied, lastSeen)
+	var changes appliedChanges
+	maximum, complete := runner.process(
+		ctx,
+		options,
+		records,
+		appliedFile,
+		applied,
+		lastSeen,
+		&changes,
+	)
+	runner.commitApplied(changes)
 	if !complete || options.gate != "" {
 		return 0
 	}
@@ -51,6 +61,7 @@ func (runner *Runner) process(
 	appliedFile string,
 	applied map[string]bool,
 	lastSeen int,
+	changes *appliedChanges,
 ) (int, bool) {
 	maximum := lastSeen
 
@@ -79,7 +90,7 @@ func (runner *Runner) process(
 
 		if options.gate != "" {
 			if isDirective && value.gate == options.gate && !applied[current.id] && automatic {
-				runner.apply(ctx, options, current, value, appliedFile, applied)
+				runner.apply(ctx, options, current, value, appliedFile, applied, changes)
 			}
 
 			continue
@@ -87,9 +98,9 @@ func (runner *Runner) process(
 
 		if isDirective && !applied[current.id] {
 			if automatic {
-				runner.apply(ctx, options, current, value, appliedFile, applied)
+				runner.apply(ctx, options, current, value, appliedFile, applied, changes)
 			} else {
-				recordFresh(current, appliedFile, applied)
+				recordFresh(current, appliedFile, applied, changes)
 			}
 		}
 
@@ -116,7 +127,12 @@ func reportCI(records []record, applied map[string]bool) {
 	}
 }
 
-func recordFresh(current record, path string, applied map[string]bool) {
+func recordFresh(
+	current record,
+	path string,
+	applied map[string]bool,
+	changes *appliedChanges,
+) {
 	if err := appendApplied(path, current.id); err != nil {
 		stderr(
 			"go-makefile notice #" + current.id + ": could not record applied notice in " + path +
@@ -127,4 +143,5 @@ func recordFresh(current record, path string, applied map[string]bool) {
 	}
 
 	applied[current.id] = true
+	changes.add(current.id, path)
 }

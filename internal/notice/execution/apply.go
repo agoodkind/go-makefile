@@ -15,6 +15,7 @@ func (runner *Runner) apply(
 	value directive,
 	appliedFile string,
 	applied map[string]bool,
+	changes *appliedChanges,
 ) {
 	if value.gate != "golangci" && value.gate != staticcheckGate {
 		stderr(
@@ -46,10 +47,7 @@ func (runner *Runner) apply(
 		baselinePath = envDefault("STATICCHECK_EXTRA_BASELINE", ".staticcheck-extra-baseline.txt")
 	}
 
-	stderr(
-		"go-makefile notice #" + current.id + ": wrote " + baselinePath +
-			". Review with 'git diff " + baselinePath + "' and commit it together with " + appliedFile + ".\n",
-	)
+	changes.add(current.id, appliedFile, baselinePath)
 }
 
 func (runner *Runner) applyScope(ctx context.Context, options settings, value directive) int {
