@@ -58,6 +58,63 @@ func TestRunNoticeRecordsDirectiveWhenAdoptionIsAfterNotice(t *testing.T) {
 	noticeGitAssertText(t, baselinePath, "# existing baseline\n")
 }
 
+func TestRunNoticeCommitsAppliedNoticeFile(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the Git fixture uses /dev/null")
+	}
+
+	environment := noticeGitEnvironment(t)
+	engine := gomk.BuiltTestEngine(t)
+	root := noticeGitRepository(t, environment, "2026-05-26T03:38:46Z")
+	unrelatedPath := filepath.Join(root, "unrelated.txt")
+	if err := os.WriteFile(unrelatedPath, []byte("staged before the notice\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	noticeGitCommand(t, root, environment, "add", "unrelated.txt")
+
+	noticesPath := filepath.Join(root, "notices.txt")
+	directive := "INTRODUCED=2026-05-25T19:38:46-07:00 GATE=golangci LINTER=revive RULE=file-length-limit"
+	if err := os.WriteFile(
+		noticesPath,
+		[]byte("1\t"+directive+"\tEnabled historical rule\n"),
+		0o644,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	command := exec.Command(engine, "notice")
+	command.Dir = root
+	command.Env = append(
+		environment,
+		"_GO_MK_NOTICES_FILE="+noticesPath,
+		"GO_MK_APPLIED_NOTICES=.go-mk-applied-notices",
+		"GOPROXY=off",
+		"GOSUMDB=off",
+	)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go-mk notice: %v\n%s", err, output)
+	}
+
+	subject := noticeGitOutput(t, root, environment, "log", "-1", "--format=%s")
+	if subject != "Apply go-makefile notice 1" {
+		t.Fatalf("HEAD subject = %q, want the notice commit\n%s", subject, output)
+	}
+
+	committed := noticeGitOutput(t, root, environment, "show", "--name-only", "--format=", "HEAD")
+	if committed != ".go-mk-applied-notices" {
+		t.Fatalf("HEAD files = %q, want only .go-mk-applied-notices", committed)
+	}
+
+	staged := noticeGitOutput(t, root, environment, "diff", "--cached", "--name-only")
+	if staged != "unrelated.txt" {
+		t.Fatalf("staged files = %q, want unrelated.txt left staged", staged)
+	}
+}
+
 func TestLegacyMakefileNoticePreservesEffectiveDate(t *testing.T) {
 	t.Parallel()
 
@@ -284,7 +341,6 @@ func noticeGitRepository(t *testing.T, environment []string, adoptionDate string
 		}
 	}
 
-	// The adoption detector reads bootstrap.mk rather than go.mod.
 	noticeGitCommand(t, root, environment, "add", "go.mod", "bootstrap.mk")
 	noticeGitCommand(
 		t,
@@ -309,6 +365,19 @@ func noticeGitCommand(t *testing.T, root string, environment []string, args ...s
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, output)
 	}
+}
+
+func noticeGitOutput(t *testing.T, root string, environment []string, args ...string) string {
+	t.Helper()
+	command := exec.Command("git", args...)
+	command.Dir = root
+	command.Env = environment
+	output, err := command.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+
+	return strings.TrimSpace(string(output))
 }
 
 func noticeGitAssertText(t *testing.T, path, expected string) {
