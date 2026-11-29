@@ -341,7 +341,6 @@ func noticeGitRepository(t *testing.T, environment []string, adoptionDate string
 		}
 	}
 
-	// The adoption detector reads bootstrap.mk rather than go.mod.
 	noticeGitCommand(t, root, environment, "add", "go.mod", "bootstrap.mk")
 	noticeGitCommand(
 		t,

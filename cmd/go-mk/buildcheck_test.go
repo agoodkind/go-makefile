@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"goodkind.io/go-makefile/internal/report"
@@ -385,7 +386,12 @@ func govulncheckProject(t *testing.T) (string, map[string]string) {
 
 func govulncheckCopyBinary(t *testing.T, directory string) {
 	t.Helper()
-	if err := copyFile(govulncheckTools(t), filepath.Join(directory, "govulncheck")); err != nil {
+	source := govulncheckTools(t)
+	// The fork lock prevents child processes from inheriting the writable scanner file.
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
+	if err := copyFile(source, filepath.Join(directory, "govulncheck")); err != nil {
 		t.Fatalf("copy real govulncheck: %v", err)
 	}
 }
