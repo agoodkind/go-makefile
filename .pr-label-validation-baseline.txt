@@ -1,1 +1,0 @@
-This file exercises the PR label check on GitHub.
