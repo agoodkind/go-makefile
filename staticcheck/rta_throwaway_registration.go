@@ -10,6 +10,14 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	gracefulStopMethodName      = "GracefulStop"
+	listenAndServeTLSMethodName = "ListenAndServeTLS"
+	registrationFuncsFlag       = "registration_funcs"
+	serveTLSMethodName          = "ServeTLS"
+	serverConstructorsFlag      = "server_constructors"
+)
+
 // RTAThrowawayRegistrationAnalyzer flags a deadcode RTA bypass shape
 // where a server is constructed only so a Register*Server call drags
 // the receiver type's method set into the SSA call graph, after which

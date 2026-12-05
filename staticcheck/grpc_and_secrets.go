@@ -7,6 +7,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	contextTypeName = "Context"
+	serverTypeName  = "Server"
+)
+
 // GrpcHandlerWithoutPeerEnrichmentAnalyzer warns when a gRPC handler
 // method does NOT enrich its slog calls with peer information from
 // the incoming context (peer.FromContext, metadata.FromIncomingContext).

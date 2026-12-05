@@ -7,6 +7,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const execPackageName = "exec"
+
 // MissingBoundaryLogAnalyzer requires structured logging at process,
 // request, external-call, and state-mutation boundaries.
 var MissingBoundaryLogAnalyzer = &analysis.Analyzer{

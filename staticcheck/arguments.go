@@ -13,6 +13,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	newline                    = "\n"
+	resolveArgumentSourceError = "resolve argument source: %w"
+)
+
 const minimumWrappedArguments = 2
 
 var errArgumentSource = errors.New("provide a Go source file")

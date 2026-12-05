@@ -8,6 +8,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	warnLevelName    = "LevelWarn"
+	wrapFunctionName = "Wrap"
+)
+
 // WrappedErrorWithoutSlogAnalyzer flags any function that returns a
 // wrapped error (typically `fmt.Errorf("...: %w", err)`) without
 // also emitting a structured slog event for the same error in the

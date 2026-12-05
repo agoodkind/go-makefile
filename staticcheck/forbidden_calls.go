@@ -8,6 +8,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const initFunctionName = "init"
+
 // OsExitOutsideMainAnalyzer flags [os.Exit] calls outside main() and
 // init(). Production code should return an error up to a single
 // process-level boundary that decides whether to exit.

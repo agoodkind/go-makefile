@@ -8,6 +8,14 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	connTypeName            = "Conn"
+	noopCloserAllowlistFlag = "allowlist"
+	processTypeName         = "Process"
+	signalMethodName        = "Signal"
+	unknownName             = "(unknown)"
+)
+
 // LifecycleNoopCloserAnalyzer flags Closer.Close(reason string) error
 // implementations whose body does no real shutdown work. The
 // empirical case is a `noopCloser` whose only method is:

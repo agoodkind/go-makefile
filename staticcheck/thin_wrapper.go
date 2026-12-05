@@ -7,6 +7,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const newFunctionName = "New"
+
 // ThinWrapperAnalyzer flags single-statement wrapper functions whose
 // only body is "return TARGET(args...)" where TARGET is a known
 // constructor that golangci-lint's wrapcheck has been configured to

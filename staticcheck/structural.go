@@ -7,6 +7,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const recoverFunctionName = "recover"
+
 // GoroutineWithoutRecoverAnalyzer flags `go func() {...}()` launches
 // where the function body does not include a deferred recover().
 // Long-lived daemons crash silently if a launched goroutine panics.

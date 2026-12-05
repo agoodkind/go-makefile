@@ -6,6 +6,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	closeSendMethodName = "CloseSend"
+	closerMethodsFlag   = "closer_methods"
+)
+
 // LifecycleSilentCloseErrAnalyzer flags Close(reason string) error
 // implementations whose body discards the error from a downstream
 // Close/Cancel/Signal/Stop call AND returns nil unconditionally. The

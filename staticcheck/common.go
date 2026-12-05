@@ -12,6 +12,23 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	blankIdentifier     = "_"
+	comma               = ","
+	doNotEditMarker     = "do not edit"
+	dotText             = "."
+	errIdentifier       = "err"
+	errorTypeName       = "error"
+	errorsPackagePath   = "errors"
+	fmtPackagePath      = "fmt"
+	generatedCodeMarker = "code generated"
+	ioPackagePath       = "io"
+	protobufGoSuffix    = ".pb.go"
+	slashText           = "/"
+	testDepsPackageName = "testdeps"
+	writeMethodName     = "Write"
+)
+
 func fileName(pass *analysis.Pass, pos token.Pos) string {
 	return filepath.ToSlash(pass.Fset.Position(pos).Filename)
 }

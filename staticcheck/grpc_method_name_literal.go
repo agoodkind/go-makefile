@@ -10,6 +10,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const grpcTargetsFlag = "targets"
+
 // GrpcMethodNameLiteralAnalyzer flags call sites where a function
 // expects a gRPC full method name (a typed proto-generated constant
 // such as `clydev1.ClydeService_SubscribeRegistry_FullMethodName`) but

@@ -14,6 +14,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	filenameSeparators = "_-."
+	goFileSuffix       = ".go"
+)
+
 // FilenamePrefixAnalyzer reports sibling files that repeat a filename prefix.
 var FilenamePrefixAnalyzer = &analysis.Analyzer{
 	Name: "filenameprefix",

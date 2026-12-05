@@ -9,6 +9,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const markerMethodsFlag = "marker_methods"
+
 // RTASlogFieldBypassAnalyzer flags a deadcode RTA bypass shape where a
 // structured slog call boxes a marker-typed value into a key-value
 // attribute that no real consumer reads. The empirical case

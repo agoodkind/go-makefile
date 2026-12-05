@@ -7,6 +7,16 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	errorLevelName      = "LevelError"
+	fatalFunctionName   = "Fatal"
+	infoLevelName       = "LevelInfo"
+	logPackagePath      = "log"
+	printFunctionName   = "Print"
+	printfFunctionName  = "Printf"
+	printlnFunctionName = "Println"
+)
+
 // SlogErrorWithoutErrAnalyzer requires structured slog error events to
 // carry an `err` field.
 var SlogErrorWithoutErrAnalyzer = &analysis.Analyzer{
