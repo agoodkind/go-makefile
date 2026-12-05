@@ -513,6 +513,7 @@ func TestScaffoldScenarios(t *testing.T) {
 			assertFileExists(t, filepath.Join(repoDir, "bootstrap.mk"))
 			assertFileDoesNotExist(t, filepath.Join(repoDir, "install.sh"))
 			assertFileExists(t, filepath.Join(repoDir, ".gitignore"))
+			assertFileExists(t, filepath.Join(repoDir, ".github", "workflows", "pr-labels.yml"))
 			ciWorkflow := filepath.Join(repoDir, ".github", "workflows", "ci.yml")
 			assertFileExists(t, ciWorkflow)
 			assertFileContains(t, ciWorkflow, "branches: ['**']")
@@ -670,11 +671,14 @@ func TestScaffoldScenarios(t *testing.T) {
 			mustMkdirAll(t, filepath.Dir(ciWorkflow))
 			customWorkflow := "name: CI\non:\n  push:\n    branches: [main]\njobs:\n  custom:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo custom\n"
 			writeScaffoldTestFile(t, ciWorkflow, customWorkflow)
+			labelsWorkflow := filepath.Join(repoDir, ".github", "workflows", "pr-labels.yml")
+			writeScaffoldTestFile(t, labelsWorkflow, customWorkflow)
 			t.Chdir(repoDir)
 
 			runScaffoldForTest(t, scaffoldOptions{yes: true})
 
 			assertFileText(t, ciWorkflow, customWorkflow)
+			assertFileText(t, labelsWorkflow, customWorkflow)
 		},
 	)
 
