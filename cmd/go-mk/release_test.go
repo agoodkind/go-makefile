@@ -31,24 +31,31 @@ func TestReleaseTagAndChannel(t *testing.T) {
 		{"refs/tags/custom", "custom", "", false, false},
 		{"", "", "", false, false},
 	} {
-		t.Run(tc.ref, func(t *testing.T) {
-			t.Setenv("GITHUB_REF", tc.ref)
-			t.Setenv("GITHUB_REF_NAME", tc.name)
-			t.Setenv("RELEASE_PRERELEASE", tc.prerelease)
-			cfg, err := loadReleaseConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc.wantRefTag && cfg.tag != tc.name {
-				t.Errorf("tag = %q, want %q", cfg.tag, tc.name)
-			}
-			if !tc.wantRefTag && !strings.HasSuffix(cfg.tag, "-10-"+cfg.shortSHA) {
-				t.Errorf("expected a generated tag, got %q", cfg.tag)
-			}
-			if cfg.prerelease != tc.wantPrerelease {
-				t.Errorf("prerelease = %t, want %t", cfg.prerelease, tc.wantPrerelease)
-			}
-		})
+		t.Run(
+			tc.ref,
+			func(t *testing.T) {
+				t.Setenv("GITHUB_REF", tc.ref)
+				t.Setenv("GITHUB_REF_NAME", tc.name)
+				t.Setenv("RELEASE_PRERELEASE", tc.prerelease)
+
+				cfg, err := loadReleaseConfig()
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if tc.wantRefTag && cfg.tag != tc.name {
+					t.Errorf("tag = %q, want %q", cfg.tag, tc.name)
+				}
+
+				if !tc.wantRefTag && !strings.HasSuffix(cfg.tag, "-10-"+cfg.shortSHA) {
+					t.Errorf("expected a generated tag, got %q", cfg.tag)
+				}
+
+				if cfg.prerelease != tc.wantPrerelease {
+					t.Errorf("prerelease = %t, want %t", cfg.prerelease, tc.wantPrerelease)
+				}
+			},
+		)
 	}
 }
 
