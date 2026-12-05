@@ -8,18 +8,38 @@ import (
 	"goodkind.io/go-makefile/staticcheck"
 )
 
-func TestStringConstants(t *testing.T) {
+func TestFixedConstants(t *testing.T) {
 	t.Parallel()
 
 	dir, cleanup, err := analysistest.WriteFiles(map[string]string{
 		"consumer/config.go": `package consumer
 import env "os"
+import "time"
+import "context"
+const retryLimit = 3
+const requestTimeout = 5 * time.Second
 const key = "SERVICE_MODE"
 var initial = env.Getenv(key)
-const late = "late" // want "declare string constant late after imports"
+const late = "late" // want "declare constant late after imports"
+
+func exercise(ctx context.Context, dynamic time.Duration) {
+    for attempt := range retryLimit { _ = attempt }
+    for range 3 {} // want "named constant after imports"
+    for i := 0; i < 4; i++ {} // want "named constant after imports"
+    ctx, cancel := context.WithTimeout(ctx, 5*time.Second) // want "named constant after imports"
+    defer cancel()
+    _, cancel = context.WithTimeout(ctx, dynamic)
+    defer cancel()
+    _, cancel = context.WithTimeout(ctx, requestTimeout)
+    defer cancel()
+    settings := struct{ MaxRetries int }{MaxRetries: 1} // want "named constant after imports"
+    settings.MaxRetries = 2 // want "named constant after imports"
+    const later = 3 // want "declare constant later after imports"
+    settings.MaxRetries = later
+}
 
 func read(dynamic string) {
-	const local = "MODE" // want "declare string constant local after imports"
+	const local = "MODE" // want "declare constant local after imports"
 	env.LookupEnv(local)
 	env.Getenv("DIRECT") // want "use a named string constant"
 	env.Setenv("PREFIX_" + "MODE", dynamic) // want "use a named string constant"
@@ -33,5 +53,5 @@ func read(dynamic string) {
 	}
 	defer cleanup()
 
-	analysistest.Run(t, dir, staticcheck.StringConstantsAnalyzer, "consumer")
+	analysistest.Run(t, dir, staticcheck.FixedConstantsAnalyzer, "consumer")
 }

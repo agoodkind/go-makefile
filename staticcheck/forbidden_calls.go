@@ -156,7 +156,7 @@ func runTimeSleepInProduction(pass *analysis.Pass) (any, error) {
 					return true
 				}
 
-				if recv == "time" && name == "Sleep" {
+				if recv == timePackagePath && name == "Sleep" {
 					reportAtf(
 						pass,
 						file,
@@ -285,7 +285,7 @@ func runTimeNowOutsideClock(pass *analysis.Pass) (any, error) {
 					return true
 				}
 
-				if recv == "time" && isWallClockRead(name) {
+				if recv == timePackagePath && isWallClockRead(name) {
 					reportAtf(
 						pass,
 						file,

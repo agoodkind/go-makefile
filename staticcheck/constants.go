@@ -10,14 +10,14 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 )
 
-// StringConstantsAnalyzer checks string constants and fixed environment keys.
-var StringConstantsAnalyzer = &analysis.Analyzer{
-	Name: "stringconstants",
-	Doc:  "declare string constants after imports and use them for fixed environment variable names",
-	Run:  runStringConstants,
+// FixedConstantsAnalyzer checks declarations and fixed configuration values.
+var FixedConstantsAnalyzer = &analysis.Analyzer{
+	Name: "fixedconstants",
+	Doc:  "declare fixed settings and string constants after imports",
+	Run:  runFixedConstants,
 }
 
-func runStringConstants(pass *analysis.Pass) (any, error) {
+func runFixedConstants(pass *analysis.Pass) (any, error) {
 	for _, file := range pass.Files {
 		if !shouldAnalyzeFile(pass, file) {
 			continue
@@ -37,9 +37,13 @@ func runStringConstants(pass *analysis.Pass) (any, error) {
 			ast.Inspect(
 				decl,
 				func(node ast.Node) bool {
+					checkFixedSettings(pass, file, node)
+
 					switch node := node.(type) {
 					case *ast.GenDecl:
-						checkStringDeclaration(pass, file, node)
+						checkConstantDeclaration(pass, file, node)
+
+						return node.Tok != token.CONST
 					case *ast.CallExpr:
 						checkEnvironmentKey(pass, file, node)
 					}
@@ -53,7 +57,7 @@ func runStringConstants(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func checkStringDeclaration(pass *analysis.Pass, file *ast.File, decl *ast.GenDecl) {
+func checkConstantDeclaration(pass *analysis.Pass, file *ast.File, decl *ast.GenDecl) {
 	if decl.Tok != token.CONST {
 		return
 	}
@@ -66,12 +70,12 @@ func checkStringDeclaration(pass *analysis.Pass, file *ast.File, decl *ast.GenDe
 
 		for _, name := range values.Names {
 			obj, ok := pass.TypesInfo.Defs[name].(*types.Const)
-			if ok && obj.Val().Kind() == constant.String {
+			if ok && (obj.Val().Kind() == constant.String || numericKind(obj.Val().Kind())) {
 				reportAtf(
 					pass,
 					file,
 					name.Pos(),
-					"declare string constant %s after imports, before other declarations",
+					"declare constant %s after imports, before other declarations",
 					name.Name,
 				)
 			}

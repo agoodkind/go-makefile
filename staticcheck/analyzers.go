@@ -55,7 +55,7 @@ func Analyzers() []*analysis.Analyzer {
 		LifecycleSilentCloseErrAnalyzer,
 		GrpcMethodNameLiteralAnalyzer,
 		NoTildePathLiteralAnalyzer,
-		StringConstantsAnalyzer,
+		FixedConstantsAnalyzer,
 		TestPackageAnalyzer,
 		TestSourceFileAnalyzer,
 		TestAssertAnalyzer,
