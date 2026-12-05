@@ -74,7 +74,7 @@ func isLikelyGrpcServerMethod(fn *ast.FuncDecl) bool {
 	}
 
 	recvName := receiverTypeName(fn.Recv.List[0])
-	if !strings.HasSuffix(recvName, "Server") && !strings.HasSuffix(recvName, "Service") {
+	if !strings.HasSuffix(recvName, serverTypeName) && !strings.HasSuffix(recvName, "Service") {
 		return false
 	}
 
@@ -93,7 +93,7 @@ func isLikelyGrpcServerMethod(fn *ast.FuncDecl) bool {
 		return false
 	}
 
-	if x.Name != "context" || sel.Sel.Name != "Context" {
+	if x.Name != "context" || sel.Sel.Name != contextTypeName {
 		return false
 	}
 
@@ -314,7 +314,7 @@ func packageImports(pass *analysis.Pass, importPath string) bool {
 	}
 
 	for _, imp := range pass.Pkg.Imports() {
-		if imp.Path() == importPath || strings.HasPrefix(imp.Path(), importPath+"/") {
+		if imp.Path() == importPath || strings.HasPrefix(imp.Path(), importPath+slashText) {
 			return true
 		}
 	}

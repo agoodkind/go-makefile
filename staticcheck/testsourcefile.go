@@ -173,7 +173,7 @@ func propagateReadInputs(
 				}
 
 				identifier, ok := left.(*ast.Ident)
-				if !ok || identifier.Name == "_" {
+				if !ok || identifier.Name == blankIdentifier {
 					continue
 				}
 
@@ -294,7 +294,7 @@ func joinHasParentElement(pass *analysis.Pass, expr ast.Expr) bool {
 			return false
 		}
 
-		for _, element := range strings.Split(filepath.ToSlash(value), "/") {
+		for _, element := range strings.Split(filepath.ToSlash(value), slashText) {
 			if element == parentDirElement {
 				hasParent = true
 			}
@@ -377,7 +377,7 @@ func isAllowedConstantPath(filePath string) bool {
 
 func hasTestDataElement(filePath string) bool {
 	cleaned := path.Clean(filepath.ToSlash(filePath))
-	for _, element := range strings.Split(cleaned, "/") {
+	for _, element := range strings.Split(cleaned, slashText) {
 		if element == testDataDirName {
 			return true
 		}

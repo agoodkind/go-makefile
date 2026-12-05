@@ -36,7 +36,7 @@ type entryCheck struct {
 func runCommandEntry(pass *analysis.Pass) (any, error) {
 	path := pass.Pkg.Path()
 	if pass.Module != nil {
-		path = strings.TrimPrefix(path, pass.Module.Path+"/")
+		path = strings.TrimPrefix(path, pass.Module.Path+slashText)
 	}
 
 	if path != "cmd" && !strings.HasPrefix(path, "cmd/") {
@@ -232,7 +232,7 @@ func entryExpression(pass *entryCheck, expression ast.Expr, handling bool) bool 
 
 		path := function.Pkg().Path()
 		if pass.standardPackage(path) || handling {
-			name := path + "." + function.Name()
+			name := path + dotText + function.Name()
 			allowed := " errors.Is errors.As errors.Join fmt.Errorf os.Exit "
 			logging := path == "log/slog" && slices.Contains(
 				strings.Fields(

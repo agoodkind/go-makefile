@@ -78,7 +78,7 @@ func isGoBuildCacheDescriptorPath(path string) bool {
 }
 
 func pathIsWithin(path string, dir string) bool {
-	return path == dir || strings.HasPrefix(path, dir+"/")
+	return path == dir || strings.HasPrefix(path, dir+slashText)
 }
 
 func isTestFile(path string) bool {
@@ -127,7 +127,8 @@ func isGeneratedFile(file *ast.File, path string) bool {
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
 			text := strings.ToLower(comment.Text)
-			if strings.Contains(text, "code generated") || strings.Contains(text, "do not edit") {
+			if strings.Contains(text, generatedCodeMarker) ||
+				strings.Contains(text, doNotEditMarker) {
 				return true
 			}
 		}
@@ -144,7 +145,7 @@ func generatedFilenameLooksConventional(path string) bool {
 	base := filepath.Base(path)
 
 	suffixes := []string{
-		".pb.go",
+		protobufGoSuffix,
 		".pb.gw.go",
 		".pb.validate.go",
 		"_gen.go",
@@ -165,7 +166,7 @@ func generatedFilenameLooksConventional(path string) bool {
 }
 
 func isGeneratedTestMainFile(file *ast.File, path string) bool {
-	if file == nil || file.Name == nil || file.Name.Name != "main" {
+	if file == nil || file.Name == nil || file.Name.Name != mainPackageName {
 		return false
 	}
 
@@ -179,16 +180,17 @@ func isGeneratedTestMainFile(file *ast.File, path string) bool {
 	}
 
 	return importsPath(file, "testing/internal/testdeps") &&
-		assignsSelector(file, "testdeps", "ModulePath") &&
-		assignsSelector(file, "testdeps", "ImportPath") &&
-		hasFunction(file, "main")
+		assignsSelector(file, testDepsPackageName, "ModulePath") &&
+		assignsSelector(file, testDepsPackageName, "ImportPath") &&
+		hasFunction(file, mainPackageName)
 }
 
 func hasGeneratedComment(file *ast.File) bool {
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
 			text := strings.ToLower(comment.Text)
-			if strings.Contains(text, "code generated") || strings.Contains(text, "do not edit") {
+			if strings.Contains(text, generatedCodeMarker) ||
+				strings.Contains(text, doNotEditMarker) {
 				return true
 			}
 		}
@@ -283,7 +285,7 @@ func isStaticcheckPath(path string) bool {
 }
 
 func isProtobufGeneratedPath(path string) bool {
-	return strings.HasSuffix(path, ".pb.go") || strings.Contains(path, "/api/")
+	return strings.HasSuffix(path, protobufGoSuffix) || strings.Contains(path, "/api/")
 }
 
 func selectorName(expr ast.Expr) (receiver string, name string, ok bool) {

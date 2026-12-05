@@ -99,7 +99,7 @@ func reportMockImports(pass *analysis.Pass, files []*ast.File) {
 
 func isMockLibraryPath(path string) bool {
 	for _, library := range mockLibraryPaths {
-		if path == library || strings.HasPrefix(path, library+"/") {
+		if path == library || strings.HasPrefix(path, library+slashText) {
 			return true
 		}
 	}
@@ -488,7 +488,7 @@ func (finder *testDoubleFinder) sameModuleInterface(target types.Type) *types.Ty
 func (finder *testDoubleFinder) inSameModule(path string) bool {
 	module := finder.pass.Module
 	if module != nil && module.Path != "" {
-		return path == module.Path || strings.HasPrefix(path, module.Path+"/")
+		return path == module.Path || strings.HasPrefix(path, module.Path+slashText)
 	}
 
 	underTest := strings.TrimSuffix(packagePath(finder.pass), externalTestPathSuffix)

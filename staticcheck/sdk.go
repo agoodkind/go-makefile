@@ -31,26 +31,26 @@ func resolveCommandEntryBuildContext(
 	root, err := lookupRoot()
 	if err != nil {
 		failure := fmt.Errorf("%w: %w", errCommandEntrySDK, err)
-		slog.Error("resolve commandentry Go SDK failed", "err", failure)
+		slog.Error("resolve commandentry Go SDK failed", errIdentifier, failure)
 
 		return buildContext, failure
 	}
 
 	buildContext.GOROOT = strings.TrimSpace(root)
 	if buildContext.GOROOT == "" {
-		slog.Error("commandentry Go SDK root is empty", "err", errCommandEntrySDK)
+		slog.Error("commandentry Go SDK root is empty", errIdentifier, errCommandEntrySDK)
 
 		return buildContext, errCommandEntrySDK
 	}
 
-	metadata, err := buildContext.Import("fmt", "", build.FindOnly)
+	metadata, err := buildContext.Import(fmtPackagePath, "", build.FindOnly)
 	if err != nil || !metadata.Goroot {
 		failure := errors.Join(errCommandEntrySDK, err)
 		slog.Error(
 			"commandentry Go SDK standard library is unavailable",
 			"goroot",
 			buildContext.GOROOT,
-			"err",
+			errIdentifier,
 			failure,
 		)
 
@@ -74,7 +74,7 @@ func installedGoRoot() (string, error) {
 }
 
 func commandEntrySDKAvailable(buildContext build.Context) bool {
-	metadata, err := buildContext.Import("fmt", "", build.FindOnly)
+	metadata, err := buildContext.Import(fmtPackagePath, "", build.FindOnly)
 
 	return err == nil && metadata.Goroot
 }

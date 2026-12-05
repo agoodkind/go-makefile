@@ -433,7 +433,7 @@ func sameModulePackage(pass *analysis.Pass, path string) bool {
 	path = strings.TrimSuffix(path, externalTestPathSuffix)
 	module := pass.Module
 	if module != nil && module.Path != "" {
-		return path == module.Path || strings.HasPrefix(path, module.Path+"/")
+		return path == module.Path || strings.HasPrefix(path, module.Path+slashText)
 	}
 
 	return path == strings.TrimSuffix(packagePath(pass), externalTestPathSuffix)

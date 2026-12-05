@@ -49,12 +49,12 @@ func newRTAThrowawayRegistrationAnalyzer() *analysis.Analyzer {
 		Run:  runRTAThrowawayRegistration,
 	}
 	a.Flags.String(
-		"server_constructors",
+		serverConstructorsFlag,
 		"",
 		"comma-separated qualified call names that return a server (e.g. grpc.NewServer)",
 	)
 	a.Flags.String(
-		"registration_funcs",
+		registrationFuncsFlag,
 		"",
 		"comma-separated qualified call names that register a service on a server (e.g. clydev1.RegisterClydeServiceServer)",
 	)
@@ -91,8 +91,8 @@ type rtaThrowawayConfig struct {
 
 func loadRTAThrowawayConfig(a *analysis.Analyzer) rtaThrowawayConfig {
 	cfg := rtaThrowawayConfig{
-		serverConstructors: csvFlagSet(&a.Flags, "server_constructors"),
-		registrationFuncs:  csvFlagSet(&a.Flags, "registration_funcs"),
+		serverConstructors: csvFlagSet(&a.Flags, serverConstructorsFlag),
+		registrationFuncs:  csvFlagSet(&a.Flags, registrationFuncsFlag),
 	}
 
 	return cfg
@@ -148,7 +148,7 @@ func serverConstructorAssignment(
 	}
 
 	ident, ok := assign.Lhs[0].(*ast.Ident)
-	if !ok || ident.Name == "_" {
+	if !ok || ident.Name == blankIdentifier {
 		return "", "", false
 	}
 
@@ -175,7 +175,7 @@ func isServerConstructor(qualified string, cfg rtaThrowawayConfig) bool {
 		return hit
 	}
 
-	_, short, hasDot := strings.CutLast(qualified, ".")
+	_, short, hasDot := strings.CutLast(qualified, dotText)
 	if !hasDot {
 		short = qualified
 	}
@@ -189,7 +189,7 @@ func isRegistrationFunc(qualified string, cfg rtaThrowawayConfig) bool {
 		return hit
 	}
 
-	_, short, hasDot := strings.CutLast(qualified, ".")
+	_, short, hasDot := strings.CutLast(qualified, dotText)
 	if !hasDot {
 		short = qualified
 	}
@@ -284,7 +284,7 @@ func (u *serverVarUsage) recordCallReference(
 		return
 	}
 
-	_, short, hasDot := strings.CutLast(qualified, ".")
+	_, short, hasDot := strings.CutLast(qualified, dotText)
 	if !hasDot {
 		short = qualified
 	}
@@ -292,10 +292,10 @@ func (u *serverVarUsage) recordCallReference(
 	switch short {
 	case "Serve",
 		"ListenAndServe",
-		"ServeTLS",
-		"ListenAndServeTLS",
+		serveTLSMethodName,
+		listenAndServeTLSMethodName,
 		"Shutdown",
-		"GracefulStop",
+		gracefulStopMethodName,
 		"Stop":
 		if isReceiverOfCall(ident, call) {
 			u.servedOrReturned = true
@@ -319,10 +319,10 @@ func (u *serverVarUsage) recordSelectorReference(
 		switch sel.Sel.Name {
 		case "Serve",
 			"ListenAndServe",
-			"ServeTLS",
-			"ListenAndServeTLS",
+			serveTLSMethodName,
+			listenAndServeTLSMethodName,
 			"Shutdown",
-			"GracefulStop",
+			gracefulStopMethodName,
 			"Stop":
 			u.servedOrReturned = true
 		}
@@ -357,7 +357,7 @@ func qualifiedCallName(call *ast.CallExpr) (string, bool) {
 		return fun.Name, true
 	case *ast.SelectorExpr:
 		if recv, ok := fun.X.(*ast.Ident); ok {
-			return recv.Name + "." + fun.Sel.Name, true
+			return recv.Name + dotText + fun.Sel.Name, true
 		}
 
 		return fun.Sel.Name, true
@@ -386,7 +386,7 @@ func csvFlagSet(fileSet *flag.FlagSet, name string) map[string]struct{} {
 		return out
 	}
 
-	for item := range strings.SplitSeq(val, ",") {
+	for item := range strings.SplitSeq(val, comma) {
 		trimmed := strings.TrimSpace(item)
 		if trimmed != "" {
 			out[trimmed] = struct{}{}

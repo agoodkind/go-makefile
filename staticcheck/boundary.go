@@ -52,7 +52,7 @@ func runMissingBoundaryLog(pass *analysis.Pass) (any, error) {
 // mutation). Each kind requires a structured log line per the
 // missing_boundary_log analyzer doc; without one we fail the gate.
 func isBoundaryFunction(fn *ast.FuncDecl) bool {
-	if fn.Name.Name == "main" {
+	if fn.Name.Name == mainPackageName {
 		return true
 	}
 
@@ -93,7 +93,7 @@ func functionHasExternalBoundary(fn *ast.FuncDecl) bool {
 				return true
 			}
 
-			if receiver == "exec" && strings.HasPrefix(name, "Command") {
+			if receiver == execPackageName && strings.HasPrefix(name, "Command") {
 				found = true
 				return false
 			}
@@ -103,8 +103,8 @@ func functionHasExternalBoundary(fn *ast.FuncDecl) bool {
 				return false
 			}
 
-			if receiver == "os" &&
-				(strings.HasPrefix(name, "Write") || strings.HasPrefix(
+			if receiver == osPackagePath &&
+				(strings.HasPrefix(name, writeMethodName) || strings.HasPrefix(
 					name,
 					"Create",
 				) || strings.HasPrefix(name, "Remove") || strings.HasPrefix(name, "Rename")) {

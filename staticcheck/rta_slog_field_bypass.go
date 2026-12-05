@@ -70,7 +70,7 @@ func newRTASlogFieldBypassAnalyzer() *analysis.Analyzer {
 		Run:  runRTASlogFieldBypass,
 	}
 	a.Flags.String(
-		"marker_methods",
+		markerMethodsFlag,
 		defaultRTASlogMarkerMethodList,
 		"comma-separated method names that identify a deadcode marker type when present as an empty no-arg no-return method",
 	)
@@ -92,7 +92,7 @@ var rtaSlogTrackedFuncs = map[string]struct{}{
 }
 
 func runRTASlogFieldBypass(pass *analysis.Pass) (any, error) {
-	markers := csvFlagSet(&pass.Analyzer.Flags, "marker_methods")
+	markers := csvFlagSet(&pass.Analyzer.Flags, markerMethodsFlag)
 	if len(markers) == 0 {
 		markers = map[string]struct{}{"IsLivetrackMeta": {}}
 	}
@@ -324,7 +324,7 @@ func slogValueArgPositions(call *ast.CallExpr) []int {
 	}
 
 	messageIndex := 0
-	if strings.HasSuffix(name, "Context") {
+	if strings.HasSuffix(name, contextTypeName) {
 		messageIndex = 1
 	}
 
@@ -457,7 +457,7 @@ func isInlineOrLocallyScopedValue(fnBody *ast.BlockStmt, expr ast.Expr) bool {
 		return false
 	}
 
-	if ident.Name == "_" {
+	if ident.Name == blankIdentifier {
 		return false
 	}
 

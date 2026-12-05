@@ -177,7 +177,7 @@ func collectTildeAssign(stmt *ast.AssignStmt, bindings map[string]*ast.BasicLit)
 		}
 
 		ident, ok := lhs.(*ast.Ident)
-		if !ok || ident.Name == "_" {
+		if !ok || ident.Name == blankIdentifier {
 			continue
 		}
 
@@ -189,7 +189,7 @@ func collectTildeAssign(stmt *ast.AssignStmt, bindings map[string]*ast.BasicLit)
 
 func collectTildeValueSpec(spec *ast.ValueSpec, bindings map[string]*ast.BasicLit) {
 	for index, name := range spec.Names {
-		if index >= len(spec.Values) || name.Name == "_" {
+		if index >= len(spec.Values) || name.Name == blankIdentifier {
 			continue
 		}
 
@@ -257,7 +257,7 @@ func isPathAPICall(call *ast.CallExpr) bool {
 	}
 
 	switch receiver {
-	case "os", "filepath", "exec", "ioutil":
+	case osPackagePath, "filepath", execPackageName, "ioutil":
 		return true
 	}
 

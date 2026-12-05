@@ -68,7 +68,7 @@ func runBannedDirectOutput(pass *analysis.Pass) (any, error) {
 
 		// Files in `package main` may emit user-facing CLI output via fmt.
 		// Library/internal code is still routed through slog.
-		if file.Name != nil && file.Name.Name == "main" {
+		if file.Name != nil && file.Name.Name == mainPackageName {
 			continue
 		}
 
@@ -85,7 +85,8 @@ func runBannedDirectOutput(pass *analysis.Pass) (any, error) {
 					return true
 				}
 
-				if receiver == "fmt" && (name == "Print" || name == "Printf" || name == "Println") {
+				if receiver == fmtPackagePath &&
+					(name == printFunctionName || name == printfFunctionName || name == printlnFunctionName) {
 					reportAtf(
 						pass,
 						file,
@@ -95,11 +96,11 @@ func runBannedDirectOutput(pass *analysis.Pass) (any, error) {
 					)
 				}
 
-				if receiver == "log" &&
-					(strings.HasPrefix(
+				if receiver == logPackagePath &&
+					(strings.HasPrefix(name, printFunctionName) || strings.HasPrefix(
 						name,
-						"Print",
-					) || strings.HasPrefix(name, "Fatal") || strings.HasPrefix(name, "Panic")) {
+						fatalFunctionName,
+					) || strings.HasPrefix(name, "Panic")) {
 					reportAtf(
 						pass,
 						file,
@@ -152,11 +153,11 @@ func isErrorSlogCall(call *ast.CallExpr) bool {
 	}
 
 	if name == "LogAttrs" && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
-		return exprContains(call.Args[1], "LevelError")
+		return exprContains(call.Args[1], errorLevelName)
 	}
 
 	return receiver == "slog" && name == "Log" && len(call.Args) >= 2 &&
-		exprContains(call.Args[1], "LevelError")
+		exprContains(call.Args[1], errorLevelName)
 }
 
 func hasErrAttr(pass *analysis.Pass, call *ast.CallExpr) bool {
@@ -240,11 +241,11 @@ func isInfoSlogCall(call *ast.CallExpr) bool {
 	}
 
 	if name == "LogAttrs" && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
-		return exprContains(call.Args[1], "LevelInfo")
+		return exprContains(call.Args[1], infoLevelName)
 	}
 
 	return receiver == "slog" && name == "Log" && len(call.Args) >= 2 &&
-		exprContains(call.Args[1], "LevelInfo")
+		exprContains(call.Args[1], infoLevelName)
 }
 
 func isLikelyLoggerReceiver(receiver string) bool {
@@ -257,11 +258,11 @@ func isLikelyLoggerReceiver(receiver string) bool {
 		return true
 	}
 
-	return strings.Contains(lower, "log")
+	return strings.Contains(lower, logPackagePath)
 }
 
 func isErrKey(k string) bool {
-	return k == "err" || k == "error"
+	return k == errIdentifier || k == errorTypeName
 }
 
 func exprContains(expr ast.Expr, needle string) bool {

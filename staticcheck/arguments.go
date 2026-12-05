@@ -55,12 +55,12 @@ func newArgumentLinesAnalyzer() *analysis.Analyzer {
 func argumentSourcePath(path string) (string, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
-		return "", fmt.Errorf("resolve argument source: %w", err)
+		return "", fmt.Errorf(resolveArgumentSourceError, err)
 	}
 
 	resolved, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
-		return "", fmt.Errorf("resolve argument source: %w", err)
+		return "", fmt.Errorf(resolveArgumentSourceError, err)
 	}
 
 	return resolved, nil
@@ -257,7 +257,7 @@ func (layout argumentLayout) edits(list argumentList) []analysis.TextEdit {
 
 	for _, element := range elements {
 		if file.Line(previous) == file.Line(element.start) {
-			insertions[element.start] += "\n"
+			insertions[element.start] += newline
 		}
 
 		insertions[element.end] += element.annotation
@@ -266,10 +266,10 @@ func (layout argumentLayout) edits(list argumentList) []analysis.TextEdit {
 
 	if file.Line(previous) == file.Line(closing) {
 		if !argumentComma(layout.gap(previous, closing)) {
-			insertions[previous] += ","
+			insertions[previous] += comma
 		}
 
-		insertions[closing] += "\n"
+		insertions[closing] += newline
 	}
 
 	positions := make([]token.Pos, 0, len(insertions))
@@ -303,5 +303,5 @@ func argumentComma(contents []byte) bool {
 		contents = bytes.TrimSpace(after)
 	}
 
-	return bytes.HasPrefix(contents, []byte(","))
+	return bytes.HasPrefix(contents, []byte(comma))
 }

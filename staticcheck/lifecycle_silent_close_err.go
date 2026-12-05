@@ -36,7 +36,7 @@ func newLifecycleSilentCloseErrAnalyzer() *analysis.Analyzer {
 		Run:  runLifecycleSilentCloseErr,
 	}
 	a.Flags.String(
-		"closer_methods",
+		closerMethodsFlag,
 		"",
 		"comma-separated method names that should be treated as closers; default is Close",
 	)
@@ -45,7 +45,7 @@ func newLifecycleSilentCloseErrAnalyzer() *analysis.Analyzer {
 }
 
 func runLifecycleSilentCloseErr(pass *analysis.Pass) (any, error) {
-	closerNames := csvFlagSet(&pass.Analyzer.Flags, "closer_methods")
+	closerNames := csvFlagSet(&pass.Analyzer.Flags, closerMethodsFlag)
 	if len(closerNames) == 0 {
 		closerNames = map[string]struct{}{"Close": {}}
 	}
@@ -122,7 +122,7 @@ func callTargetIsCloseLikeMethod(call *ast.CallExpr) bool {
 	}
 
 	switch name {
-	case "Close", "CloseSend", "Cancel", "Signal", "Stop", "Shutdown":
+	case "Close", closeSendMethodName, "Cancel", signalMethodName, "Stop", "Shutdown":
 		return true
 	}
 

@@ -20,12 +20,12 @@ const (
 )
 
 var failingTestingMethods = map[string]bool{
-	"Error":   true,
-	"Errorf":  true,
-	"Fatal":   true,
-	"Fatalf":  true,
-	"Fail":    true,
-	"FailNow": true,
+	"Error":           true,
+	"Errorf":          true,
+	fatalFunctionName: true,
+	"Fatalf":          true,
+	"Fail":            true,
+	"FailNow":         true,
 }
 
 var skippingTestingMethods = map[string]bool{
@@ -324,7 +324,7 @@ func (checker assertionChecker) hasOtherOutcomeCheck(body *ast.BlockStmt) bool {
 			switch typed := node.(type) {
 			case *ast.CallExpr:
 				function, ok := typeutil.Callee(checker.pass.TypesInfo, typed).(*types.Func)
-				if ok && function.Pkg() != nil && function.Pkg().Path() == "os" &&
+				if ok && function.Pkg() != nil && function.Pkg().Path() == osPackagePath &&
 					(function.Name() == "Stat" || function.Name() == "Lstat") {
 					found = true
 				}
@@ -350,7 +350,7 @@ func (checker assertionChecker) hasOtherOutcomeCheck(body *ast.BlockStmt) bool {
 
 func (checker assertionChecker) discardsResult(body *ast.BlockStmt) bool {
 	found := false
-	errorType := types.Universe.Lookup("error").Type()
+	errorType := types.Universe.Lookup(errorTypeName).Type()
 	ast.Inspect(
 		body,
 		func(node ast.Node) bool {
@@ -377,7 +377,7 @@ func (checker assertionChecker) discardsResult(body *ast.BlockStmt) bool {
 					continue
 				}
 
-				if ident, isIdent := left.(*ast.Ident); isIdent && ident.Name == "_" {
+				if ident, isIdent := left.(*ast.Ident); isIdent && ident.Name == blankIdentifier {
 					hasBlank = true
 				}
 			}
@@ -429,7 +429,8 @@ func (checker assertionChecker) isErrorNilComparison(condition ast.Expr) bool {
 		}
 
 		valueType := info.TypeOf(pair[0])
-		if valueType != nil && types.Identical(valueType, types.Universe.Lookup("error").Type()) {
+		if valueType != nil &&
+			types.Identical(valueType, types.Universe.Lookup(errorTypeName).Type()) {
 			return true
 		}
 	}

@@ -115,11 +115,11 @@ func returnWrapsError(ret *ast.ReturnStmt) bool {
 		}
 
 		switch {
-		case recv == "fmt" && name == "Errorf":
+		case recv == fmtPackagePath && name == "Errorf":
 			if errorfWrapsError(call) {
 				return true
 			}
-		case recv == "errors" && (name == "Join" || name == "Wrap"):
+		case recv == errorsPackagePath && (name == "Join" || name == wrapFunctionName):
 			return true
 		}
 	}
@@ -182,11 +182,13 @@ func isErrorOrWarnSlogCall(call *ast.CallExpr) bool {
 	}
 
 	if name == "LogAttrs" && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
-		return exprContains(call.Args[1], "LevelError") || exprContains(call.Args[1], "LevelWarn")
+		return exprContains(call.Args[1], errorLevelName) ||
+			exprContains(call.Args[1], warnLevelName)
 	}
 
 	if receiver == "slog" && name == "Log" && len(call.Args) >= 2 {
-		return exprContains(call.Args[1], "LevelError") || exprContains(call.Args[1], "LevelWarn")
+		return exprContains(call.Args[1], errorLevelName) ||
+			exprContains(call.Args[1], warnLevelName)
 	}
 
 	return false
@@ -246,7 +248,7 @@ func isPureCodecOrIOFunc(pass *analysis.Pass, fn *ast.FuncDecl) bool {
 	}
 
 	switch name {
-	case "Read", "Write":
+	case "Read", writeMethodName:
 		return matchesReadWriteShape(sig)
 	case "ReadAt", "WriteAt":
 		return matchesReadWriteAtShape(sig)
@@ -308,7 +310,7 @@ func matchesReadWriteAtShape(sig *types.Signature) bool {
 // signature: (io.Writer) (int64, error).
 func matchesWriteToShape(sig *types.Signature) bool {
 	return sig.Params().Len() == 1 &&
-		isNamedType(sig.Params().At(0).Type(), "io", "Writer") &&
+		isNamedType(sig.Params().At(0).Type(), ioPackagePath, "Writer") &&
 		sig.Results().Len() == 2 &&
 		isBasicKind(sig.Results().At(0).Type(), types.Int64) &&
 		isErrorType(sig.Results().At(1).Type())
@@ -318,7 +320,7 @@ func matchesWriteToShape(sig *types.Signature) bool {
 // signature: ([io.Reader]) (int64, error).
 func matchesReadFromShape(sig *types.Signature) bool {
 	return sig.Params().Len() == 1 &&
-		isNamedType(sig.Params().At(0).Type(), "io", "Reader") &&
+		isNamedType(sig.Params().At(0).Type(), ioPackagePath, "Reader") &&
 		sig.Results().Len() == 2 &&
 		isBasicKind(sig.Results().At(0).Type(), types.Int64) &&
 		isErrorType(sig.Results().At(1).Type())
@@ -388,7 +390,7 @@ func isErrorType(t types.Type) bool {
 
 	obj := named.Obj()
 
-	return obj != nil && obj.Pkg() == nil && obj.Name() == "error"
+	return obj != nil && obj.Pkg() == nil && obj.Name() == errorTypeName
 }
 
 func isNamedType(t types.Type, pkgName, typeName string) bool {

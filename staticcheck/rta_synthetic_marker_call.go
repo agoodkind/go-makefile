@@ -158,7 +158,7 @@ func valueSpecIsUnderscoreOnly(spec *ast.ValueSpec) bool {
 		return false
 	}
 
-	return spec.Names[0].Name == "_"
+	return spec.Names[0].Name == blankIdentifier
 }
 
 func isUnderscoreAssign(assign *ast.AssignStmt) bool {
@@ -168,7 +168,7 @@ func isUnderscoreAssign(assign *ast.AssignStmt) bool {
 
 	ident, ok := assign.Lhs[0].(*ast.Ident)
 
-	return ok && ident.Name == "_"
+	return ok && ident.Name == blankIdentifier
 }
 
 func callExprIfMethodCall(expr ast.Expr) (*ast.CallExpr, bool) {

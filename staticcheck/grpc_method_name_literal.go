@@ -79,7 +79,7 @@ func newGrpcMethodNameLiteralAnalyzer() *analysis.Analyzer {
 		Run:  runGrpcMethodNameLiteral,
 	}
 	a.Flags.String(
-		"targets",
+		grpcTargetsFlag,
 		"",
 		"comma-separated list of target call sites; each entry is "+
 			"<pkg>.<Type>.<Method>:<argIndex> or <pkg>.<Function>:<argIndex>",
@@ -164,7 +164,7 @@ func runGrpcMethodNameLiteral(pass *analysis.Pass) (any, error) {
 }
 
 func loadGrpcMethodNameTargets(a *analysis.Analyzer) []grpcMethodNameTarget {
-	raw := csvFlagSet(&a.Flags, "targets")
+	raw := csvFlagSet(&a.Flags, grpcTargetsFlag)
 
 	targets := make([]grpcMethodNameTarget, 0, len(raw))
 	for entry := range raw {
@@ -205,10 +205,10 @@ func parseGrpcMethodNameTarget(entry string) (grpcMethodNameTarget, bool) {
 		lastSegment = head
 	}
 
-	parts := strings.Split(lastSegment, ".")
+	parts := strings.Split(lastSegment, dotText)
 	pkgPrefix := ""
 	if hasSlash {
-		pkgPrefix = dirPart + "/"
+		pkgPrefix = dirPart + slashText
 	}
 
 	switch len(parts) {
@@ -238,7 +238,7 @@ func parseGrpcMethodNameTarget(entry string) (grpcMethodNameTarget, bool) {
 // directory and the second return is false; the caller falls back to
 // dotted parsing in that case.
 func splitGrpcMethodNameHead(head string) (string, string, bool) {
-	directory, segment, hasSlash := strings.CutLast(head, "/")
+	directory, segment, hasSlash := strings.CutLast(head, slashText)
 	if !hasSlash {
 		return "", head, false
 	}
@@ -282,9 +282,9 @@ func matchGrpcMethodNameTarget(
 			continue
 		}
 
-		display := target.pkgPath + "." + funcName
+		display := target.pkgPath + dotText + funcName
 		if target.isMethod() {
-			display = target.pkgPath + "." + target.typeName + "." + funcName
+			display = target.pkgPath + dotText + target.typeName + dotText + funcName
 		}
 
 		return display, target, true

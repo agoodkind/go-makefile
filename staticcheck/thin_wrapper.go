@@ -32,16 +32,16 @@ var ThinWrapperAnalyzer = &analysis.Analyzer{
 // forwards to one of these is dead indirection.
 var thinWrapperWatchedTargets = map[string]map[string]struct{}{
 	"status": {
-		"Error":  {},
-		"Errorf": {},
-		"New":    {},
-		"Newf":   {},
+		"Error":         {},
+		"Errorf":        {},
+		newFunctionName: {},
+		"Newf":          {},
 	},
-	"errors": {
-		"New":  {},
-		"Wrap": {},
+	errorsPackagePath: {
+		newFunctionName:  {},
+		wrapFunctionName: {},
 	},
-	"fmt": {
+	fmtPackagePath: {
 		"Errorf": {},
 	},
 }

@@ -148,7 +148,7 @@ func deferIsRealRecoverHandler(def *ast.DeferStmt) bool {
 	}
 
 	// Direct `defer recover()` cannot do anything useful with the value.
-	if id, ok := def.Call.Fun.(*ast.Ident); ok && id.Name == "recover" {
+	if id, ok := def.Call.Fun.(*ast.Ident); ok && id.Name == recoverFunctionName {
 		return false
 	}
 
@@ -293,12 +293,12 @@ func assignBindsRecover(s *ast.AssignStmt) (string, bool) {
 	}
 
 	id, ok := call.Fun.(*ast.Ident)
-	if !ok || id.Name != "recover" {
+	if !ok || id.Name != recoverFunctionName {
 		return "", false
 	}
 
 	lhsIdent, ok := s.Lhs[0].(*ast.Ident)
-	if !ok || lhsIdent.Name == "_" {
+	if !ok || lhsIdent.Name == blankIdentifier {
 		return "", false
 	}
 
@@ -422,7 +422,7 @@ func runSilentDeferClose(pass *analysis.Pass) (any, error) {
 
 func isCloseMethodName(name string) bool {
 	switch name {
-	case "Close", "CloseSend", "Shutdown", "Stop":
+	case "Close", closeSendMethodName, "Shutdown", "Stop":
 		return true
 	}
 

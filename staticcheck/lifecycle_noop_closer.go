@@ -45,7 +45,7 @@ func newLifecycleNoopCloserAnalyzer() *analysis.Analyzer {
 		Run:  runLifecycleNoopCloser,
 	}
 	a.Flags.String(
-		"allowlist",
+		noopCloserAllowlistFlag,
 		"",
 		"comma-separated qualified receiver-type names whose empty Close(reason string) error body is intentional",
 	)
@@ -54,7 +54,7 @@ func newLifecycleNoopCloserAnalyzer() *analysis.Analyzer {
 }
 
 func runLifecycleNoopCloser(pass *analysis.Pass) (any, error) {
-	allowlist := csvFlagSet(&pass.Analyzer.Flags, "allowlist")
+	allowlist := csvFlagSet(&pass.Analyzer.Flags, noopCloserAllowlistFlag)
 	for _, file := range pass.Files {
 		if !shouldAnalyzeFile(pass, file) {
 			continue
@@ -116,7 +116,7 @@ func isReasonStringCloseSignature(fn *ast.FuncDecl) bool {
 		return false
 	}
 
-	return exprIsBuiltinIdent(fn.Type.Results.List[0].Type, "error")
+	return exprIsBuiltinIdent(fn.Type.Results.List[0].Type, errorTypeName)
 }
 
 func exprIsBuiltinIdent(expr ast.Expr, name string) bool {
@@ -147,7 +147,7 @@ func receiverQualifiedTypeName(pass *analysis.Pass, fn *ast.FuncDecl) string {
 		return ident.Name
 	}
 
-	return pass.Pkg.Path() + "." + ident.Name
+	return pass.Pkg.Path() + dotText + ident.Name
 }
 
 func displayReceiverName(fn *ast.FuncDecl, qualified string) string {
@@ -156,7 +156,7 @@ func displayReceiverName(fn *ast.FuncDecl, qualified string) string {
 	}
 
 	if fn.Recv == nil || len(fn.Recv.List) == 0 {
-		return "(unknown)"
+		return unknownName
 	}
 
 	expr := fn.Recv.List[0].Type
@@ -168,7 +168,7 @@ func displayReceiverName(fn *ast.FuncDecl, qualified string) string {
 		return ident.Name
 	}
 
-	return "(unknown)"
+	return unknownName
 }
 
 // bodyDoesRealShutdown returns true when the function body contains a
@@ -242,7 +242,7 @@ func isLoggingCall(call *ast.CallExpr) bool {
 	switch name {
 	case "Debug", "Info", "Warn", "Error",
 		"DebugContext", "InfoContext", "WarnContext", "ErrorContext",
-		"Log", "LogAttrs", "Print", "Printf", "Println":
+		"Log", "LogAttrs", printFunctionName, printfFunctionName, printlnFunctionName:
 		return true
 	}
 
@@ -314,14 +314,14 @@ func callIsCloserMethod(pass *analysis.Pass, call *ast.CallExpr) bool {
 	if isOneOfNamed(
 		recv,
 		[]namedRef{
-			{"net", "Conn"},
-			{"os", "File"},
-			{"os", "Process"},
-			{"crypto/tls", "Conn"},
-			{"net/http", "Server"},
-			{"io", "ReadCloser"},
-			{"io", "WriteCloser"},
-			{"io", "Closer"},
+			{"net", connTypeName},
+			{osPackagePath, "File"},
+			{osPackagePath, processTypeName},
+			{"crypto/tls", connTypeName},
+			{"net/http", serverTypeName},
+			{ioPackagePath, "ReadCloser"},
+			{ioPackagePath, "WriteCloser"},
+			{ioPackagePath, "Closer"},
 		},
 	) {
 		return true
@@ -412,7 +412,7 @@ func callIsProcessSignal(pass *analysis.Pass, call *ast.CallExpr) bool {
 		return false
 	}
 
-	if sel.Sel.Name != "Signal" {
+	if sel.Sel.Name != signalMethodName {
 		return false
 	}
 
@@ -425,5 +425,5 @@ func callIsProcessSignal(pass *analysis.Pass, call *ast.CallExpr) bool {
 		return false
 	}
 
-	return isOneOfNamed(recv, []namedRef{{"os", "Process"}})
+	return isOneOfNamed(recv, []namedRef{{osPackagePath, processTypeName}})
 }

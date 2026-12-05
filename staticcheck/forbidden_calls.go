@@ -38,11 +38,12 @@ func runOsExitOutsideMain(pass *analysis.Pass) (any, error) {
 			// main() is only special in package main; a function named
 			// main in any other package is just a regular function and
 			// should not get the os.Exit exemption (laundering vector).
-			if fn.Name.Name == "init" {
+			if fn.Name.Name == initFunctionName {
 				continue
 			}
 
-			if fn.Name.Name == "main" && pass.Pkg != nil && pass.Pkg.Name() == "main" {
+			if fn.Name.Name == mainPackageName && pass.Pkg != nil &&
+				pass.Pkg.Name() == mainPackageName {
 				continue
 			}
 
@@ -59,7 +60,7 @@ func runOsExitOutsideMain(pass *analysis.Pass) (any, error) {
 						return true
 					}
 
-					if recv == "os" && name == "Exit" {
+					if recv == osPackagePath && name == "Exit" {
 						reportAtf(
 							pass,
 							file,
@@ -139,7 +140,7 @@ func runTimeSleepInProduction(pass *analysis.Pass) (any, error) {
 			continue
 		}
 
-		if pass.Pkg != nil && pass.Pkg.Name() == "main" {
+		if pass.Pkg != nil && pass.Pkg.Name() == mainPackageName {
 			continue
 		}
 
@@ -202,7 +203,7 @@ func runPanicInProduction(pass *analysis.Pass) (any, error) {
 				continue
 			}
 
-			if fn.Name.Name == "init" {
+			if fn.Name.Name == initFunctionName {
 				continue
 			}
 
@@ -264,7 +265,7 @@ func runTimeNowOutsideClock(pass *analysis.Pass) (any, error) {
 			continue
 		}
 
-		if pass.Pkg != nil && pass.Pkg.Name() == "main" {
+		if pass.Pkg != nil && pass.Pkg.Name() == mainPackageName {
 			continue
 		}
 

@@ -50,7 +50,7 @@ func runFilenamePrefix(pass *analysis.Pass) (any, error) {
 		}
 
 		directory := filepath.Dir(path)
-		if filepath.Ext(path) != ".go" || visited[directory] {
+		if filepath.Ext(path) != goFileSuffix || visited[directory] {
 			continue
 		}
 
@@ -69,7 +69,7 @@ func reportSiblingFiles(pass *analysis.Pass, directory string) error {
 		slog.Error(
 			"list sibling Go files",
 			slog.String("directory", directory),
-			slog.Any("err", err),
+			slog.Any(errIdentifier, err),
 		)
 
 		return fmt.Errorf("list sibling Go files: %w", err)
@@ -78,8 +78,9 @@ func reportSiblingFiles(pass *analysis.Pass, directory string) error {
 	files := make([]siblingFile, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || filepath.Ext(name) != ".go" || strings.HasPrefix(name, "_") ||
-			strings.HasPrefix(name, ".") {
+		if entry.IsDir() || filepath.Ext(name) != goFileSuffix ||
+			strings.HasPrefix(name, blankIdentifier) ||
+			strings.HasPrefix(name, dotText) {
 			continue
 		}
 
@@ -96,7 +97,11 @@ func reportSiblingFiles(pass *analysis.Pass, directory string) error {
 		source := token.NewFileSet()
 		syntax, err := parser.ParseFile(source, path, nil, parser.PackageClauseOnly)
 		if err != nil {
-			slog.Error("read sibling Go package", slog.String("path", path), slog.Any("err", err))
+			slog.Error(
+				"read sibling Go package",
+				slog.String("path", path),
+				slog.Any(errIdentifier, err),
+			)
 
 			return fmt.Errorf("read sibling Go package: %w", err)
 		}
@@ -135,12 +140,12 @@ func directoryPrefix(stem string, files []siblingFile) string {
 		}
 
 		common := string(first[:count])
-		split := strings.LastIndexAny(common, "_-.")
+		split := strings.LastIndexAny(common, filenameSeparators)
 		if split >= 0 && utf8.RuneCountInString(common[:split]) >= minimumPrefix {
 			common = common[:split]
 		}
 
-		common = strings.TrimRight(common, "_-.")
+		common = strings.TrimRight(common, filenameSeparators)
 		if utf8.RuneCountInString(common) >= minimumPrefix &&
 			(prefix == "" || len(common) < len(prefix)) {
 			prefix = common
@@ -151,14 +156,14 @@ func directoryPrefix(stem string, files []siblingFile) string {
 }
 
 func filenameStem(name string) string {
-	stem := strings.TrimSuffix(strings.TrimSuffix(name, ".go"), "_test")
+	stem := strings.TrimSuffix(strings.TrimSuffix(name, goFileSuffix), "_test")
 	stem = trimPlatformSuffix(stem, goProcessors)
 
 	return trimPlatformSuffix(stem, goSystems)
 }
 
 func trimPlatformSuffix(stem string, platforms []string) string {
-	prefix, suffix, found := strings.CutLast(stem, "_")
+	prefix, suffix, found := strings.CutLast(stem, blankIdentifier)
 	if found && slices.Contains(platforms, suffix) {
 		return prefix
 	}
