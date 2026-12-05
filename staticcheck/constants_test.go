@@ -85,13 +85,18 @@ func TestFixedConstantsWithIncompleteTypeInfo(t *testing.T) {
 	t.Parallel()
 
 	files := token.NewFileSet()
-	file, err := parser.ParseFile(files, "env.go", `package os
+	file, err := parser.ParseFile(
+		files,
+		"env.go",
+		`package os
 func Getenv() {}
 func check() {
 	Getenv()
 	_ = struct{}{}
 }
-`, parser.SkipObjectResolution)
+`,
+		parser.SkipObjectResolution,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
