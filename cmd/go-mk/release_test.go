@@ -11,197 +11,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"goodkind.io/go-makefile/internal/release"
+	"goodkind.io/go-makefile/internal/releaseconfig"
 )
-
-func TestReleaseTagAndChannel(t *testing.T) {
-	t.Setenv("BINARY", "example")
-	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
-	t.Setenv("RELEASE_BINS", "")
-	t.Setenv("RELEASE_TAG", "")
-	t.Setenv("GITHUB_RUN_NUMBER", "16")
-
-	for _, tc := range []struct {
-		ref, name, prerelease      string
-		wantRefTag, wantPrerelease bool
-	}{
-		{"refs/heads/main", "main", "", false, false},
-		{"refs/heads/victory", "victory", "true", false, true},
-		{"refs/tags/v1.0", "v1.0", "", true, false},
-		{"refs/tags/v1.0-rc1", "v1.0-rc1", "true", true, true},
-		{"refs/tags/custom", "custom", "", false, false},
-		{"", "", "", false, false},
-	} {
-		t.Run(
-			tc.ref,
-			func(t *testing.T) {
-				t.Setenv("GITHUB_REF", tc.ref)
-				t.Setenv("GITHUB_REF_NAME", tc.name)
-				t.Setenv("RELEASE_PRERELEASE", tc.prerelease)
-
-				cfg, err := loadReleaseConfig()
-				if err != nil {
-					t.Fatal(err)
-				}
-
-				if tc.wantRefTag && cfg.tag != tc.name {
-					t.Errorf("tag = %q, want %q", cfg.tag, tc.name)
-				}
-
-				if !tc.wantRefTag && !strings.HasSuffix(cfg.tag, "-10-"+cfg.shortSHA) {
-					t.Errorf("expected a generated tag, got %q", cfg.tag)
-				}
-
-				if cfg.prerelease != tc.wantPrerelease {
-					t.Errorf("prerelease = %t, want %t", cfg.prerelease, tc.wantPrerelease)
-				}
-			},
-		)
-	}
-}
-
-func TestEnvTruthy(t *testing.T) {
-	cases := []struct {
-		name  string
-		value string
-		want  bool
-	}{
-		{name: "one", value: "1", want: true},
-		{name: "true", value: "true", want: true},
-		{name: "yes", value: "yes", want: true},
-		{name: "on", value: "on", want: true},
-		{name: "empty", value: "", want: false},
-		{name: "zero", value: "0", want: false},
-		{name: "false", value: "false", want: false},
-	}
-	for _, testCase := range cases {
-		t.Run(
-			testCase.name,
-			func(t *testing.T) {
-				if got := envTruthy(testCase.value); got != testCase.want {
-					t.Fatalf("envTruthy(%q) = %v, want %v", testCase.value, got, testCase.want)
-				}
-			},
-		)
-	}
-}
-
-func TestLoadReleaseConfigDefaultsToSingleBinary(t *testing.T) {
-	t.Setenv("BINARY", "agent-gate")
-	t.Setenv("CMD", "")
-	t.Setenv("RELEASE_BINS", "")
-	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
-
-	cfg, err := loadReleaseConfig()
-	if err != nil {
-		t.Fatalf("loadReleaseConfig() error: %v", err)
-	}
-
-	if cfg.binary != "agent-gate" {
-		t.Fatalf("binary = %q, want agent-gate", cfg.binary)
-	}
-
-	if cfg.mainPkg != "." {
-		t.Fatalf("mainPkg = %q, want .", cfg.mainPkg)
-	}
-
-	wantBinaries := []releaseBinary{{name: "agent-gate", mainPkg: "."}}
-	if !slices.Equal(cfg.binaries, wantBinaries) {
-		t.Fatalf("binaries = %#v, want %#v", cfg.binaries, wantBinaries)
-	}
-}
-
-func TestLoadReleaseConfigParsesReleaseBins(t *testing.T) {
-	t.Setenv("BINARY", "agent-gate")
-	t.Setenv("CMD", "./cmd/agent-gate")
-	t.Setenv("RELEASE_BINS", "agent-gate:./cmd/agent-gate agentctl:./cmd/agentctl")
-	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
-
-	cfg, err := loadReleaseConfig()
-	if err != nil {
-		t.Fatalf("loadReleaseConfig() error: %v", err)
-	}
-
-	wantBinaries := []releaseBinary{
-		{name: "agent-gate", mainPkg: "./cmd/agent-gate"},
-		{name: "agentctl", mainPkg: "./cmd/agentctl"},
-	}
-	if !slices.Equal(cfg.binaries, wantBinaries) {
-		t.Fatalf("binaries = %#v, want %#v", cfg.binaries, wantBinaries)
-	}
-
-	if cfg.binary != "agent-gate" || cfg.mainPkg != "./cmd/agent-gate" {
-		t.Fatalf("primary = %s %s, want agent-gate ./cmd/agent-gate", cfg.binary, cfg.mainPkg)
-	}
-}
-
-func TestLoadReleaseConfigRejectsMalformedReleaseBins(t *testing.T) {
-	t.Setenv("BINARY", "agent-gate")
-	t.Setenv("CMD", "./cmd/agent-gate")
-	t.Setenv("RELEASE_BINS", "agent-gate:./cmd/agent-gate malformed")
-
-	_, err := loadReleaseConfig()
-	if err == nil {
-		t.Fatal("loadReleaseConfig() error = nil, want malformed RELEASE_BINS error")
-	}
-
-	if !strings.Contains(err.Error(), `release: malformed RELEASE_BINS entry "malformed"`) {
-		t.Fatalf("loadReleaseConfig() error = %v", err)
-	}
-}
-
-func TestLoadReleaseConfigReordersPrimaryBinaryFirst(t *testing.T) {
-	t.Setenv("BINARY", "agent-gate")
-	t.Setenv("CMD", "./cmd/agent-gate")
-	t.Setenv(
-		"RELEASE_BINS",
-		"agentctl:./cmd/agentctl agent-gate:./cmd/agent-gate helper:./cmd/helper",
-	)
-	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
-
-	cfg, err := loadReleaseConfig()
-	if err != nil {
-		t.Fatalf("loadReleaseConfig() error: %v", err)
-	}
-
-	wantBinaries := []releaseBinary{
-		{name: "agent-gate", mainPkg: "./cmd/agent-gate"},
-		{name: "agentctl", mainPkg: "./cmd/agentctl"},
-		{name: "helper", mainPkg: "./cmd/helper"},
-	}
-	if !slices.Equal(cfg.binaries, wantBinaries) {
-		t.Fatalf("binaries = %#v, want %#v", cfg.binaries, wantBinaries)
-	}
-
-	if cfg.binary != "agent-gate" || cfg.mainPkg != "./cmd/agent-gate" {
-		t.Fatalf("primary = %s %s, want agent-gate ./cmd/agent-gate", cfg.binary, cfg.mainPkg)
-	}
-}
-
-func TestLoadReleaseConfigRejectsReleaseBinsWithoutPrimary(t *testing.T) {
-	t.Setenv("BINARY", "agent-gate")
-	t.Setenv("CMD", "./cmd/agent-gate")
-	t.Setenv("RELEASE_BINS", "agentctl:./cmd/agentctl helper:./cmd/helper")
-
-	_, err := loadReleaseConfig()
-	if err == nil {
-		t.Fatal("loadReleaseConfig() error = nil, want missing primary binary error")
-	}
-
-	if !strings.Contains(
-		err.Error(),
-		`release: RELEASE_BINS must include the primary binary "agent-gate"`,
-	) {
-		t.Fatalf("loadReleaseConfig() error = %v", err)
-	}
-}
 
 func TestArchivePlatformsWritesOneArchivePerBinaryAndPlatform(t *testing.T) {
 	workDir := t.TempDir()
 	t.Chdir(workDir)
 	distDir := "dist"
-	binaries := []releaseBinary{
-		{name: "agent-gate", mainPkg: "./cmd/agent-gate"},
-		{name: "agentctl", mainPkg: "./cmd/agentctl"},
+	binaries := []releaseconfig.Binary{
+		{Name: "agent-gate", MainPkg: "./cmd/agent-gate"},
+		{Name: "agentctl", MainPkg: "./cmd/agentctl"},
 	}
 	platforms := []string{"darwin/arm64", "linux/amd64"}
 
@@ -212,26 +33,26 @@ func TestArchivePlatformsWritesOneArchivePerBinaryAndPlatform(t *testing.T) {
 				t.Fatalf("bad test platform %q", platform)
 			}
 
-			outDir := filepath.Join(distDir, binary.name+"_"+osName+"_"+arch)
+			outDir := filepath.Join(distDir, binary.Name+"_"+osName+"_"+arch)
 			if err := os.MkdirAll(outDir, 0o755); err != nil {
 				t.Fatalf("mkdir %s: %v", outDir, err)
 			}
 
-			outPath := filepath.Join(outDir, binary.name)
-			if err := os.WriteFile(outPath, []byte(binary.name), 0o755); err != nil {
+			outPath := filepath.Join(outDir, binary.Name)
+			if err := os.WriteFile(outPath, []byte(binary.Name), 0o755); err != nil {
 				t.Fatalf("write %s: %v", outPath, err)
 			}
 		}
 	}
 
-	archives, err := archivePlatforms(releaseConfig{
-		binary:    "agent-gate",
-		binaries:  binaries,
-		platforms: platforms,
-		distDir:   distDir,
+	archives, err := release.Archives(releaseconfig.Config{
+		Binary:    "agent-gate",
+		Binaries:  binaries,
+		Platforms: platforms,
+		DistDir:   distDir,
 	})
 	if err != nil {
-		t.Fatalf("archivePlatforms() error: %v", err)
+		t.Fatalf("release.Archives() error: %v", err)
 	}
 
 	wantArchives := []string{
@@ -252,14 +73,14 @@ func TestArchivePlatformsWritesOneArchivePerBinaryAndPlatform(t *testing.T) {
 }
 
 func TestReleaseLdflagsStampsGklogVersion(t *testing.T) {
-	flags := releaseLdflags(releaseConfig{
-		gklogPkg:  "goodkind.io/gklog/version",
-		tag:       "v1.2.3",
-		shortSHA:  "abc1234",
-		buildTime: "2026-07-02T00:00:00Z",
+	flags := release.Ldflags(releaseconfig.Config{
+		GKLogPkg:  "goodkind.io/gklog/version",
+		Tag:       "v1.2.3",
+		ShortSHA:  "abc1234",
+		BuildTime: "2026-07-02T00:00:00Z",
 	})
 	if !strings.Contains(flags, "-X goodkind.io/gklog/version.Version=v1.2.3") {
-		t.Fatalf("releaseLdflags() = %q, want gklog Version stamp", flags)
+		t.Fatalf("release.Ldflags() = %q, want gklog Version stamp", flags)
 	}
 }
 
@@ -358,27 +179,31 @@ print-release-bins:
 }
 
 func TestSignDarwinBinariesRequiresSigningWhenConfigured(t *testing.T) {
+	var runner release.Runner
+
 	t.Setenv("QUILL_SIGN_P12", "")
-	err := signDarwinBinaries(releaseConfig{
-		requireDarwinCodesign: true,
-		platforms:             []string{"darwin/arm64"},
+	err := runner.SignDarwin(releaseconfig.Config{
+		RequireDarwinCodesign: true,
+		Platforms:             []string{"darwin/arm64"},
 	})
 	if err == nil {
-		t.Fatal("signDarwinBinaries() = nil, want error")
+		t.Fatal("runner.SignDarwin() = nil, want error")
 	}
 
 	if err.Error() != "release: darwin signing required but QUILL_SIGN_P12 is unset" {
-		t.Fatalf("signDarwinBinaries() error = %v", err)
+		t.Fatalf("runner.SignDarwin() error = %v", err)
 	}
 }
 
 func TestSignDarwinBinariesSkipsWhenNoDarwinTargets(t *testing.T) {
+	var runner release.Runner
+
 	t.Setenv("QUILL_SIGN_P12", "")
-	if err := signDarwinBinaries(releaseConfig{
-		requireDarwinCodesign: true,
-		platforms:             []string{"linux/amd64"},
+	if err := runner.SignDarwin(releaseconfig.Config{
+		RequireDarwinCodesign: true,
+		Platforms:             []string{"linux/amd64"},
 	}); err != nil {
-		t.Fatalf("signDarwinBinaries() error = %v, want nil", err)
+		t.Fatalf("runner.SignDarwin() error = %v, want nil", err)
 	}
 }
 
@@ -654,13 +479,15 @@ func TestProvisionCgoDepsSkipsWarmCacheWithTrailingNewlineStamp(t *testing.T) {
 // fails with an error rather than falling through to the publishing all-in-one
 // path, so a stray or version-skewed stage name never publishes a release.
 func TestRunReleaseStageRejectsUnknownStage(t *testing.T) {
-	err := runReleaseStage("frobnicate", releaseConfig{})
+	var runner release.Runner
+
+	err := runner.Run("frobnicate", releaseconfig.Config{})
 	if err == nil {
-		t.Fatal("runReleaseStage() = nil, want error for unknown stage")
+		t.Fatal("runner.Run() = nil, want error for unknown stage")
 	}
 
 	if !strings.Contains(err.Error(), `unknown RELEASE_STAGE "frobnicate"`) {
-		t.Fatalf("runReleaseStage() error = %v, want unknown stage error", err)
+		t.Fatalf("runner.Run() error = %v, want unknown stage error", err)
 	}
 }
 
@@ -669,11 +496,13 @@ func TestRunReleaseStageRejectsUnknownStage(t *testing.T) {
 // no signing material is present, so a dry run still produces one tar.gz per
 // (binary, platform) pair without recompiling.
 func TestPackageStageArchivesCompiledBinariesWithoutSigning(t *testing.T) {
+	var runner release.Runner
+
 	t.Setenv("QUILL_SIGN_P12", "")
 	workDir := t.TempDir()
 	t.Chdir(workDir)
 	distDir := "dist"
-	binaries := []releaseBinary{{name: "agent-gate", mainPkg: "."}}
+	binaries := []releaseconfig.Binary{{Name: "agent-gate", MainPkg: "."}}
 	platforms := []string{"darwin/arm64", "linux/amd64"}
 
 	for _, binary := range binaries {
@@ -683,14 +512,14 @@ func TestPackageStageArchivesCompiledBinariesWithoutSigning(t *testing.T) {
 				t.Fatalf("bad test platform %q", platform)
 			}
 
-			outDir := filepath.Join(distDir, binary.name+"_"+osName+"_"+arch)
+			outDir := filepath.Join(distDir, binary.Name+"_"+osName+"_"+arch)
 			if err := os.MkdirAll(outDir, 0o755); err != nil {
 				t.Fatalf("mkdir %s: %v", outDir, err)
 			}
 
 			if err := os.WriteFile(
-				filepath.Join(outDir, binary.name),
-				[]byte(binary.name),
+				filepath.Join(outDir, binary.Name),
+				[]byte(binary.Name),
 				0o755,
 			); err != nil {
 				t.Fatalf("write compiled binary: %v", err)
@@ -698,12 +527,15 @@ func TestPackageStageArchivesCompiledBinariesWithoutSigning(t *testing.T) {
 		}
 	}
 
-	if err := packageStage(releaseConfig{
-		binary:    "agent-gate",
-		binaries:  binaries,
-		platforms: platforms,
-		distDir:   distDir,
-	}); err != nil {
+	if err := runner.Run(
+		"package",
+		releaseconfig.Config{
+			Binary:    "agent-gate",
+			Binaries:  binaries,
+			Platforms: platforms,
+			DistDir:   distDir,
+		},
+	); err != nil {
 		t.Fatalf("packageStage() error = %v, want nil", err)
 	}
 
@@ -955,19 +787,21 @@ func TestGoMkCgoDepsHookProvisionsConsumerTarget(t *testing.T) {
 func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
 	const targetSHA = "0123456789abcdef0123456789abcdef01234567"
 
+	engine := builtTestEngine(t)
+
 	testCases := []struct {
 		name        string
 		tag         string
-		prerelease  bool
+		prerelease  string
 		channelFlag string
 	}{
 		{
 			name:        "prerelease",
 			tag:         "202609151509-7b-0123456",
-			prerelease:  true,
+			prerelease:  "true",
 			channelFlag: "--prerelease",
 		},
-		{name: "stable", tag: "v1.2.3", prerelease: false, channelFlag: "--latest"},
+		{name: "default", tag: "202609151509-7b-0123456", channelFlag: "--latest"},
 	}
 	for _, testCase := range testCases {
 		t.Run(
@@ -981,15 +815,17 @@ func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
 				bundle := archive + ".sigstore.json"
 				writeFile(t, bundle, "bundle")
 
-				err := publishStage(releaseConfig{
-					binary:     "agent-gate",
-					distDir:    distDir,
-					tag:        testCase.tag,
-					targetSHA:  targetSHA,
-					prerelease: testCase.prerelease,
-				})
-				if err != nil {
-					t.Fatalf("publishStage() error = %v, want nil", err)
+				t.Setenv("BINARY", "agent-gate")
+				t.Setenv("RELEASE_BINS", "")
+				t.Setenv("RELEASE_STAGE", "publish")
+				t.Setenv("RELEASE_TAG", testCase.tag)
+				t.Setenv("RELEASE_PRERELEASE", testCase.prerelease)
+				t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
+				t.Setenv("GITHUB_SHA", targetSHA)
+				t.Setenv("DIST_DIR", distDir)
+
+				if output, err := exec.Command(engine, "release").CombinedOutput(); err != nil {
+					t.Fatalf("go-mk release: %v\n%s", err, output)
 				}
 
 				wantGhArgs := []string{

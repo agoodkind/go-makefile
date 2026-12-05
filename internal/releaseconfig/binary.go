@@ -1,0 +1,208 @@
+package releaseconfig
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Binary is one binary the release ships. cgo forces CGO_ENABLED=1 for
+// this binary alone, and platforms is an optional space-separated os/arch
+// filter; an empty filter builds the binary for every configured platform.
+// Both come from the optional third field of a RELEASE_BINS entry, so a
+// consumer can ship a pure-Go binary and a cgo variant of the same command
+// from one release.
+type Binary struct {
+	Name      string
+	MainPkg   string
+	CGO       bool
+	Platforms string
+}
+
+// BuildsFor reports whether the binary supports a platform.
+//
+// An empty platform list includes every target in the release matrix.
+//
+// For example:
+//
+//	supported := binary.BuildsFor("linux/amd64")
+func (binary Binary) BuildsFor(platform string) bool {
+	if binary.Platforms == "" {
+		return true
+	}
+
+	return slices.Contains(strings.Fields(binary.Platforms), platform)
+}
+
+// BuildEnv returns the build environment for this binary.
+//
+// When the binary requires CGO, BuildEnv replaces the inherited CGO_ENABLED value.
+//
+// For example:
+//
+//	env := binary.BuildEnv(platformEnv)
+func (binary Binary) BuildEnv(platformEnv []string) []string {
+	if !binary.CGO {
+		return platformEnv
+	}
+
+	env := make([]string, 0, len(platformEnv)+1)
+	for _, entry := range platformEnv {
+		if strings.HasPrefix(entry, "CGO_ENABLED=") {
+			continue
+		}
+
+		env = append(env, entry)
+	}
+
+	return append(env, "CGO_ENABLED=1")
+}
+
+func parseReleaseBinaries(
+	binary string,
+	mainPkg string,
+	releaseBinsText string,
+) ([]Binary, error) {
+	fields := strings.Fields(releaseBinsText)
+	if len(fields) == 0 {
+		return []Binary{{Name: binary, MainPkg: mainPkg}}, nil
+	}
+
+	binaries := make([]Binary, 0, len(fields))
+	for _, field := range fields {
+		parts := strings.Split(field, ":")
+		if len(parts) != 2 && len(parts) != 3 {
+			return nil, fmt.Errorf(
+				"release: malformed RELEASE_BINS entry %q (want name:cmd[:opts])",
+				field,
+			)
+		}
+
+		name := strings.TrimSpace(parts[0])
+		mainPackage := strings.TrimSpace(parts[1])
+		if name == "" || mainPackage == "" {
+			return nil, fmt.Errorf(
+				"release: malformed RELEASE_BINS entry %q (want name:cmd[:opts])",
+				field,
+			)
+		}
+
+		entry := Binary{Name: name, MainPkg: mainPackage}
+		if len(parts) == 3 {
+			parsed, err := parseReleaseBinaryOptions(entry, field, parts[2])
+			if err != nil {
+				return nil, err
+			}
+
+			entry = parsed
+		}
+
+		binaries = append(binaries, entry)
+	}
+
+	// RELEASE_BINS is the full set of binaries the release ships, not an
+	// addition to BINARY. Require it to include the primary BINARY so an
+	// incomplete list cannot silently drop the primary binary, and move the
+	// primary to the front so entry order never changes which binary titles
+	// the GitHub release.
+	primaryIndex := -1
+
+	for index, candidate := range binaries {
+		if candidate.Name == binary {
+			primaryIndex = index
+			break
+		}
+	}
+
+	if primaryIndex < 0 {
+		return nil, fmt.Errorf("release: RELEASE_BINS must include the primary binary %q", binary)
+	}
+
+	if primaryIndex > 0 {
+		primary := binaries[primaryIndex]
+		binaries = append(binaries[:primaryIndex], binaries[primaryIndex+1:]...)
+		binaries = append([]Binary{primary}, binaries...)
+	}
+
+	return binaries, nil
+}
+
+// releaseBinaryOption is a recognized key in the optional third field of a
+// RELEASE_BINS entry.
+type releaseBinaryOption string
+
+const (
+	// releaseBinaryOptionCgo forces CGO_ENABLED=1 for one binary.
+	releaseBinaryOptionCgo releaseBinaryOption = "cgo"
+	// releaseBinaryOptionPlatforms restricts one binary to the listed
+	// os/arch targets. It may repeat.
+	releaseBinaryOptionPlatforms releaseBinaryOption = "platforms"
+)
+
+// parseReleaseBinaryOptions applies the optional third field of a RELEASE_BINS
+// entry, a comma-separated key=value list. Two keys are recognized: cgo forces
+// CGO_ENABLED=1 for that binary, and platforms restricts it to the listed
+// os/arch targets. platforms may repeat to list several targets. An unknown key
+// is an error so a typo fails the release instead of silently building the
+// wrong artifact.
+func parseReleaseBinaryOptions(
+	entry Binary,
+	field string,
+	optionsText string,
+) (Binary, error) {
+	platforms := make([]string, 0, 2)
+
+	for _, option := range strings.Split(optionsText, ",") {
+		option = strings.TrimSpace(option)
+		if option == "" {
+			continue
+		}
+
+		key, value, ok := strings.Cut(option, "=")
+		if !ok {
+			return Binary{}, fmt.Errorf(
+				"release: malformed RELEASE_BINS option %q in entry %q (want key=value)",
+				option,
+				field,
+			)
+		}
+
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		switch releaseBinaryOption(key) {
+		case releaseBinaryOptionCgo:
+			entry.CGO = envTruthy(value)
+		case releaseBinaryOptionPlatforms:
+			if value == "" {
+				return Binary{}, fmt.Errorf(
+					"release: empty platforms value in RELEASE_BINS entry %q",
+					field,
+				)
+			}
+
+			platforms = append(platforms, value)
+		default:
+			return Binary{}, fmt.Errorf(
+				"release: unknown RELEASE_BINS option %q in entry %q (want cgo or platforms)",
+				key,
+				field,
+			)
+		}
+	}
+
+	entry.Platforms = strings.Join(platforms, " ")
+
+	return entry, nil
+}
+
+func envTruthy(value string) bool {
+	truthyValues := map[string]struct{}{
+		"1":    {},
+		"true": {},
+		"yes":  {},
+		"on":   {},
+	}
+	_, ok := truthyValues[strings.ToLower(strings.TrimSpace(value))]
+
+	return ok
+}

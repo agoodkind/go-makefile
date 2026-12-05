@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"goodkind.io/go-makefile/internal/logsummary"
+
+	"goodkind.io/go-makefile/internal/releaseconfig"
 )
 
 func TestCgoDisabled(t *testing.T) {
@@ -44,6 +46,7 @@ func TestCgoDisabled(t *testing.T) {
 
 func TestCgoOptionalAllowlist(t *testing.T) {
 	t.Setenv("GO_MK_CGO_OPTIONAL", "  example.com/a   example.com/b ")
+
 	allow := cgoOptionalAllowlist()
 	if !allow["example.com/a"] || !allow["example.com/b"] {
 		t.Fatalf("allowlist missing declared packages: %v", allow)
@@ -56,11 +59,13 @@ func TestCgoOptionalAllowlist(t *testing.T) {
 
 func TestCgoStubTargetsPrefersCmd(t *testing.T) {
 	t.Setenv("CMD", "./cmd/thing")
+
 	if got := cgoStubTargets(); !reflect.DeepEqual(got, []string{"./cmd/thing"}) {
 		t.Fatalf("cgoStubTargets() with CMD = %v", got)
 	}
 
 	t.Setenv("CMD", "")
+
 	if got := cgoStubTargets(); !reflect.DeepEqual(got, []string{"./..."}) {
 		t.Fatalf("cgoStubTargets() without CMD = %v", got)
 	}
@@ -80,6 +85,7 @@ func TestFilterCgoRequiringPackages(t *testing.T) {
 	}
 	allow := map[string]bool{"example.com/optional": true}
 	got := filterCgoRequiringPackages(packages, allow)
+
 	want := []string{"github.com/mattn/go-sqlite3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filterCgoRequiringPackages() = %v, want %v", got, want)
@@ -91,6 +97,7 @@ func TestDecodeGoListPackages(t *testing.T) {
 	stream := `{"ImportPath":"net","Standard":true,"CgoFiles":["cgo_unix.go"]}
 {"ImportPath":"github.com/mattn/go-sqlite3","Standard":false,"CgoFiles":["sqlite3.go"]}
 {"ImportPath":"example.com/pure","Standard":false}`
+
 	packages, err := decodeGoListPackages(strings.NewReader(stream))
 	if err != nil {
 		t.Fatalf("decodeGoListPackages returned error: %v", err)
@@ -101,6 +108,7 @@ func TestDecodeGoListPackages(t *testing.T) {
 	}
 
 	got := filterCgoRequiringPackages(packages, nil)
+
 	want := []string{"github.com/mattn/go-sqlite3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("filter over decoded stream = %v, want %v", got, want)
@@ -125,6 +133,7 @@ func TestCheckCgoStubNoopWhenCgoEnabled(t *testing.T) {
 
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "go")
+
 	script := "#!/bin/sh\n" +
 		`printf '%s\n' '{"ImportPath":"github.com/mattn/go-sqlite3","Standard":false,"CgoFiles":["sqlite3.go"]}'` + "\n"
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
@@ -134,11 +143,13 @@ func TestCheckCgoStubNoopWhenCgoEnabled(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	t.Setenv("CGO_ENABLED", "1")
+
 	if err := checkCgoStub(); err != nil {
 		t.Fatalf("checkCgoStub() with cgo on should be a no-op, got %v", err)
 	}
 
 	t.Setenv("CGO_ENABLED", "0")
+
 	err := checkCgoStub()
 	if err == nil {
 		t.Fatal("checkCgoStub() with cgo off and a cgo package in the graph should fail")
@@ -161,6 +172,7 @@ func TestCgoRequiringPackagesIgnoresStderrDownloadNoise(t *testing.T) {
 
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "go")
+
 	script := "#!/bin/sh\n" +
 		"echo 'go: downloading github.com/mattn/go-sqlite3 v1.14.0' 1>&2\n" +
 		"echo 'go: downloading example.com/pure v1.0.0' 1>&2\n" +
@@ -242,9 +254,13 @@ func TestReleaseCgoEnabled(t *testing.T) {
 					t.Setenv("CGO_ENABLED", "")
 				}
 
-				binary := releaseBinary{name: "mwan", mainPkg: "./cmd/mwan", cgo: testCase.cgo}
-				if got := releaseCgoEnabled(binary); got != testCase.want {
-					t.Fatalf("releaseCgoEnabled() = %v, want %v", got, testCase.want)
+				binary := releaseconfig.Binary{
+					Name:    "mwan",
+					MainPkg: "./cmd/mwan",
+					CGO:     testCase.cgo,
+				}
+				if got := binary.CGOEnabled(); got != testCase.want {
+					t.Fatalf("CGOEnabled() = %v, want %v", got, testCase.want)
 				}
 			},
 		)
@@ -259,12 +275,14 @@ func TestReleaseCgoEnabled(t *testing.T) {
 // directory to prepend to PATH.
 func writeReleaseCgoStubGo(t *testing.T, cgoGoos, importPath string) string {
 	t.Helper()
+
 	if runtime.GOOS == "windows" {
 		t.Skip("stub go is a POSIX shell script")
 	}
 
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "go")
+
 	script := "#!/bin/sh\n" +
 		"if [ \"$GOOS\" = \"" + cgoGoos + "\" ]; then\n" +
 		"  printf '%s\\n' '{\"ImportPath\":\"" + importPath + "\",\"Standard\":false,\"CgoFiles\":[\"publisher_cgo.go\"]}'\n" +
@@ -292,7 +310,7 @@ func TestCheckReleaseCgoStub(t *testing.T) {
 
 	testCases := []struct {
 		name         string
-		binary       releaseBinary
+		binary       releaseconfig.Binary
 		platform     string
 		cgoOptional  string
 		wantErr      bool
@@ -300,26 +318,26 @@ func TestCheckReleaseCgoStub(t *testing.T) {
 	}{
 		{
 			name:     "binary with cgo option is skipped even when the platform graph has cgo files",
-			binary:   releaseBinary{name: "mwan", mainPkg: "./cmd/mwan", cgo: true},
+			binary:   releaseconfig.Binary{Name: "mwan", MainPkg: "./cmd/mwan", CGO: true},
 			platform: "linux/amd64",
 			wantErr:  false,
 		},
 		{
 			name:     "platform whose graph has no cgo files produces no finding",
-			binary:   releaseBinary{name: "mwan", mainPkg: "./cmd/mwan"},
+			binary:   releaseconfig.Binary{Name: "mwan", MainPkg: "./cmd/mwan"},
 			platform: "freebsd/amd64",
 			wantErr:  false,
 		},
 		{
 			name:         "platform whose graph has cgo files still flags the unforced binary",
-			binary:       releaseBinary{name: "mwan", mainPkg: "./cmd/mwan"},
+			binary:       releaseconfig.Binary{Name: "mwan", MainPkg: "./cmd/mwan"},
 			platform:     "linux/amd64",
 			wantErr:      true,
 			wantContains: []string{"mwan (linux/amd64)", importPath},
 		},
 		{
 			name:        "GO_MK_CGO_OPTIONAL allowlist still suppresses the finding",
-			binary:      releaseBinary{name: "mwan", mainPkg: "./cmd/mwan"},
+			binary:      releaseconfig.Binary{Name: "mwan", MainPkg: "./cmd/mwan"},
 			platform:    "linux/amd64",
 			cgoOptional: importPath,
 			wantErr:     false,
@@ -336,10 +354,11 @@ func TestCheckReleaseCgoStub(t *testing.T) {
 				stubDir := writeReleaseCgoStubGo(t, "linux", importPath)
 				t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-				cfg := releaseConfig{
-					binaries:  []releaseBinary{testCase.binary},
-					platforms: []string{testCase.platform},
+				cfg := releaseconfig.Config{
+					Binaries:  []releaseconfig.Binary{testCase.binary},
+					Platforms: []string{testCase.platform},
 				}
+
 				err := checkReleaseCgoStub(cfg)
 				if !testCase.wantErr {
 					if err != nil {
@@ -406,20 +425,29 @@ func TestCheckReleaseCgoStubToleratesOnlyDarwinAmd64(t *testing.T) {
 				stubDir := writeReleaseCgoStubGo(t, "darwin", importPath)
 				t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-				cfg := releaseConfig{
-					binaries:  []releaseBinary{{name: "configsctl", mainPkg: "./cmd/configsctl"}},
-					platforms: []string{testCase.platform},
+				cfg := releaseconfig.Config{
+					Binaries: []releaseconfig.Binary{
+						{
+							Name:    "configsctl",
+							MainPkg: "./cmd/configsctl",
+						},
+					},
+					Platforms: []string{testCase.platform},
 				}
 				// Route slog through the same summary handler the go-mk binary installs
 				// on stderr, so a record that would add a second visible line is
 				// captured too.
 				previousLogger := slog.Default()
+
 				t.Cleanup(func() { slog.SetDefault(previousLogger) })
+
 				var err error
+
 				stderr := captureStderr(
 					t,
 					func() {
 						slog.SetDefault(slog.New(logsummary.New(os.Stderr, logsummary.ModeSummary)))
+
 						err = checkReleaseCgoStub(cfg)
 					},
 				)
@@ -433,6 +461,7 @@ func TestCheckReleaseCgoStubToleratesOnlyDarwinAmd64(t *testing.T) {
 					}
 
 					visibleLines++
+
 					if strings.Contains(line, "darwin/amd64 is unsupported") {
 						warningLines++
 					}
