@@ -27,4 +27,4 @@
 21	INTRODUCED=2026-11-09T20:29:20-08:00 GATE=golangci PATTERN=.* UPGRADE=1	Apply the current formatters and baseline existing Golangci findings from the committed consumer revision. Later source changes remain subject to lint checks.
 22	INTRODUCED=2026-11-09T20:29:20-08:00 GATE=staticcheck-extra PATTERN=.* UPGRADE=1	Baseline existing custom analyzer findings from the committed consumer revision after formatting. Commit the generated baseline and applied notice records.
 23	INTRODUCED=2026-12-04T21:37:47-08:00 GATE=golangci LINTER=goconst	Use a named constant for repeated string literals.
-24	INTRODUCED=2026-12-04T21:37:47-08:00 GATE=staticcheck-extra PATTERN=fixedconstants:	Declare strings, retry limits, and timeouts after imports.
+24	INTRODUCED=2026-12-04T21:37:47-08:00 GATE=staticcheck-extra PATTERN=fixedconstants:	Use named constants after imports for fixed numeric arguments, field values, and loop bounds, and for fixed environment keys.

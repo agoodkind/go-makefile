@@ -38,6 +38,26 @@ func exercise(ctx context.Context, dynamic time.Duration) {
     settings.MaxRetries = later
 }
 
+type options struct{ Workers int }
+type otherOptions struct{ Anything int }
+func send(anything ...int) {}
+func renamed(value int) {}
+func arbitrary(n int, jobs []int) {
+    send(n, 3) // want "named constant after imports"
+    renamed(3) // want "named constant after imports"
+    _ = options{Workers: 8} // want "named constant after imports"
+    _ = otherOptions{Anything: 8} // want "named constant after imports"
+    _ = options{16} // want "named constant after imports"
+    _ = make(chan int, 256) // want "named constant after imports"
+    for n > 0 && (12 != n) { break } // want "named constant after imports" "named constant after imports"
+    _ = jobs[0]
+    _ = map[int]int{0: 1}
+    send(n)
+    renamed(retryLimit)
+    _ = options{n}
+    _ = int64(2)
+}
+
 func read(dynamic string) {
 	const local = "MODE" // want "declare constant local after imports"
 	env.LookupEnv(local)
