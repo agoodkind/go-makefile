@@ -1,8 +1,13 @@
 package staticcheck_test
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"testing"
 
+	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/analysistest"
 
 	"goodkind.io/go-makefile/staticcheck"
@@ -74,4 +79,42 @@ func read(dynamic string) {
 	defer cleanup()
 
 	analysistest.Run(t, dir, staticcheck.FixedConstantsAnalyzer, "consumer")
+}
+
+func TestFixedConstantsWithIncompleteTypeInfo(t *testing.T) {
+	t.Parallel()
+
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "env.go", `package os
+func Getenv() {}
+func check() {
+	Getenv()
+	_ = struct{}{}
+}
+`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info := &types.Info{Uses: make(map[*ast.Ident]types.Object)}
+	var config types.Config
+	pkg, err := config.Check("os", files, []*ast.File{file}, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	analyzer := staticcheck.FixedConstantsAnalyzer
+	_, err = analyzer.Run(&analysis.Pass{
+		Analyzer:  analyzer,
+		Fset:      files,
+		Files:     []*ast.File{file},
+		Pkg:       pkg,
+		TypesInfo: info,
+		Report: func(diagnostic analysis.Diagnostic) {
+			t.Errorf("unexpected diagnostic: %s", diagnostic.Message)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

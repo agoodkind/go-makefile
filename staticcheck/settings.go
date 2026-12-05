@@ -26,7 +26,12 @@ func checkFixedSettings(pass *analysis.Pass, file *ast.File, node ast.Node) {
 			checkFixedValue(pass, file, argument)
 		}
 	case *ast.CompositeLit:
-		if _, ok := pass.TypesInfo.TypeOf(node).Underlying().(*types.Struct); !ok {
+		literalType := pass.TypesInfo.TypeOf(node)
+		if literalType == nil {
+			return
+		}
+
+		if _, ok := literalType.Underlying().(*types.Struct); !ok {
 			return
 		}
 

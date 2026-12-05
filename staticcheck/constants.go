@@ -84,6 +84,10 @@ func checkConstantDeclaration(pass *analysis.Pass, file *ast.File, decl *ast.Gen
 }
 
 func checkEnvironmentKey(pass *analysis.Pass, file *ast.File, call *ast.CallExpr) {
+	if len(call.Args) == 0 {
+		return
+	}
+
 	function, ok := typeutil.Callee(pass.TypesInfo, call).(*types.Func)
 	if !ok || function.Pkg() == nil ||
 		(function.Pkg().Path() != osPackagePath && function.Pkg().Path() != "syscall") {
