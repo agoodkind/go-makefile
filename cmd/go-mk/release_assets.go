@@ -1,9 +1,9 @@
 package main
 
 import (
-	"fmt"
 	"log/slog"
-	"strings"
+
+	"goodkind.io/go-makefile/internal/releaseconfig"
 )
 
 // Archive names use RELEASE_BINS and the platform rules from make release.
@@ -18,19 +18,6 @@ func runReleaseAssets() int {
 	return 0
 }
 
-func releaseAssetNames(cfg releaseConfig) string {
-	var lines strings.Builder
-	for _, binary := range releaseBinaries(cfg) {
-		for _, platform := range cfg.platforms {
-			if !binary.buildsFor(platform) {
-				continue
-			}
-			osName, arch, ok := strings.Cut(platform, "/")
-			if !ok {
-				continue
-			}
-			fmt.Fprintf(&lines, "%s_%s_%s.tar.gz\n", binary.name, osName, arch)
-		}
-	}
-	return lines.String()
+func releaseAssetNames(cfg releaseconfig.Config) string {
+	return cfg.AssetNames()
 }

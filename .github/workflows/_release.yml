@@ -29,6 +29,10 @@ on:
         description: The Git tag for the published release.
         value: ${{ jobs.tag.outputs.tag }}
     inputs:
+      prerelease:
+        description: Publish a GitHub prerelease.
+        type: boolean
+        default: false
       cgo:
         description: Build with CGO_ENABLED=1.
         required: false
@@ -216,6 +220,7 @@ jobs:
             ${{ inputs.working_directory }}/go.work.sum
       - name: Publish
         env:
+          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
           RELEASE_STAGE: publish
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
         run: make release
