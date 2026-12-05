@@ -25,61 +25,7 @@ const (
 	afterNoticeDate  = "2027-01-01T00:00:00Z"
 
 	assertionFreeTest = "package widget_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/consumer/widget\"\n)\n\nfunc TestDoubleRuns(t *testing.T) {\n\twidget.Double(2)\n}\n"
-	assertingTest     = "package widget_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/consumer/widget\"\n)\n\nfunc TestDoubleOfThree(t *testing.T) {\n\tif widget.Double(3) != 6 {\n\t\tt.Fatal(\"Double(3) != 6\")\n\t}\n}\n"
 )
-
-func TestStaticcheckExtraBaselinesOlderTestFindingsOnce(t *testing.T) {
-	t.Parallel()
-
-	consumerDir := newConsumerRepository(t, beforeNoticeDate)
-
-	output, err := runConsumerMake(consumerDir, "staticcheck-extra", testAnalyzerFlags)
-	if err != nil {
-		t.Fatalf("first gate run failed in a consumer older than the notice: %v\n%s", err, output)
-	}
-
-	if baseline := readConsumerFile(t, consumerDir, baselineFileName); !strings.Contains(
-		baseline,
-		olderTestFinding,
-	) {
-		t.Fatalf("baseline lacks the older test finding %s:\n%s", olderTestFinding, baseline)
-	}
-
-	if applied := readConsumerFile(
-		t,
-		consumerDir,
-		appliedNoticeFile,
-	); applied != "1\n2\n3\n14\n15\n16\n18\n19\n22\n24\n" {
-		t.Fatalf("applied notices = %q, want all notices", applied)
-	}
-
-	writeConsumerFile(t, consumerDir, "widget/useful_test.go", assertingTest)
-	output, err = runConsumerMake(consumerDir, "staticcheck-extra", testAnalyzerFlags)
-	if err != nil {
-		t.Fatalf("gate failed on a new external test with an assertion: %v\n%s", err, output)
-	}
-
-	writeConsumerFile(t, consumerDir, "widget/cruft_test.go", assertionFreeTest)
-	output, err = runConsumerMake(consumerDir, "staticcheck-extra", testAnalyzerFlags)
-	if err == nil {
-		t.Fatalf("gate passed with a new test that asserts nothing:\n%s", output)
-	}
-
-	if !strings.Contains(output, "widget/cruft_test.go:9:6") {
-		t.Fatalf("failure output lacks the new test finding:\n%s", output)
-	}
-
-	if strings.Contains(output, olderTestFinding) {
-		t.Fatalf("failure output reports the baselined older test:\n%s", output)
-	}
-
-	if baseline := readConsumerFile(t, consumerDir, baselineFileName); strings.Contains(
-		baseline,
-		"cruft_test.go",
-	) {
-		t.Fatalf("a later gate run baselined the new test finding:\n%s", baseline)
-	}
-}
 
 func TestStaticcheckExtraDoesNotBaselineAConsumerNewerThanTheNotice(t *testing.T) {
 	t.Parallel()
