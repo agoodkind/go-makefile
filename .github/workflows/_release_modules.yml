@@ -13,6 +13,10 @@ name: Release modules
 on:
   workflow_call:
     inputs:
+      prerelease:
+        description: Publish a GitHub prerelease.
+        type: boolean
+        default: false
       modules:
         description: >-
           JSON array of module objects, for example
@@ -162,6 +166,7 @@ jobs:
             ${{ needs.tag.outputs.publish_directory }}/go.sum
       - name: Publish
         env:
+          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
           RELEASE_STAGE: publish
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
         run: make release

@@ -346,15 +346,10 @@ func loadReleaseConfig() (releaseConfig, error) {
 		hexRun = strconv.FormatInt(parsed, 16)
 	}
 
-	// A push of a v-prefixed tag is a stable release that reuses that tag; any
-	// other trigger (a main-branch commit, a manual dispatch) is a rolling
-	// prerelease under a computed timestamp tag. GitHub renders the two
-	// differently: stable carries the green "Latest" badge, prerelease the
-	// "Pre-release" badge.
 	refName := strings.TrimSpace(os.Getenv("GITHUB_REF_NAME"))
-	stable := isStableRef(strings.TrimSpace(os.Getenv("GITHUB_REF")), refName)
+	gitRef := strings.TrimSpace(os.Getenv("GITHUB_REF"))
 	tag := fmt.Sprintf("%s-%s-%s", now.Format("200601021504"), hexRun, shortSHA)
-	if stable {
+	if strings.HasPrefix(gitRef, "refs/tags/") && strings.HasPrefix(refName, "v") {
 		tag = refName
 	}
 
@@ -379,7 +374,7 @@ func loadReleaseConfig() (releaseConfig, error) {
 		shortSHA:              shortSHA,
 		targetSHA:             targetSHA,
 		buildTime:             now.Format("2006-01-02T15:04:05Z"),
-		prerelease:            !stable,
+		prerelease:            envTruthy(os.Getenv("RELEASE_PRERELEASE")),
 	}, nil
 }
 
@@ -530,13 +525,6 @@ func envTruthy(value string) bool {
 	_, ok := truthyValues[strings.ToLower(strings.TrimSpace(value))]
 
 	return ok
-}
-
-// isStableRef reports whether the triggering git ref is a stable release: a
-// pushed tag whose name starts with "v". Every other ref (a branch commit, a
-// manual dispatch with an empty or non-tag ref) is a rolling prerelease.
-func isStableRef(gitRef, refName string) bool {
-	return strings.HasPrefix(gitRef, "refs/tags/") && strings.HasPrefix(refName, "v")
 }
 
 // executeRelease runs the ordered release steps and stops on the first error.
@@ -1103,10 +1091,7 @@ func sha256File(path string) (string, error) {
 }
 
 // publishRelease creates the GitHub release with the given assets using gh.
-// When the tag does not exist yet, gh creates it through the GitHub API at the
-// --target commit, so a prerelease's computed tag is never pushed with git and
-// the Actions token's git push restrictions do not apply. A stable release
-// reuses the v-tag that already triggered the run.
+// GitHub creates a missing tag at the target commit.
 func publishRelease(cfg releaseConfig, assets []string) error {
 	args := []string{
 		"release",

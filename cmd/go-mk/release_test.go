@@ -13,51 +13,42 @@ import (
 	"time"
 )
 
-func TestIsStableRef(t *testing.T) {
-	cases := []struct {
-		name    string
-		gitRef  string
-		refName string
-		want    bool
+func TestReleaseTagAndChannel(t *testing.T) {
+	t.Setenv("BINARY", "example")
+	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
+	t.Setenv("RELEASE_BINS", "")
+	t.Setenv("RELEASE_TAG", "")
+	t.Setenv("GITHUB_RUN_NUMBER", "16")
+
+	for _, tc := range []struct {
+		ref, name, prerelease      string
+		wantRefTag, wantPrerelease bool
 	}{
-		{name: "semver tag is stable", gitRef: "refs/tags/v0.1.0", refName: "v0.1.0", want: true},
-		{name: "v-prefixed tag is stable", gitRef: "refs/tags/v1", refName: "v1", want: true},
-		{
-			name:    "main branch is prerelease",
-			gitRef:  "refs/heads/main",
-			refName: "main",
-			want:    false,
-		},
-		{
-			name:    "non-v tag is prerelease",
-			gitRef:  "refs/tags/2026.06.03",
-			refName: "2026.06.03",
-			want:    false,
-		},
-		{name: "empty ref is prerelease", gitRef: "", refName: "", want: false},
-		{
-			name:    "v branch name without tag ref is prerelease",
-			gitRef:  "refs/heads/victory",
-			refName: "victory",
-			want:    false,
-		},
-	}
-	for _, testCase := range cases {
-		t.Run(
-			testCase.name,
-			func(t *testing.T) {
-				got := isStableRef(testCase.gitRef, testCase.refName)
-				if got != testCase.want {
-					t.Fatalf(
-						"isStableRef(%q, %q) = %v, want %v",
-						testCase.gitRef,
-						testCase.refName,
-						got,
-						testCase.want,
-					)
-				}
-			},
-		)
+		{"refs/heads/main", "main", "", false, false},
+		{"refs/heads/victory", "victory", "true", false, true},
+		{"refs/tags/v1.0", "v1.0", "", true, false},
+		{"refs/tags/v1.0-rc1", "v1.0-rc1", "true", true, true},
+		{"refs/tags/custom", "custom", "", false, false},
+		{"", "", "", false, false},
+	} {
+		t.Run(tc.ref, func(t *testing.T) {
+			t.Setenv("GITHUB_REF", tc.ref)
+			t.Setenv("GITHUB_REF_NAME", tc.name)
+			t.Setenv("RELEASE_PRERELEASE", tc.prerelease)
+			cfg, err := loadReleaseConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantRefTag && cfg.tag != tc.name {
+				t.Errorf("tag = %q, want %q", cfg.tag, tc.name)
+			}
+			if !tc.wantRefTag && !strings.HasSuffix(cfg.tag, "-10-"+cfg.shortSHA) {
+				t.Errorf("expected a generated tag, got %q", cfg.tag)
+			}
+			if cfg.prerelease != tc.wantPrerelease {
+				t.Errorf("prerelease = %t, want %t", cfg.prerelease, tc.wantPrerelease)
+			}
+		})
 	}
 }
 

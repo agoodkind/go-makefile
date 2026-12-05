@@ -12,6 +12,7 @@
 #   RELEASE_PLATFORMS               os/arch list for this run. Each release job sets
 #                                   it to one platform. Empty builds every
 #                                   GO_MK_PLATFORMS target.
+#   RELEASE_PRERELEASE             set to true to publish a GitHub prerelease
 #   RELEASE_ENTITLEMENTS            optional entitlements XML for darwin signing
 #   REQUIRE_DARWIN_CODESIGN         fail darwin release builds when signing
 #                                   material is absent
@@ -35,6 +36,7 @@ export CMD
 export VPKG
 export GKLOG_VPKG
 export DIST_DIR
+export RELEASE_PRERELEASE
 export RELEASE_BINS
 export RELEASE_PLATFORMS
 export RELEASE_ENTITLEMENTS
