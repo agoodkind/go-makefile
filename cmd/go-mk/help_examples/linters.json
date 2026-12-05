@@ -63,6 +63,13 @@
     "good": "package sample\n\nfunc Classify(value int) int {\n\tif value >= 0 && value <= 30 {\n\t\treturn value\n\t}\n\treturn -1\n}\n"
   },
   {
+    "tool": "golangci-lint/goconst",
+    "id": "goconst",
+    "summary": "Use a named constant when the same nonempty string literal appears twice in supported contexts, including call arguments.",
+    "bad": "package worker\n\nfunc announce(started, finished func(string)) {\n\tstarted(\"ready\")\n\tfinished(\"ready\")\n}\n",
+    "good": "package worker\n\nconst readyMessage = \"ready\"\n\nfunc announce(started, finished func(string)) {\n\tstarted(readyMessage)\n\tfinished(readyMessage)\n}\n"
+  },
+  {
     "tool": "golangci-lint/gocyclo",
     "id": "gocyclo",
     "summary": "Reduce independent branches when function complexity exceeds 30.",

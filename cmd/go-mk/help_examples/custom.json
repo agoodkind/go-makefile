@@ -22,6 +22,13 @@
   },
   {
     "tool": "staticcheck-extra",
+    "id": "fixedconstants",
+    "summary": "Declare fixed numeric arguments, field values, loop bounds, buffer capacities, and environment keys after imports and before other declarations.",
+    "bad": "package worker\n\nimport (\n\t\"os\"\n\t\"time\"\n)\n\ntype settings struct{ workers, burst int }\n\nconst workerCount = 8\n\nfunc run(start func(settings, string, chan int, time.Duration), wait func(time.Duration)) {\n\tconst startTimeout = 5 * time.Second\n\tfor range 3 {\n\t\tstart(\n\t\t\tsettings{workers: workerCount, burst: 4},\n\t\t\tos.Getenv(\"SERVICE_MODE\"),\n\t\t\tmake(chan int, 32),\n\t\t\tstartTimeout,\n\t\t)\n\t\twait(2 * time.Second)\n\t}\n}\n",
+    "good": "package worker\n\nimport (\n\t\"os\"\n\t\"time\"\n)\n\nconst (\n\tqueueSize      = 32\n\tattempts       = 3\n\tworkerCount    = 8\n\tburstLimit     = 4\n\tretryDelay     = 2 * time.Second\n\tserviceModeEnv = \"SERVICE_MODE\"\n\tstartTimeout   = 5 * time.Second\n)\n\ntype settings struct{ workers, burst int }\n\nfunc run(start func(settings, string, chan int, time.Duration), wait func(time.Duration)) {\n\tfor range attempts {\n\t\tstart(\n\t\t\tsettings{workers: workerCount, burst: burstLimit},\n\t\t\tos.Getenv(serviceModeEnv),\n\t\t\tmake(chan int, queueSize),\n\t\t\tstartTimeout,\n\t\t)\n\t\twait(retryDelay)\n\t}\n}\n"
+  },
+  {
+    "tool": "staticcheck-extra",
     "id": "goroutine_without_recover",
     "summary": "Handle a panic inside each launched goroutine with a deferred recovery function.",
     "bad": "package example\n\nfunc start(work func()) {\n\tgo func() {\n\t\twork()\n\t}()\n}",
