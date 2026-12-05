@@ -24,6 +24,12 @@ linters:
     # Use wsl_v5 for whitespace checks.
     - wsl
   settings:
+    goconst:
+      min-len: 1
+      min-occurrences: 2
+      ignore-calls: false
+      exclude-types: []
+
     wsl_v5:
       default: none
       enable:
