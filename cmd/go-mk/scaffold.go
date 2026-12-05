@@ -23,6 +23,7 @@ import (
 )
 
 //go:embed scaffold_assets/bootstrap.mk scaffold_assets/Makefile.tmpl scaffold_assets/ci.yml scaffold_assets/release.yml
+//go:embed scaffold_assets/pr-labels.yml
 var scaffoldAssetFS embed.FS
 
 var scaffoldBinaryNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -172,6 +173,9 @@ func runScaffold(options scaffoldOptions) error {
 	}
 
 	if err := reconcileCIWorkflow(options.stdout); err != nil {
+		return err
+	}
+	if err := createPRLabelsWorkflow(options.stdout); err != nil {
 		return err
 	}
 
@@ -868,6 +872,31 @@ func reconcileCIWorkflow(stdout io.Writer) error {
 	}
 
 	fmt.Fprintln(stdout, "updated .github/workflows/ci.yml")
+
+	return nil
+}
+
+func createPRLabelsWorkflow(stdout io.Writer) error {
+	const workflow = ".github/workflows/pr-labels.yml"
+	contents, err := scaffoldAssetFS.ReadFile("scaffold_assets/pr-labels.yml")
+	if err != nil {
+		return err
+	}
+
+	file, err := os.OpenFile(workflow, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	_, writeErr := file.Write(contents)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return errors.Join(err, os.Remove(workflow))
+	}
+
+	fmt.Fprintf(stdout, "created %s\n", workflow)
 
 	return nil
 }
