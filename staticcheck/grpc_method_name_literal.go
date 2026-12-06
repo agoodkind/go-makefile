@@ -190,14 +190,16 @@ func loadGrpcMethodNameTargets(a *analysis.Analyzer) []grpcMethodNameTarget {
 // last slash is then split on dots. A two-part tail names a function;
 // a three-part tail names a Type.Method pair.
 func parseGrpcMethodNameTarget(entry string) (grpcMethodNameTarget, bool) {
+	var none grpcMethodNameTarget
+
 	head, tail, hasColon := strings.CutLast(entry, ":")
 	if !hasColon {
-		return grpcMethodNameTarget{}, false
+		return none, false
 	}
 
 	argIndex, err := strconv.Atoi(tail)
 	if err != nil || argIndex < 0 {
-		return grpcMethodNameTarget{}, false
+		return none, false
 	}
 
 	dirPart, lastSegment, hasSlash := splitGrpcMethodNameHead(head)
@@ -215,6 +217,7 @@ func parseGrpcMethodNameTarget(entry string) (grpcMethodNameTarget, bool) {
 	case 2:
 		return grpcMethodNameTarget{
 			pkgPath:  pkgPrefix + parts[0],
+			typeName: "",
 			funcName: parts[1],
 			argIndex: argIndex,
 		}, true
@@ -227,7 +230,7 @@ func parseGrpcMethodNameTarget(entry string) (grpcMethodNameTarget, bool) {
 		}, true
 	}
 
-	return grpcMethodNameTarget{}, false
+	return none, false
 }
 
 // splitGrpcMethodNameHead splits a head like
@@ -256,13 +259,15 @@ func matchGrpcMethodNameTarget(
 	call *ast.CallExpr,
 	targets []grpcMethodNameTarget,
 ) (string, grpcMethodNameTarget, bool) {
+	var none grpcMethodNameTarget
+
 	if pass.TypesInfo == nil {
-		return "", grpcMethodNameTarget{}, false
+		return "", none, false
 	}
 
 	pkgPath, typeName, funcName, ok := resolveCallIdentity(pass, call)
 	if !ok {
-		return "", grpcMethodNameTarget{}, false
+		return "", none, false
 	}
 
 	for _, target := range targets {
@@ -290,7 +295,7 @@ func matchGrpcMethodNameTarget(
 		return display, target, true
 	}
 
-	return "", grpcMethodNameTarget{}, false
+	return "", none, false
 }
 
 // resolveCallIdentity returns the package path, optional receiver type
