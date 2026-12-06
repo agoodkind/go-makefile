@@ -217,7 +217,7 @@ func classifyServerVarUsage(
 	declEnd token.Pos,
 	cfg rtaThrowawayConfig,
 ) serverVarUsage {
-	usage := serverVarUsage{}
+	usage := serverVarUsage{registered: false, servedOrReturned: false}
 	parents := buildParentMap(body)
 	ast.Inspect(
 		body,

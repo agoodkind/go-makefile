@@ -169,14 +169,22 @@ func (layout argumentLayout) list(node ast.Node) (argumentList, error) {
 		elements := make([]argumentElement, 0, len(typed.Args))
 
 		for _, value := range typed.Args {
-			elements = append(elements, argumentElement{start: value.Pos(), end: value.End()})
+			elements = append(
+				elements,
+				argumentElement{start: value.Pos(), end: value.End(), annotation: ""},
+			)
 		}
 
 		if typed.Ellipsis.IsValid() {
 			elements[len(elements)-1].end = typed.Ellipsis + token.Pos(len("..."))
 		}
 
-		return argumentList{opening: typed.Lparen, closing: typed.Rparen, elements: elements}, nil
+		return argumentList{
+			opening:  typed.Lparen,
+			closing:  typed.Rparen,
+			elements: elements,
+			force:    false,
+		}, nil
 	case *ast.FuncType:
 		if typed.Params == nil {
 			break
@@ -199,11 +207,14 @@ func (layout argumentLayout) list(node ast.Node) (argumentList, error) {
 			_, function := value.Underlying().(*types.Signature)
 			callback = callback || function
 			if len(field.Names) == 0 {
-				elements = append(elements, argumentElement{start: field.Pos(), end: field.End()})
+				elements = append(
+					elements,
+					argumentElement{start: field.Pos(), end: field.End(), annotation: ""},
+				)
 			}
 
 			for index, name := range field.Names {
-				element := argumentElement{start: name.Pos(), end: field.End()}
+				element := argumentElement{start: name.Pos(), end: field.End(), annotation: ""}
 				if index < len(field.Names)-1 {
 					element.end = name.End()
 					element.annotation = " " + string(
@@ -223,7 +234,12 @@ func (layout argumentLayout) list(node ast.Node) (argumentList, error) {
 		}, nil
 	}
 
-	return argumentList{}, nil
+	return argumentList{
+		opening:  token.NoPos,
+		closing:  token.NoPos,
+		elements: nil,
+		force:    false,
+	}, nil
 }
 
 func (layout argumentLayout) gap(start, end token.Pos) []byte {

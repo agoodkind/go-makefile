@@ -51,7 +51,7 @@ type seamFinder struct {
 }
 
 func runTestSeam(pass *analysis.Pass) (any, error) {
-	finder := &seamFinder{pass: pass, fields: productionSeamFields(pass)}
+	finder := &seamFinder{pass: pass, fields: productionSeamFields(pass), saved: nil}
 	for field, value := range finder.fields {
 		if field.Pkg() == pass.Pkg {
 			pass.ExportObjectFact(field, &seamFieldFact{Value: value})
