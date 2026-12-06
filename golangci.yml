@@ -120,7 +120,7 @@ linters:
     exhaustruct_v5:
       explicit-mode: true
       enforce-patterns:
-        - '^goodkind\.io/.*/internal/.*$'
+        - '^goodkind\.io/.*$'
 
     wrapcheck:
       ignore-sigs:
