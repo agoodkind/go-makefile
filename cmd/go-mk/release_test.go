@@ -801,7 +801,12 @@ func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
 			prerelease:  "true",
 			channelFlag: "--prerelease",
 		},
-		{name: "default", tag: "202609151509-7b-0123456", channelFlag: "--latest"},
+		{
+			name:        "default",
+			tag:         "202609151509-7b-0123456",
+			prerelease:  "",
+			channelFlag: "",
+		},
 	}
 	for _, testCase := range testCases {
 		t.Run(
@@ -837,11 +842,16 @@ func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
 					"--title",
 					"agent-gate " + testCase.tag,
 					"--generate-notes",
-					testCase.channelFlag,
+				}
+				if testCase.channelFlag != "" {
+					wantGhArgs = append(wantGhArgs, testCase.channelFlag)
+				}
+				wantGhArgs = append(
+					wantGhArgs,
 					archive,
 					bundle,
 					filepath.Join(distDir, "checksums.txt"),
-				}
+				)
 				if gotGhArgs := readFakeToolLog(t, ghLog); !slices.Equal(gotGhArgs, wantGhArgs) {
 					t.Fatalf("gh args = %q, want %q", gotGhArgs, wantGhArgs)
 				}
