@@ -790,7 +790,7 @@ go-mk-workspace:
 				*" $${use_path#./} "*) continue ;; \
 			esac; \
 			if [ ! -f "$$use_path/go.mod" ]; then \
-				echo "go-mk-workspace: dropping $$use_path from go.work because $$use_path/go.mod does not exist"; \
+				echo "go-mk-workspace: dropping $$use_path from go.work because it does not have a go.mod"; \
 				GOWORK="$(CURDIR)/go.work" go work edit -dropuse="$$use_path"; \
 			fi; \
 		done; \
