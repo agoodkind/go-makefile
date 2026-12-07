@@ -773,8 +773,8 @@ endif
 #    for this directory, never when it legitimately covers it (a real monorepo
 #    root). GO_MK_WORKSPACE_NO_AUTOSHADOW=1 prints the cause instead of writing.
 #
-# An existing local go.work is always left untouched, so a deliberate developer
-# workspace survives. When no go.work is active anywhere, the recipe exits after
+# An existing local go.work keeps every use-path except an undeclared one
+# without a go.mod. When no go.work is active anywhere, the recipe exits after
 # one `go env GOWORK` call, so a repo without workspaces pays only that.
 #
 # Both branches force the output path with GOWORK=$(CURDIR)/go.work so `go work
@@ -785,7 +785,15 @@ endif
 .PHONY: go-mk-workspace
 go-mk-workspace:
 	@if [ -f go.work ]; then \
-		:; \
+		for use_path in $$(GOWORK="$(CURDIR)/go.work" go work edit -json | sed -n 's/^.*"DiskPath": "\(.*\)".*$$/\1/p'); do \
+			case " $(strip $(GO_MK_WORKSPACE_USE)) " in \
+				*" $${use_path#./} "*) continue ;; \
+			esac; \
+			if [ ! -f "$$use_path/go.mod" ]; then \
+				echo "go-mk-workspace: dropping $$use_path from go.work because it does not have a go.mod"; \
+				GOWORK="$(CURDIR)/go.work" go work edit -dropuse="$$use_path"; \
+			fi; \
+		done; \
 	elif [ -n "$(strip $(GO_MK_WORKSPACE_USE))" ]; then \
 		echo "go-mk-workspace: creating go.work (use $(GO_MK_WORKSPACE_USE))"; \
 		GOWORK="$(CURDIR)/go.work" go work init $(GO_MK_WORKSPACE_USE); \
