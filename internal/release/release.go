@@ -603,8 +603,6 @@ func (runner *Runner) publishRelease(cfg releaseconfig.Config, assets []string) 
 	}
 	if cfg.Prerelease {
 		args = append(args, "--prerelease")
-	} else {
-		args = append(args, "--latest")
 	}
 
 	args = append(args, assets...)
