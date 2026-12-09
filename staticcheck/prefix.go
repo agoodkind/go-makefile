@@ -83,6 +83,23 @@ func reportSiblingFiles(pass *analysis.Pass, directory string) error {
 			continue
 		}
 
+		if generatedFilenameLooksConventional(name) {
+			path := filepath.Join(directory, name)
+			syntax, err := parser.ParseFile(
+				token.NewFileSet(),
+				path,
+				nil,
+				parser.PackageClauseOnly|parser.ParseComments,
+			)
+			if err != nil {
+				return fmt.Errorf("parse sibling Go header %q: %w", path, err)
+			}
+
+			if isGeneratedFile(syntax, path) {
+				continue
+			}
+		}
+
 		files = append(files, siblingFile{name: name, stem: filenameStem(name)})
 	}
 
