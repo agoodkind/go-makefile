@@ -83,6 +83,71 @@ on:
         required: false
         type: string
         default: "."
+      tag_format:
+        description: Tag format (timestamp or semver). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      semver_initial:
+        description: First SemVer tag when tag_format is semver and no v* tags exist.
+        required: false
+        type: string
+        default: ""
+      archive_format:
+        description: Archive format (tar.gz or zip). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      archive_include_version:
+        description: Include the stripped release version in archive filenames.
+        required: false
+        type: boolean
+        default: false
+      binary_include_version:
+        description: Append _v<version> to archived binary names.
+        required: false
+        type: boolean
+        default: false
+      checksums_file:
+        description: Checksums filename pattern (supports {binary} and {version}).
+        required: false
+        type: string
+        default: ""
+      require_gpg_sign:
+        description: Fail publish when GPG_PRIVATE_KEY is absent.
+        required: false
+        type: boolean
+        default: false
+      registry_url:
+        description: Optional JSON:API v1 artifact registry base URL.
+        required: false
+        type: string
+        default: ""
+      registry_org_id:
+        description: Organization ID for artifact registry publication.
+        required: false
+        type: string
+        default: ""
+      registry_package_name:
+        description: Package name registered under the organization.
+        required: false
+        type: string
+        default: ""
+      registry_package_description:
+        description: Optional description for a newly created registry package.
+        required: false
+        type: string
+        default: ""
+      registry_protocols:
+        description: Protocol versions registered with each published version.
+        required: false
+        type: string
+        default: ""
+      download_base_url:
+        description: Override base URL for published archive and checksum downloads.
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: release-${{ inputs.working_directory }}-${{ github.sha }}
@@ -101,6 +166,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      archive_format: ${{ steps.tag.outputs.archive_format }}
+      checksums_file: ${{ steps.tag.outputs.checksums_file }}
       module_suffix: ${{ steps.module.outputs.suffix }}
       platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
@@ -140,6 +207,10 @@ jobs:
       - id: tag
         env:
           RELEASE_STAGE: tag
+          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
+          RELEASE_SEMVER_INITIAL: ${{ inputs.semver_initial }}
+          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
+          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
         run: make release
         working-directory: ${{ inputs.working_directory }}
       - id: platforms
@@ -190,6 +261,9 @@ jobs:
       release_tag: ${{ needs.tag.outputs.tag }}
       platforms: ${{ needs.tag.outputs.platforms }}
       working_directory: ${{ inputs.working_directory }}
+      archive_format: ${{ needs.tag.outputs.archive_format }}
+      archive_include_version: ${{ inputs.archive_include_version }}
+      binary_include_version: ${{ inputs.binary_include_version }}
 
   publish:
     name: Publish
@@ -223,12 +297,27 @@ jobs:
           RELEASE_PRERELEASE: ${{ inputs.prerelease }}
           RELEASE_STAGE: publish
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
+          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
+          RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version && '1' || '' }}
+          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version && '1' || '' }}
+          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
+          RELEASE_REQUIRE_GPG_SIGN: ${{ inputs.require_gpg_sign && '1' || '' }}
+          RELEASE_REGISTRY_URL: ${{ inputs.registry_url }}
+          RELEASE_REGISTRY_ORG_ID: ${{ inputs.registry_org_id }}
+          RELEASE_REGISTRY_PACKAGE_NAME: ${{ inputs.registry_package_name }}
+          RELEASE_REGISTRY_PACKAGE_DESCRIPTION: ${{ inputs.registry_package_description }}
+          RELEASE_REGISTRY_PROTOCOLS: ${{ inputs.registry_protocols }}
+          RELEASE_DOWNLOAD_BASE_URL: ${{ inputs.download_base_url }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
         run: make release
         working-directory: ${{ inputs.working_directory }}
       - name: Attest checksums
         uses: actions/attest@v4
         with:
-          subject-path: ${{ inputs.working_directory }}/dist/checksums.txt
+          subject-path: ${{ inputs.working_directory }}/dist/${{ needs.tag.outputs.checksums_file }}
 
   verify:
     name: Verify
@@ -256,6 +345,9 @@ jobs:
           RELEASE_BINARIES: ${{ inputs.binary }}
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
           RELEASE_PLATFORMS: ${{ needs.tag.outputs.platforms }}
+          RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version && '1' || '' }}
+          CHECKSUMS_FILE: ${{ needs.tag.outputs.checksums_file }}
           MODULE_DIRECTORY: ${{ inputs.working_directory }}
         run: |
           required_assets="$(make --no-print-directory --silent -C "${MODULE_DIRECTORY}" go-mk-release-assets | tr '\n' ' ')"
@@ -268,7 +360,7 @@ jobs:
           for binary in ${RELEASE_BINARIES}; do
             attempt=1
             while [ "${attempt}" -le 5 ]; do
-              if go run "goodkind.io/go-makefile/selfupdate/cmd/verify-release@${verify_ref}" --repo "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --binary "${binary}" --required-assets "${required_assets}"; then
+              if go run "goodkind.io/go-makefile/selfupdate/cmd/verify-release@${verify_ref}" --repo "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --binary "${binary}" --required-assets "${required_assets}" --checksums-asset "${CHECKSUMS_FILE}"; then
                 break
               fi
               if [ "${attempt}" -eq 5 ]; then

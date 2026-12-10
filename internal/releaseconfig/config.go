@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"goodkind.io/go-makefile/internal/clock"
 )
@@ -22,6 +23,13 @@ type Config struct {
 	Platforms             []string
 	DistDir               string
 	Tag                   string
+	TagFormat             TagFormat
+	ArchiveFormat         ArchiveFormat
+	ArchiveIncludeVersion bool
+	BinaryIncludeVersion  bool
+	ChecksumsFile         string
+	RequireGPGSign        bool
+	Registry              RegistryConfig
 	ShortSHA              string
 	TargetSHA             string
 	BuildTime             string
@@ -80,28 +88,23 @@ func Load(
 		}
 	}
 
+	tagFormat, err := parseTagFormat(os.Getenv("RELEASE_TAG_FORMAT"))
+	if err != nil {
+		return Config{}, err
+	}
+
+	archiveFormat, err := parseArchiveFormat(os.Getenv("RELEASE_ARCHIVE_FORMAT"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	now := clock.Now().UTC()
-	runNumber := strings.TrimSpace(os.Getenv("GITHUB_RUN_NUMBER"))
-	if runNumber == "" {
-		runNumber = "0"
+	tag, err := resolveReleaseTag(gitOutput, tagFormat, now, shortSHA)
+	if err != nil {
+		return Config{}, err
 	}
 
-	hexRun := runNumber
-	if parsed, convErr := strconv.ParseInt(runNumber, 10, 64); convErr == nil {
-		hexRun = strconv.FormatInt(parsed, 16)
-	}
-
-	refName := strings.TrimSpace(os.Getenv("GITHUB_REF_NAME"))
-	gitRef := strings.TrimSpace(os.Getenv("GITHUB_REF"))
-	tag := fmt.Sprintf("%s-%s-%s", now.Format("200601021504"), hexRun, shortSHA)
-	if strings.HasPrefix(gitRef, "refs/tags/") && strings.HasPrefix(refName, "v") {
-		tag = refName
-	}
-
-	// The tag job sets RELEASE_TAG for subsequent jobs in the build matrix.
-	if forced := strings.TrimSpace(os.Getenv("RELEASE_TAG")); forced != "" {
-		tag = forced
-	}
+	registry := loadRegistryConfig(tag)
 
 	return Config{
 		Binary:                primaryBinary.Name,
@@ -114,9 +117,75 @@ func Load(
 		Platforms:             strings.Fields(platformsText),
 		DistDir:               distDir,
 		Tag:                   tag,
+		TagFormat:             tagFormat,
+		ArchiveFormat:         archiveFormat,
+		ArchiveIncludeVersion: envTruthy(os.Getenv("RELEASE_ARCHIVE_INCLUDE_VERSION")),
+		BinaryIncludeVersion:  envTruthy(os.Getenv("RELEASE_BINARY_INCLUDE_VERSION")),
+		ChecksumsFile:         strings.TrimSpace(os.Getenv("RELEASE_CHECKSUMS_FILE")),
+		RequireGPGSign:        envTruthy(os.Getenv("RELEASE_REQUIRE_GPG_SIGN")),
+		Registry:              registry,
 		ShortSHA:              shortSHA,
 		TargetSHA:             targetSHA,
 		BuildTime:             now.Format("2006-01-02T15:04:05Z"),
 		Prerelease:            envTruthy(os.Getenv("RELEASE_PRERELEASE")),
 	}, nil
+}
+
+func resolveReleaseTag(
+	gitOutput func(...string) (string, error),
+	tagFormat TagFormat,
+	now time.Time,
+	shortSHA string,
+) (string, error) {
+	// The tag job sets RELEASE_TAG for subsequent jobs in the build matrix.
+	if forced := strings.TrimSpace(os.Getenv("RELEASE_TAG")); forced != "" {
+		return forced, nil
+	}
+
+	refName := strings.TrimSpace(os.Getenv("GITHUB_REF_NAME"))
+	gitRef := strings.TrimSpace(os.Getenv("GITHUB_REF"))
+	if strings.HasPrefix(gitRef, "refs/tags/") && strings.HasPrefix(refName, "v") {
+		return refName, nil
+	}
+
+	if tagFormat == TagFormatSemver {
+		return nextSemverTag(gitOutput, os.Getenv("RELEASE_SEMVER_INITIAL"))
+	}
+
+	runNumber := strings.TrimSpace(os.Getenv("GITHUB_RUN_NUMBER"))
+	if runNumber == "" {
+		runNumber = "0"
+	}
+
+	hexRun := runNumber
+	if parsed, convErr := strconv.ParseInt(runNumber, 10, 64); convErr == nil {
+		hexRun = strconv.FormatInt(parsed, 16)
+	}
+
+	return fmt.Sprintf("%s-%s-%s", now.Format("200601021504"), hexRun, shortSHA), nil
+}
+
+func loadRegistryConfig(tag string) RegistryConfig {
+	downloadBaseURL := strings.TrimRight(
+		strings.TrimSpace(os.Getenv("RELEASE_DOWNLOAD_BASE_URL")),
+		"/",
+	)
+	if downloadBaseURL == "" {
+		if repo := strings.TrimSpace(os.Getenv("GITHUB_REPOSITORY")); repo != "" && tag != "" {
+			downloadBaseURL = fmt.Sprintf("https://github.com/%s/releases/download/%s", repo, tag)
+		}
+	}
+
+	return RegistryConfig{
+		URL: strings.TrimRight(
+			strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_URL")),
+			"/",
+		),
+		OrgID:              strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_ORG_ID")),
+		PackageName:        strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_PACKAGE_NAME")),
+		PackageDescription: strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_PACKAGE_DESCRIPTION")),
+		Protocols:          strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_PROTOCOLS")),
+		Token:              strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_TOKEN")),
+		DownloadBaseURL:    downloadBaseURL,
+	}
 }

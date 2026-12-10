@@ -47,6 +47,21 @@ on:
         required: false
         type: string
         default: "."
+      archive_format:
+        description: Archive format (tar.gz or zip). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      archive_include_version:
+        description: Include the stripped release version in archive filenames.
+        required: false
+        type: boolean
+        default: false
+      binary_include_version:
+        description: Append _v<version> to archived binary names.
+        required: false
+        type: boolean
+        default: false
 
 # The go-mk bootstrap fetch (bootstrap.mk / go.mk) downloads a single codeload
 # tarball, which spends no GITHUB_TOKEN core-REST budget, with a
@@ -162,6 +177,9 @@ jobs:
           RELEASE_STAGE: package
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_PLATFORMS: ${{ matrix.goos }}/${{ matrix.goarch }}
+          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version && '1' || '' }}
+          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version && '1' || '' }}
           REQUIRE_DARWIN_CODESIGN: ${{ inputs.require_darwin_codesign && '1' || '' }}
           QUILL_SIGN_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
           QUILL_SIGN_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
@@ -180,13 +198,14 @@ jobs:
         id: attest-archives
         uses: actions/attest@v4
         with:
-          subject-path: ${{ inputs.working_directory }}/dist/*.tar.gz
+          subject-path: ${{ inputs.working_directory }}/dist/*.${{ inputs.archive_format || 'tar.gz' }}
       # Each archive uses the same attestation bundle from this job.
       - name: Copy attestation bundles
         env:
           BUNDLE_PATH: ${{ steps.attest-archives.outputs.bundle-path }}
+          ARCHIVE_FORMAT: ${{ inputs.archive_format || 'tar.gz' }}
         run: |
-          for archive in dist/*.tar.gz; do
+          for archive in dist/*."${ARCHIVE_FORMAT}"; do
             cp "${BUNDLE_PATH}" "${archive}.sigstore.json"
           done
         working-directory: ${{ inputs.working_directory }}
@@ -197,6 +216,6 @@ jobs:
         with:
           name: release${{ needs.plan.outputs.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
-            ${{ inputs.working_directory }}/dist/*.tar.gz
-            ${{ inputs.working_directory }}/dist/*.tar.gz.sigstore.json
+            ${{ inputs.working_directory }}/dist/*.${{ inputs.archive_format || 'tar.gz' }}
+            ${{ inputs.working_directory }}/dist/*.${{ inputs.archive_format || 'tar.gz' }}.sigstore.json
           if-no-files-found: error

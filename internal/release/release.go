@@ -3,11 +3,15 @@ package release
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -17,6 +21,8 @@ import (
 
 	"goodkind.io/go-makefile/internal/releaseconfig"
 )
+
+var errUnsupportedArchiveFormat = errors.New("release: unsupported archive format")
 
 // Runner executes release stages with the command's build and signing tools.
 type Runner struct {
@@ -136,9 +142,24 @@ func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 	}
 
 	defer func() { _ = file.Close() }()
-	_, err = file.WriteString("tag=" + cfg.Tag + "\n")
+	archiveFormat := cfg.ArchiveFormat
+	if archiveFormat == "" {
+		archiveFormat = releaseconfig.ArchiveFormatTarGz
+	}
 
-	return err
+	output := fmt.Sprintf(
+		"tag=%s\narchive_format=%s\nchecksums_file=%s\n",
+		cfg.Tag,
+		archiveFormat,
+		cfg.ChecksumsFileName(),
+	)
+	if _, err = file.WriteString(output); err != nil {
+		slog.Error("release write GITHUB_OUTPUT failed", slog.Any("error", err))
+
+		return fmt.Errorf("release: write GITHUB_OUTPUT: %w", err)
+	}
+
+	return nil
 }
 
 // compileStage cross-compiles the configured platforms without signing,
@@ -202,12 +223,12 @@ func (runner *Runner) buildStage(cfg releaseconfig.Config) error {
 // the dist directory and publishes the GitHub release, which creates the tag. It
 // runs once after the build matrix completes.
 func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
-	archives, err := distArchives(cfg.DistDir)
+	archives, err := distArchives(cfg)
 	if err != nil {
 		return err
 	}
 
-	bundles, err := distProvenanceBundles(cfg.DistDir)
+	bundles, err := distProvenanceBundles(cfg)
 	if err != nil {
 		return err
 	}
@@ -217,17 +238,30 @@ func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 		return err
 	}
 
-	assets := slices.Concat(archives, bundles, []string{checksums})
+	gpgSig, err := SignChecksumsGPG(context.Background(), cfg, checksums)
+	if err != nil {
+		return err
+	}
 
-	return runner.publishRelease(cfg, assets)
+	assets := slices.Concat(archives, bundles, []string{checksums})
+	if gpgSig.SignaturePath != "" {
+		assets = append(assets, gpgSig.SignaturePath)
+	}
+
+	if err := runner.publishRelease(cfg, assets); err != nil {
+		return err
+	}
+
+	return PublishRegistry(context.Background(), nil, cfg, archives, checksums, gpgSig)
 }
 
-// distArchives returns the sorted tar.gz archives present in the dist directory,
-// the per-platform artifacts the build jobs uploaded for this release.
-func distArchives(distDir string) ([]string, error) {
-	matches, err := filepath.Glob(filepath.Join(distDir, "*.tar.gz"))
+// distArchives returns sorted release archives matching the configured format.
+func distArchives(cfg releaseconfig.Config) ([]string, error) {
+	matches, err := filepath.Glob(filepath.Join(cfg.DistDir, "*"+cfg.ArchiveExt()))
 	if err != nil {
-		return nil, err
+		slog.Error("release glob archives failed", slog.Any("error", err))
+
+		return nil, fmt.Errorf("release: glob archives: %w", err)
 	}
 
 	sort.Strings(matches)
@@ -235,10 +269,12 @@ func distArchives(distDir string) ([]string, error) {
 	return matches, nil
 }
 
-func distProvenanceBundles(distDir string) ([]string, error) {
-	matches, err := filepath.Glob(filepath.Join(distDir, "*.tar.gz.sigstore.json"))
+func distProvenanceBundles(cfg releaseconfig.Config) ([]string, error) {
+	matches, err := filepath.Glob(filepath.Join(cfg.DistDir, "*"+cfg.ArchiveExt()+".sigstore.json"))
 	if err != nil {
-		return nil, err
+		slog.Error("release glob provenance bundles failed", slog.Any("error", err))
+
+		return nil, fmt.Errorf("release: glob provenance bundles: %w", err)
 	}
 
 	sort.Strings(matches)
@@ -276,7 +312,21 @@ func (runner *Runner) executeRelease(cfg releaseconfig.Config) error {
 		return err
 	}
 
-	return runner.publishRelease(cfg, append(archives, checksums))
+	gpgSig, err := SignChecksumsGPG(context.Background(), cfg, checksums)
+	if err != nil {
+		return err
+	}
+
+	assets := slices.Concat(archives, []string{checksums})
+	if gpgSig.SignaturePath != "" {
+		assets = append(assets, gpgSig.SignaturePath)
+	}
+
+	if err := runner.publishRelease(cfg, assets); err != nil {
+		return err
+	}
+
+	return PublishRegistry(context.Background(), nil, cfg, archives, checksums, gpgSig)
 }
 
 // buildPlatform compiles every configured release binary for one os/arch
@@ -448,7 +498,8 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 	return nil
 }
 
-// Archives writes a tar.gz archive for each configured binary and platform.
+// Archives writes an archive for each configured binary and platform in the
+// configured archive format (tar.gz or zip).
 //
 // Each archive contains the executable and the project README when available.
 //
@@ -475,17 +526,29 @@ func Archives(cfg releaseconfig.Config) ([]string, error) {
 				continue
 			}
 
-			name := fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch)
-			dir := filepath.Join(cfg.DistDir, name)
-			archivePath := filepath.Join(cfg.DistDir, name+".tar.gz")
-			members := []tarMember{
-				{source: filepath.Join(dir, binary.Name), name: binary.Name, mode: 0o755},
+			buildDir := filepath.Join(
+				cfg.DistDir,
+				fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch),
+			)
+			archivePath := filepath.Join(
+				cfg.DistDir,
+				cfg.ArchiveFileName(binary.Name, osName, arch),
+			)
+			members := []archiveMember{
+				{
+					source: filepath.Join(buildDir, binary.Name),
+					name:   cfg.ArchiveMemberName(binary.Name),
+					mode:   0o755,
+				},
 			}
 			if readme != "" {
-				members = append(members, tarMember{source: readme, name: "README.md", mode: 0o644})
+				members = append(
+					members,
+					archiveMember{source: readme, name: "README.md", mode: 0o644},
+				)
 			}
 
-			if err := writeTarGz(archivePath, members); err != nil {
+			if err := writeArchive(cfg.ArchiveFormat, archivePath, members); err != nil {
 				return nil, err
 			}
 
@@ -496,19 +559,43 @@ func Archives(cfg releaseconfig.Config) ([]string, error) {
 	return archives, nil
 }
 
-// tarMember names a file to place into an archive at a fixed in-archive name.
-type tarMember struct {
+// archiveMember sets a source file and target name inside an archive.
+type archiveMember struct {
 	source string
 	name   string
-	mode   int64
+	mode   fs.FileMode
+}
+
+func writeArchive(format releaseconfig.ArchiveFormat, path string, members []archiveMember) error {
+	switch format {
+	case releaseconfig.ArchiveFormatZip:
+		return writeZip(path, members)
+	case releaseconfig.ArchiveFormatTarGz, "":
+		return writeTarGz(path, members)
+	default:
+		err := fmt.Errorf("%w %q", errUnsupportedArchiveFormat, format)
+		slog.Error(
+			"release unsupported archive format",
+			slog.String("format", string(format)),
+			slog.Any("err", err),
+		)
+
+		return err
+	}
 }
 
 // writeTarGz writes the given members into a gzip-compressed tar at path.
-func writeTarGz(path string, members []tarMember) error {
+func writeTarGz(path string, members []archiveMember) error {
 	slog.Info("release archive", slog.String("path", path), slog.Int("members", len(members)))
 	file, err := os.Create(path)
 	if err != nil {
-		return err
+		slog.Error(
+			"release create archive failed",
+			slog.String("path", path),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: create archive %s: %w", path, err)
 	}
 
 	defer func() { _ = file.Close() }()
@@ -522,33 +609,137 @@ func writeTarGz(path string, members []tarMember) error {
 	}
 
 	if err := tarWriter.Close(); err != nil {
-		return err
+		slog.Error("release close tar failed", slog.String("path", path), slog.Any("error", err))
+
+		return fmt.Errorf("release: close tar %s: %w", path, err)
 	}
 
-	return gzipWriter.Close()
+	if err := gzipWriter.Close(); err != nil {
+		slog.Error("release close gzip failed", slog.String("path", path), slog.Any("error", err))
+
+		return fmt.Errorf("release: close gzip %s: %w", path, err)
+	}
+
+	return nil
 }
 
 // writeTarMember copies one member file into the open tar writer.
-func writeTarMember(tarWriter *tar.Writer, member tarMember) error {
+func writeTarMember(tarWriter *tar.Writer, member archiveMember) error {
 	content, err := os.ReadFile(member.source)
 	if err != nil {
-		return err
+		slog.Error(
+			"release read archive member failed",
+			slog.String("source", member.source),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: read %s: %w", member.source, err)
 	}
 
-	header := &tar.Header{Name: member.name, Mode: member.mode, Size: int64(len(content))}
+	header := &tar.Header{
+		Name: member.name,
+		Mode: int64(member.mode),
+		Size: int64(len(content)),
+	}
 	if err := tarWriter.WriteHeader(header); err != nil {
-		return err
+		slog.Error(
+			"release write tar header failed",
+			slog.String("member", member.name),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: write tar header %s: %w", member.name, err)
 	}
 
-	_, err = tarWriter.Write(content)
+	if _, err := tarWriter.Write(content); err != nil {
+		slog.Error(
+			"release write tar member failed",
+			slog.String("member", member.name),
+			slog.Any("error", err),
+		)
 
-	return err
+		return fmt.Errorf("release: write tar member %s: %w", member.name, err)
+	}
+
+	return nil
+}
+
+// writeZip writes the given members into a zip archive at path.
+func writeZip(path string, members []archiveMember) error {
+	slog.Info("release archive", slog.String("path", path), slog.Int("members", len(members)))
+	file, err := os.Create(path)
+	if err != nil {
+		slog.Error(
+			"release create archive failed",
+			slog.String("path", path),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: create archive %s: %w", path, err)
+	}
+
+	defer func() { _ = file.Close() }()
+	zipWriter := zip.NewWriter(file)
+
+	for _, member := range members {
+		if err := writeZipMember(zipWriter, member); err != nil {
+			return err
+		}
+	}
+
+	if err := zipWriter.Close(); err != nil {
+		slog.Error("release close zip failed", slog.String("path", path), slog.Any("error", err))
+
+		return fmt.Errorf("release: close zip %s: %w", path, err)
+	}
+
+	return nil
+}
+
+// writeZipMember copies one member file into the open zip writer.
+func writeZipMember(zipWriter *zip.Writer, member archiveMember) error {
+	content, err := os.ReadFile(member.source)
+	if err != nil {
+		slog.Error(
+			"release read archive member failed",
+			slog.String("source", member.source),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: read %s: %w", member.source, err)
+	}
+
+	header := &zip.FileHeader{Name: member.name, Method: zip.Deflate}
+	header.SetMode(member.mode)
+
+	entryWriter, err := zipWriter.CreateHeader(header)
+	if err != nil {
+		slog.Error(
+			"release create zip header failed",
+			slog.String("member", member.name),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: create zip header %s: %w", member.name, err)
+	}
+
+	if _, err := entryWriter.Write(content); err != nil {
+		slog.Error(
+			"release write zip member failed",
+			slog.String("member", member.name),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: write zip member %s: %w", member.name, err)
+	}
+
+	return nil
 }
 
 // writeChecksums writes a sha256 checksums file over the archives, formatted
 // like sha256sum output, and returns its path.
 func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error) {
-	checksumsPath := filepath.Join(cfg.DistDir, "checksums.txt")
+	checksumsPath := filepath.Join(cfg.DistDir, cfg.ChecksumsFileName())
 	slog.Info(
 		"release checksums",
 		slog.String("path", checksumsPath),
