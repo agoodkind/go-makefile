@@ -20,12 +20,12 @@ const (
 )
 
 var failingTestingMethods = map[string]bool{
-	"Error":   true,
-	"Errorf":  true,
-	"Fatal":   true,
-	"Fatalf":  true,
-	"Fail":    true,
-	"FailNow": true,
+	errorMethodName:  true,
+	errorfMethodName: true,
+	"Fatal":          true,
+	"Fatalf":         true,
+	"Fail":           true,
+	"FailNow":        true,
 }
 
 var skippingTestingMethods = map[string]bool{
@@ -44,8 +44,9 @@ var skippingTestingMethods = map[string]bool{
 // A body that only calls t.Skip, t.Skipf, or t.SkipNow is exempt.
 var TestAssertAnalyzer = &analysis.Analyzer{
 	Name: "testassert",
-	Doc:  "rejects a test or subtest with no statement able to fail it; assert an outcome with t.Error, t.Fatal, or a testing.TB helper",
-	Run:  runTestAssert,
+	Doc: "rejects a test or subtest with no statement able to fail it; assert an " +
+		"outcome with t.Error, t.Fatal, or a testing.TB helper",
+	Run: runTestAssert,
 }
 
 func runTestAssert(pass *analysis.Pass) (any, error) {
@@ -102,7 +103,9 @@ func (checker assertionChecker) checkFile(file *ast.File) {
 					checker.pass,
 					file,
 					function.Name.Pos(),
-					"Test %s asserts only that an error is nil or not nil. A test must assert an outcome of the code under test. Add a check on the returned value, on the state that the call changed, or on the kind of the error.",
+					"Test %s asserts only that an error is nil or not nil. A test must assert "+
+						"an outcome of the code under test. Add a check on the returned value, on "+
+						"the state that the call changed, or on the kind of the error.",
 					function.Name.Name,
 				)
 			}
@@ -114,7 +117,9 @@ func (checker assertionChecker) checkFile(file *ast.File) {
 			checker.pass,
 			file,
 			function.Name.Pos(),
-			"Test %s has no statement able to fail the test. A test must assert an outcome of the code under test. Add a check that calls t.Error, t.Fatal, or a helper with a testing.TB parameter.",
+			"Test %s has no statement able to fail the test. A test must assert an "+
+				"outcome of the code under test. Add a check that calls t.Error, t.Fatal, "+
+				"or a helper with a testing.TB parameter.",
 			function.Name.Name,
 		)
 	}
@@ -187,18 +192,18 @@ func (checker assertionChecker) subtestLiteral(call *ast.CallExpr) *ast.FuncLit 
 }
 
 func (checker assertionChecker) testingMethod(call *ast.CallExpr) *types.Func {
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
+	selector, isSelector := call.Fun.(*ast.SelectorExpr)
+	if !isSelector {
 		return nil
 	}
 
-	method, ok := checker.pass.TypesInfo.Uses[selector.Sel].(*types.Func)
-	if !ok || method.Pkg() == nil || method.Pkg().Path() != testingPackagePath {
+	method, isFunction := checker.pass.TypesInfo.Uses[selector.Sel].(*types.Func)
+	if !isFunction || method.Pkg() == nil || method.Pkg().Path() != testingPackagePath {
 		return nil
 	}
 
-	signature, ok := method.Type().(*types.Signature)
-	if !ok || signature.Recv() == nil {
+	signature, isSignature := method.Type().(*types.Signature)
+	if !isSignature || signature.Recv() == nil {
 		return nil
 	}
 
@@ -354,8 +359,8 @@ func (checker assertionChecker) discardsResult(body *ast.BlockStmt) bool {
 	ast.Inspect(
 		body,
 		func(node ast.Node) bool {
-			assign, ok := node.(*ast.AssignStmt)
-			if !ok || len(assign.Rhs) != 1 || len(assign.Lhs) < 2 {
+			assign, isAssignment := node.(*ast.AssignStmt)
+			if !isAssignment || len(assign.Rhs) != 1 || len(assign.Lhs) < 2 {
 				return !found
 			}
 
@@ -363,8 +368,8 @@ func (checker assertionChecker) discardsResult(body *ast.BlockStmt) bool {
 				return true
 			}
 
-			tuple, ok := checker.pass.TypesInfo.TypeOf(assign.Rhs[0]).(*types.Tuple)
-			if !ok || tuple.Len() != len(assign.Lhs) {
+			tuple, isTuple := checker.pass.TypesInfo.TypeOf(assign.Rhs[0]).(*types.Tuple)
+			if !isTuple || tuple.Len() != len(assign.Lhs) {
 				return true
 			}
 
@@ -374,6 +379,7 @@ func (checker assertionChecker) discardsResult(body *ast.BlockStmt) bool {
 			for i, left := range assign.Lhs {
 				if types.Identical(tuple.At(i).Type(), errorType) {
 					hasError = true
+
 					continue
 				}
 
@@ -401,6 +407,7 @@ func childNodes(node ast.Node) []ast.Node {
 		func(child ast.Node) bool {
 			if first {
 				first = false
+
 				return true
 			}
 
@@ -443,13 +450,13 @@ func (checker assertionChecker) onlySkips(body *ast.BlockStmt) bool {
 	}
 
 	for _, statement := range body.List {
-		expression, ok := statement.(*ast.ExprStmt)
-		if !ok {
+		expression, isExpression := statement.(*ast.ExprStmt)
+		if !isExpression {
 			return false
 		}
 
-		call, ok := expression.X.(*ast.CallExpr)
-		if !ok {
+		call, isCall := expression.X.(*ast.CallExpr)
+		if !isCall {
 			return false
 		}
 

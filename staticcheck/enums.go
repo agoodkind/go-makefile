@@ -86,12 +86,12 @@ func inspectStringSwitches(pass *analysis.Pass, file *ast.File) {
 	)
 }
 
-func reportBareStringSwitch(pass *analysis.Pass, file *ast.File, sw *ast.SwitchStmt) {
-	if !switchHasBareStringTag(pass, sw) {
+func reportBareStringSwitch(pass *analysis.Pass, file *ast.File, statement *ast.SwitchStmt) {
+	if !switchHasBareStringTag(pass, statement) {
 		return
 	}
 
-	stringLitCases, otherCases := countStringSwitchCases(sw)
+	stringLitCases, otherCases := countStringSwitchCases(statement)
 	if stringLitCases < 2 || otherCases > 0 {
 		return
 	}
@@ -99,7 +99,7 @@ func reportBareStringSwitch(pass *analysis.Pass, file *ast.File, sw *ast.SwitchS
 	reportAtf(
 		pass,
 		file,
-		sw.Pos(),
+		statement.Pos(),
 		"switch on bare string with %d string-literal cases; declare a named enum type and switch on its constants",
 		stringLitCases,
 	)

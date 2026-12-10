@@ -54,8 +54,11 @@ func runTestPackage(pass *analysis.Pass) (any, error) {
 				pass,
 				file,
 				file.Name.Pos(),
-				"This test file declares package main, the package under test. A test of a command must enter through the built command. Change the package clause to main_test and run the command.",
+				"This test file declares package main, the package under test. A test of "+
+					"a command must enter through the built command. Change the package "+
+					"clause to main_test and run the command.",
 			)
+
 			continue
 		}
 
@@ -63,7 +66,9 @@ func runTestPackage(pass *analysis.Pass) (any, error) {
 			pass,
 			file,
 			file.Name.Pos(),
-			"This test file declares package %s, the package under test. A test must enter through the exported API. Change the package clause to %s_test and call only exported identifiers.",
+			"This test file declares package %s, the package under test. A test must "+
+				"enter through the exported API. Change the package clause to %s_test and "+
+				"call only exported identifiers.",
 			packageName,
 			packageName,
 		)
@@ -100,7 +105,9 @@ func reportUnexportedCalls(pass *analysis.Pass, file *ast.File) int {
 			pass,
 			file,
 			function.Name.Pos(),
-			"Test %s calls the unexported function %s of the package under test. A test must enter through the exported API or the built command. Call the exported entry point that uses %s.",
+			"Test %s calls the unexported function %s of the package under test. A "+
+				"test must enter through the exported API or the built command. Call the "+
+				"exported entry point that uses %s.",
 			name,
 			callee,
 			callee,

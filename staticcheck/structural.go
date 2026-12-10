@@ -44,6 +44,7 @@ func runGoroutineWithoutRecover(pass *analysis.Pass) (any, error) {
 						gostmt.Pos(),
 						"goroutine launched against a named func; wrap in a func literal that defers recover()",
 					)
+
 					return true
 				}
 
@@ -128,6 +129,7 @@ func funcLitHasDeferredRecover(lit *ast.FuncLit) bool {
 
 			if deferIsRealRecoverHandler(def) {
 				found = true
+
 				return false
 			}
 
@@ -196,6 +198,7 @@ func recoverBindingName(body *ast.BlockStmt) string {
 			name, ok := recoverBindingNameFromNode(n)
 			if ok {
 				recoverName = name
+
 				return false
 			}
 
@@ -235,6 +238,7 @@ func bodyRepanicsWithName(body *ast.BlockStmt, recoverName string) bool {
 
 			if callPanicsWithName(call, recoverName) {
 				rePanic = true
+
 				return false
 			}
 
@@ -246,14 +250,14 @@ func bodyRepanicsWithName(body *ast.BlockStmt, recoverName string) bool {
 }
 
 func callPanicsWithName(call *ast.CallExpr, recoverName string) bool {
-	id, ok := call.Fun.(*ast.Ident)
-	if !ok || id.Name != "panic" || len(call.Args) != 1 {
+	id, isIdentifier := call.Fun.(*ast.Ident)
+	if !isIdentifier || id.Name != panicBuiltinName || len(call.Args) != 1 {
 		return false
 	}
 
-	argIdent, ok := call.Args[0].(*ast.Ident)
+	argIdent, isIdentifier := call.Args[0].(*ast.Ident)
 
-	return ok && argIdent.Name == recoverName
+	return isIdentifier && argIdent.Name == recoverName
 }
 
 func recoverNameHasUsefulReference(body *ast.BlockStmt, recoverName string) bool {
@@ -272,6 +276,7 @@ func recoverNameHasUsefulReference(body *ast.BlockStmt, recoverName string) bool
 
 			if !identIsOnlyNilCheckOrPanicArg(body, ident) {
 				useful = true
+
 				return false
 			}
 
@@ -282,23 +287,23 @@ func recoverNameHasUsefulReference(body *ast.BlockStmt, recoverName string) bool
 	return useful
 }
 
-func assignBindsRecover(s *ast.AssignStmt) (string, bool) {
-	if s == nil || len(s.Lhs) == 0 || len(s.Rhs) == 0 {
+func assignBindsRecover(assignment *ast.AssignStmt) (string, bool) {
+	if assignment == nil || len(assignment.Lhs) == 0 || len(assignment.Rhs) == 0 {
 		return "", false
 	}
 
-	call, ok := s.Rhs[0].(*ast.CallExpr)
-	if !ok {
+	call, isCall := assignment.Rhs[0].(*ast.CallExpr)
+	if !isCall {
 		return "", false
 	}
 
-	id, ok := call.Fun.(*ast.Ident)
-	if !ok || id.Name != "recover" {
+	id, isIdentifier := call.Fun.(*ast.Ident)
+	if !isIdentifier || id.Name != "recover" {
 		return "", false
 	}
 
-	lhsIdent, ok := s.Lhs[0].(*ast.Ident)
-	if !ok || lhsIdent.Name == "_" {
+	lhsIdent, hasTarget := assignment.Lhs[0].(*ast.Ident)
+	if !hasTarget || lhsIdent.Name == "_" {
 		return "", false
 	}
 
@@ -336,8 +341,8 @@ func buildParentMap(root ast.Node) map[ast.Node]ast.Node {
 	var stack []ast.Node
 	ast.Inspect(
 		root,
-		func(n ast.Node) bool {
-			if n == nil {
+		func(candidate ast.Node) bool {
+			if candidate == nil {
 				if len(stack) > 0 {
 					stack = stack[:len(stack)-1]
 				}
@@ -346,10 +351,10 @@ func buildParentMap(root ast.Node) map[ast.Node]ast.Node {
 			}
 
 			if len(stack) > 0 {
-				parents[n] = stack[len(stack)-1]
+				parents[candidate] = stack[len(stack)-1]
 			}
 
-			stack = append(stack, n)
+			stack = append(stack, candidate)
 
 			return true
 		},
@@ -360,6 +365,7 @@ func buildParentMap(root ast.Node) map[ast.Node]ast.Node {
 
 func isNilLit(e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
+
 	return ok && id.Name == "nil"
 }
 
@@ -388,13 +394,13 @@ func runSilentDeferClose(pass *analysis.Pass) (any, error) {
 		ast.Inspect(
 			file,
 			func(node ast.Node) bool {
-				def, ok := node.(*ast.DeferStmt)
-				if !ok {
+				def, isDefer := node.(*ast.DeferStmt)
+				if !isDefer {
 					return true
 				}
 
-				_, name, ok := selectorName(def.Call.Fun)
-				if !ok {
+				_, name, isSelector := selectorName(def.Call.Fun)
+				if !isSelector {
 					return true
 				}
 
@@ -422,7 +428,7 @@ func runSilentDeferClose(pass *analysis.Pass) (any, error) {
 
 func isCloseMethodName(name string) bool {
 	switch name {
-	case "Close", "CloseSend", "Shutdown", "Stop":
+	case closeMethodName, "CloseSend", shutdownMethodName, stopMethodName:
 		return true
 	}
 
@@ -440,8 +446,8 @@ func isAnyLevelSlogCall(call *ast.CallExpr) bool {
 	}
 
 	switch name {
-	case "Debug", "Info", "Warn", "Error",
-		"DebugContext", "InfoContext", "WarnContext", "ErrorContext":
+	case debugMethodName, infoMethodName, warnMethodName, errorMethodName,
+		debugContextMethodName, infoContextMethodName, warnContextMethodName, errorContextMethodName:
 		return true
 	}
 

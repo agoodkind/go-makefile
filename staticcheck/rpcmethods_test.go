@@ -1,7 +1,9 @@
-package staticcheck
+package staticcheck_test
 
 import (
 	"testing"
+
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 func TestGrpcMethodNameLiteralFlagsBareLiteralOnMethodCall(t *testing.T) {
@@ -23,12 +25,13 @@ func dispatch() error {
 	return r.RelayStream(s, "SubscribeRegistry", nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.GRPCRelay.RelayStream:1"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"relay.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.GRPCRelay.RelayStream:1"},
+	)
 	wantOnce(t, diags, "[GRPCMETHOD001]", "SubscribeRegistry", "argument index 1")
 }
 
@@ -45,12 +48,13 @@ func dispatch() error {
 	return RouteUnary("Foo", nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.RouteUnary:0"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "route.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"route.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.RouteUnary:0"},
+	)
 	wantOnce(t, diags, "[GRPCMETHOD001]", "Foo", "argument index 0")
 }
 
@@ -75,12 +79,13 @@ func dispatch() error {
 	return r.RelayStream(s, ClydeService_SubscribeRegistry_FullMethodName, nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.GRPCRelay.RelayStream:1"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"relay.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.GRPCRelay.RelayStream:1"},
+	)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics for _FullMethodName constant, got %d: %v",
@@ -111,12 +116,13 @@ func dispatch() error {
 	return r.RelayStream(s, someOtherName, nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.GRPCRelay.RelayStream:1"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"relay.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.GRPCRelay.RelayStream:1"},
+	)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics for non-literal constant reference, got %d: %v",
@@ -147,12 +153,13 @@ func dispatch(prefix string) error {
 	return r.RelayStream(s, methodNameFor(prefix), nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.GRPCRelay.RelayStream:1"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"relay.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.GRPCRelay.RelayStream:1"},
+	)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics for function-call expression, got %d: %v",
@@ -181,12 +188,13 @@ func dispatch(prefix string) error {
 	return r.RelayStream(s, prefix+"SubscribeRegistry", nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.GRPCRelay.RelayStream:1"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"relay.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.GRPCRelay.RelayStream:1"},
+	)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics for concatenation expression, got %d: %v",
@@ -215,8 +223,7 @@ func dispatch() error {
 	return r.RelayStream(s, "SubscribeRegistry", nil)
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.GrpcMethodNameLiteralAnalyzer, "relay.go", source)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics with empty targets list, got %d: %v", len(diags), diags)
 	}
@@ -233,12 +240,13 @@ func dispatch() error {
 	return Other("SubscribeRegistry")
 }
 `
-	a := newGrpcMethodNameLiteralAnalyzer()
-	if err := a.Flags.Set("targets", "example.com/sample.GRPCRelay.RelayStream:1"); err != nil {
-		t.Fatalf("set targets: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "relay.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.GrpcMethodNameLiteralAnalyzer,
+		"relay.go",
+		source,
+		analyzerFlag{"targets", "example.com/sample.GRPCRelay.RelayStream:1"},
+	)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics for unrelated call, got %d: %v", len(diags), diags)
 	}

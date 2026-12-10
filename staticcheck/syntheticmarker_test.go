@@ -1,7 +1,9 @@
-package staticcheck
+package staticcheck_test
 
 import (
 	"testing"
+
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 func TestRTASyntheticMarkerCallFlagsConfessionalComment(t *testing.T) {
@@ -18,8 +20,12 @@ func init() {
 	_ = any2{}.Frob()
 }
 `
-	a := newRTASyntheticMarkerCallAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "registry.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTASyntheticMarkerCallAnalyzer,
+		"registry.go",
+		source,
+	)
 	wantOnce(t, diags, "[RTA002]", "self-confessed", "Frob")
 }
 
@@ -36,8 +42,12 @@ func (m Meta) IsLivetrackMeta() bool { return m.Kind != "" }
 
 var _ = Meta{}.IsLivetrackMeta()
 `
-	a := newRTASyntheticMarkerCallAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "registry.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTASyntheticMarkerCallAnalyzer,
+		"registry.go",
+		source,
+	)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics without confessional comment, got %d: %v",
@@ -61,8 +71,12 @@ func startup(log logger) {
 	log.Debug("startup")
 }
 `
-	a := newRTASyntheticMarkerCallAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "startup.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTASyntheticMarkerCallAnalyzer,
+		"startup.go",
+		source,
+	)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics on void call, got %d: %v", len(diags), diags)
 	}

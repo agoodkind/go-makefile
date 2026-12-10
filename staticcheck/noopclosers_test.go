@@ -1,7 +1,9 @@
-package staticcheck
+package staticcheck_test
 
 import (
 	"testing"
+
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 func TestLifecycleNoopCloserFlagsEmptyBody(t *testing.T) {
@@ -13,8 +15,7 @@ type noopCloser struct{}
 
 func (noopCloser) Close(reason string) error { return nil }
 `
-	a := newLifecycleNoopCloserAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "app.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.LifecycleNoopCloserAnalyzer, "app.go", source)
 	wantOnce(t, diags, "[LIFECYCLE001]", "noopCloser")
 }
 
@@ -32,8 +33,7 @@ func (c *ctxCloser) Close(reason string) error {
 	return nil
 }
 `
-	a := newLifecycleNoopCloserAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "app.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.LifecycleNoopCloserAnalyzer, "app.go", source)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics when cancel is called, got %d: %v", len(diags), diags)
 	}
@@ -48,11 +48,13 @@ type mitmHTTPCloser struct{}
 
 func (mitmHTTPCloser) Close(reason string) error { return nil }
 `
-	a := newLifecycleNoopCloserAnalyzer()
-	if err := a.Flags.Set("allowlist", "example.com/sample.mitmHTTPCloser"); err != nil {
-		t.Fatalf("set allowlist: %v", err)
-	}
-	diags := runAnalyzerOnSource(t, a, "mitm.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.LifecycleNoopCloserAnalyzer,
+		"mitm.go",
+		source,
+		analyzerFlag{"allowlist", "example.com/sample.mitmHTTPCloser"},
+	)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics for allowlisted type, got %d: %v", len(diags), diags)
 	}

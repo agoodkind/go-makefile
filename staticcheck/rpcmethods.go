@@ -10,6 +10,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	grpcFunctionTargetPartCount = 2
+	grpcMethodTargetPartCount   = 3
+)
+
 // GrpcMethodNameLiteralAnalyzer flags call sites where a function
 // expects a gRPC full method name (a typed proto-generated constant
 // such as `clydev1.ClydeService_SubscribeRegistry_FullMethodName`) but
@@ -73,19 +78,19 @@ import (
 var GrpcMethodNameLiteralAnalyzer = newGrpcMethodNameLiteralAnalyzer()
 
 func newGrpcMethodNameLiteralAnalyzer() *analysis.Analyzer {
-	a := &analysis.Analyzer{
+	analyzer := &analysis.Analyzer{
 		Name: "grpc_method_name_literal",
 		Doc:  "rejects bare string literals at call sites that expect a proto-generated gRPC _FullMethodName constant",
 		Run:  runGrpcMethodNameLiteral,
 	}
-	a.Flags.String(
+	analyzer.Flags.String(
 		"targets",
 		"",
 		"comma-separated list of target call sites; each entry is "+
 			"<pkg>.<Type>.<Method>:<argIndex> or <pkg>.<Function>:<argIndex>",
 	)
 
-	return a
+	return analyzer
 }
 
 type grpcMethodNameTarget struct {
@@ -214,14 +219,14 @@ func parseGrpcMethodNameTarget(entry string) (grpcMethodNameTarget, bool) {
 	}
 
 	switch len(parts) {
-	case 2:
+	case grpcFunctionTargetPartCount:
 		return grpcMethodNameTarget{
 			pkgPath:  pkgPrefix + parts[0],
 			typeName: "",
 			funcName: parts[1],
 			argIndex: argIndex,
 		}, true
-	case 3:
+	case grpcMethodTargetPartCount:
 		return grpcMethodNameTarget{
 			pkgPath:  pkgPrefix + parts[0],
 			typeName: parts[1],
@@ -396,16 +401,16 @@ func lookupFuncObject(pass *analysis.Pass, ident *ast.Ident) (*types.Func, bool)
 // from "*goodkind.io/clyde/internal/clydesup.GRPCRelay"). Returns
 // ok=false for receiver types that have no usable name (interface
 // literals, etc.).
-func receiverTypeBaseName(t types.Type) (string, bool) {
-	if t == nil {
+func receiverTypeBaseName(valueType types.Type) (string, bool) {
+	if valueType == nil {
 		return "", false
 	}
 
-	if ptr, ok := t.(*types.Pointer); ok {
-		t = ptr.Elem()
+	if ptr, ok := valueType.(*types.Pointer); ok {
+		valueType = ptr.Elem()
 	}
 
-	named, ok := t.(*types.Named)
+	named, ok := valueType.(*types.Named)
 	if !ok {
 		return "", false
 	}

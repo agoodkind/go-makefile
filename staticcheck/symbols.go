@@ -1,0 +1,27 @@
+package staticcheck
+
+const (
+	closeMethodName          = "Close"
+	debugMethodName          = "Debug"
+	debugContextMethodName   = "DebugContext"
+	errorMethodName          = "Error"
+	errorContextMethodName   = "ErrorContext"
+	errorfMethodName         = "Errorf"
+	infoMethodName           = "Info"
+	infoContextMethodName    = "InfoContext"
+	listenAndServeMethodName = "ListenAndServe"
+	logMethodName            = "Log"
+	logAttrsMethodName       = "LogAttrs"
+	serveMethodName          = "Serve"
+	shutdownMethodName       = "Shutdown"
+	stopMethodName           = "Stop"
+	warnMethodName           = "Warn"
+	warnContextMethodName    = "WarnContext"
+	contextPackagePath       = "context"
+	fmtPackagePath           = "fmt"
+	panicBuiltinName         = "panic"
+	slogPackageName          = "slog"
+	slogPackagePath          = "log/slog"
+	slogAttrKeyField         = "Key"
+	slogAttrTypeName         = "Attr"
+)

@@ -39,18 +39,18 @@ import (
 var LifecycleNoopCloserAnalyzer = newLifecycleNoopCloserAnalyzer()
 
 func newLifecycleNoopCloserAnalyzer() *analysis.Analyzer {
-	a := &analysis.Analyzer{
+	analyzer := &analysis.Analyzer{
 		Name: "lifecycle_noop_closer",
 		Doc:  "rejects Close(reason string) error bodies that do no real shutdown work",
 		Run:  runLifecycleNoopCloser,
 	}
-	a.Flags.String(
+	analyzer.Flags.String(
 		"allowlist",
 		"",
 		"comma-separated qualified receiver-type names whose empty Close(reason string) error body is intentional",
 	)
 
-	return a
+	return analyzer
 }
 
 func runLifecycleNoopCloser(pass *analysis.Pass) (any, error) {
@@ -61,32 +61,35 @@ func runLifecycleNoopCloser(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || fn.Body == nil {
+			function, ok := decl.(*ast.FuncDecl)
+			if !ok || function.Recv == nil || function.Body == nil {
 				continue
 			}
 
-			if !isReasonStringCloseSignature(fn) {
+			if !isReasonStringCloseSignature(function) {
 				continue
 			}
 
-			recvType := receiverQualifiedTypeName(pass, fn)
+			recvType := receiverQualifiedTypeName(pass, function)
 			if recvType != "" {
 				if _, allow := allowlist[recvType]; allow {
 					continue
 				}
 			}
 
-			if bodyDoesRealShutdown(pass, fn.Body) {
+			if bodyDoesRealShutdown(pass, function.Body) {
 				continue
 			}
 
 			reportAtf(
 				pass,
 				file,
-				fn.Pos(),
-				"[LIFECYCLE001] Close(reason string) error on %q has a no-op body; the lifecycle will treat the resource as released without doing anything. Call cancel(), Close(), or Signal() on the underlying resource, or add the receiver type to the allowlist if the no-op is intentional",
-				displayReceiverName(fn, recvType),
+				function.Pos(),
+				"[LIFECYCLE001] Close(reason string) error on %q has a no-op body; the "+
+					"lifecycle will treat the resource as released without doing anything. "+
+					"Call cancel(), Close(), or Signal() on the underlying resource, or add "+
+					"the receiver type to the allowlist if the no-op is intentional",
+				displayReceiverName(function, recvType),
 			)
 		}
 	}
@@ -94,29 +97,29 @@ func runLifecycleNoopCloser(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func isReasonStringCloseSignature(fn *ast.FuncDecl) bool {
-	if fn.Name == nil || fn.Name.Name != "Close" {
+func isReasonStringCloseSignature(function *ast.FuncDecl) bool {
+	if function.Name == nil || function.Name.Name != closeMethodName {
 		return false
 	}
 
-	if fn.Type == nil {
+	if function.Type == nil {
 		return false
 	}
 
-	if fn.Type.Params == nil || len(fn.Type.Params.List) != 1 {
+	if function.Type.Params == nil || len(function.Type.Params.List) != 1 {
 		return false
 	}
 
-	param := fn.Type.Params.List[0]
+	param := function.Type.Params.List[0]
 	if !exprIsBuiltinIdent(param.Type, "string") {
 		return false
 	}
 
-	if fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
+	if function.Type.Results == nil || len(function.Type.Results.List) != 1 {
 		return false
 	}
 
-	return exprIsBuiltinIdent(fn.Type.Results.List[0].Type, "error")
+	return exprIsBuiltinIdent(function.Type.Results.List[0].Type, "error")
 }
 
 func exprIsBuiltinIdent(expr ast.Expr, name string) bool {
@@ -150,16 +153,16 @@ func receiverQualifiedTypeName(pass *analysis.Pass, fn *ast.FuncDecl) string {
 	return pass.Pkg.Path() + "." + ident.Name
 }
 
-func displayReceiverName(fn *ast.FuncDecl, qualified string) string {
+func displayReceiverName(function *ast.FuncDecl, qualified string) string {
 	if qualified != "" {
 		return qualified
 	}
 
-	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+	if function.Recv == nil || len(function.Recv.List) == 0 {
 		return "(unknown)"
 	}
 
-	expr := fn.Recv.List[0].Type
+	expr := function.Recv.List[0].Type
 	if star, ok := expr.(*ast.StarExpr); ok {
 		expr = star.X
 	}
@@ -186,18 +189,21 @@ func bodyDoesRealShutdown(pass *analysis.Pass, body *ast.BlockStmt) bool {
 				return false
 			}
 
-			switch n := node.(type) {
+			switch statement := node.(type) {
 			case *ast.SendStmt:
 				hasRealShutdown = true
+
 				return false
 			case *ast.UnaryExpr:
-				if n.Op.String() == "<-" {
+				if statement.Op.String() == "<-" {
 					hasRealShutdown = true
+
 					return false
 				}
 			case *ast.CallExpr:
-				if callIsRealShutdown(pass, n) {
+				if callIsRealShutdown(pass, statement) {
 					hasRealShutdown = true
+
 					return false
 				}
 			}
@@ -235,14 +241,14 @@ func isLoggingCall(call *ast.CallExpr) bool {
 		return false
 	}
 
-	if !isLikelyLoggerReceiver(receiver) && receiver != "slog" {
+	if !isLikelyLoggerReceiver(receiver) && receiver != slogPackageName {
 		return false
 	}
 
 	switch name {
-	case "Debug", "Info", "Warn", "Error",
-		"DebugContext", "InfoContext", "WarnContext", "ErrorContext",
-		"Log", "LogAttrs", "Print", "Printf", "Println":
+	case debugMethodName, infoMethodName, warnMethodName, errorMethodName,
+		debugContextMethodName, infoContextMethodName, warnContextMethodName, errorContextMethodName,
+		logMethodName, logAttrsMethodName, "Print", "Printf", "Println":
 		return true
 	}
 
@@ -289,7 +295,7 @@ func callTargetIsContextCancelFunc(pass *analysis.Pass, call *ast.CallExpr) bool
 		return false
 	}
 
-	return obj.Pkg().Path() == "context" && obj.Name() == "CancelFunc"
+	return obj.Pkg().Path() == contextPackagePath && obj.Name() == "CancelFunc"
 }
 
 func callIsCloserMethod(pass *analysis.Pass, call *ast.CallExpr) bool {
@@ -298,7 +304,7 @@ func callIsCloserMethod(pass *analysis.Pass, call *ast.CallExpr) bool {
 		return false
 	}
 
-	if sel.Sel.Name != "Close" {
+	if sel.Sel.Name != closeMethodName {
 		return false
 	}
 
@@ -376,17 +382,17 @@ func implementsIOCloser(t types.Type) bool {
 			continue
 		}
 
-		fn, ok := method.(*types.Func)
-		if !ok {
+		methodFunction, isFunction := method.(*types.Func)
+		if !isFunction {
 			continue
 		}
 
-		if fn.Name() != "Close" {
+		if methodFunction.Name() != "Close" {
 			continue
 		}
 
-		sig, ok := fn.Type().(*types.Signature)
-		if !ok {
+		sig, isSignature := methodFunction.Type().(*types.Signature)
+		if !isSignature {
 			continue
 		}
 

@@ -1,15 +1,11 @@
-package staticcheck
+package staticcheck_test
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"go/types"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 func TestRTAThrowawayRegistrationFlagsBypass(t *testing.T) {
@@ -32,7 +28,12 @@ func newSupervisorRelayComponents() *relay {
 	return r
 }
 `
-	diags := runAnalyzerOnSource(t, RTAThrowawayRegistrationAnalyzer, "supervisor.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTAThrowawayRegistrationAnalyzer,
+		"supervisor.go",
+		source,
+	)
 	wantOnce(t, diags, "[RTA003]", "grpcServer")
 }
 
@@ -58,7 +59,12 @@ func runRealServer() error {
 	return grpcServer.Serve()
 }
 `
-	diags := runAnalyzerOnSource(t, RTAThrowawayRegistrationAnalyzer, "supervisor.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTAThrowawayRegistrationAnalyzer,
+		"supervisor.go",
+		source,
+	)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics for served server, got %d: %v", len(diags), diags)
 	}
@@ -83,57 +89,15 @@ func buildServer(r *relay) *fakeServer {
 	return grpcServer
 }
 `
-	diags := runAnalyzerOnSource(t, RTAThrowawayRegistrationAnalyzer, "supervisor.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTAThrowawayRegistrationAnalyzer,
+		"supervisor.go",
+		source,
+	)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics when server is returned, got %d: %v", len(diags), diags)
 	}
-}
-
-// runAnalyzerOnSource parses a single file and runs analyzer against
-// it inside a fresh *analysis.Pass that carries TypesInfo where
-// resolvable. Helper kept inside the test file so tests stay self-
-// contained without expanding the public API.
-func runAnalyzerOnSource(
-	t *testing.T,
-	analyzer *analysis.Analyzer,
-	filename string,
-	source string,
-) []analysis.Diagnostic {
-	t.Helper()
-	fset := token.NewFileSet()
-	dir := t.TempDir()
-	path := filepath.Join(dir, filename)
-	file, err := parser.ParseFile(fset, path, source, parser.ParseComments)
-	if err != nil {
-		t.Fatalf("parser.ParseFile: %v", err)
-	}
-
-	conf := types.Config{Error: func(error) {}}
-	info := &types.Info{
-		Types:      map[ast.Expr]types.TypeAndValue{},
-		Defs:       map[*ast.Ident]types.Object{},
-		Uses:       map[*ast.Ident]types.Object{},
-		Selections: map[*ast.SelectorExpr]*types.Selection{},
-	}
-	pkg, _ := conf.Check("example.com/sample", fset, []*ast.File{file}, info)
-	if pkg == nil {
-		pkg = types.NewPackage("example.com/sample", strings.TrimSuffix(filename, ".go"))
-	}
-
-	var diags []analysis.Diagnostic
-	pass := &analysis.Pass{
-		Analyzer:  analyzer,
-		Fset:      fset,
-		Files:     []*ast.File{file},
-		Pkg:       pkg,
-		TypesInfo: info,
-		Report:    func(d analysis.Diagnostic) { diags = append(diags, d) },
-	}
-	if _, err := analyzer.Run(pass); err != nil {
-		t.Fatalf("analyzer.Run: %v", err)
-	}
-
-	return diags
 }
 
 func wantOnce(t *testing.T, diags []analysis.Diagnostic, mustContain ...string) {

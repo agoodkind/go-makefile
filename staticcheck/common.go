@@ -52,6 +52,7 @@ func diagnosticPos(pass *analysis.Pass, file *ast.File, preferred token.Pos) tok
 
 func diagnosticPathIsActionable(pass *analysis.Pass, pos token.Pos) bool {
 	path := fileName(pass, pos)
+
 	return path != "" && !isGoBuildCacheDescriptorPath(path)
 }
 
@@ -165,7 +166,7 @@ func generatedFilenameLooksConventional(path string) bool {
 }
 
 func isGeneratedTestMainFile(file *ast.File, path string) bool {
-	if file == nil || file.Name == nil || file.Name.Name != "main" {
+	if file == nil || file.Name == nil || file.Name.Name != mainPackageName {
 		return false
 	}
 
@@ -235,6 +236,7 @@ func assignsSelector(file *ast.File, receiver string, name string) bool {
 				ident, valid := selector.X.(*ast.Ident)
 				if valid && ident.Name == receiver {
 					found = true
+
 					return false
 				}
 			}
@@ -286,13 +288,14 @@ func isProtobufGeneratedPath(path string) bool {
 	return strings.HasSuffix(path, ".pb.go") || strings.Contains(path, "/api/")
 }
 
-func selectorName(expr ast.Expr) (receiver string, name string, ok bool) {
+func selectorName(expr ast.Expr) (string, string, bool) {
 	call, ok := expr.(*ast.SelectorExpr)
 	if !ok {
 		return "", "", false
 	}
 
-	name = call.Sel.Name
+	name := call.Sel.Name
+	var receiver string
 	switch recv := call.X.(type) {
 	case *ast.Ident:
 		receiver = recv.Name

@@ -85,15 +85,15 @@ func walkFileForBannedShapes(pass *analysis.Pass, file *ast.File) {
 // reports any banned shape. Catches top-level funcs, methods, interface
 // methods, function-value fields, function literals, and closures.
 // Applied uniformly across every non-test, non-generated file.
-func checkFuncTypeSignature(pass *analysis.Pass, file *ast.File, ft *ast.FuncType) {
-	if ft.Params != nil {
-		for _, p := range ft.Params.List {
+func checkFuncTypeSignature(pass *analysis.Pass, file *ast.File, functionType *ast.FuncType) {
+	if functionType.Params != nil {
+		for _, p := range functionType.Params.List {
 			checkSignatureExpr(pass, file, p.Type)
 		}
 	}
 
-	if ft.Results != nil {
-		for _, r := range ft.Results.List {
+	if functionType.Results != nil {
+		for _, r := range functionType.Results.List {
 			checkSignatureExpr(pass, file, r.Type)
 		}
 	}
@@ -206,34 +206,34 @@ func astCheckExpr(pass *analysis.Pass, file *ast.File, expr ast.Expr) {
 // anti-laundering intent applies only to types declared inside the analyzed
 // module, whose source files live in the working tree rather than under the
 // module cache, GOROOT, or a vendor directory.
-func bannedReason(pass *analysis.Pass, t types.Type) string {
-	if t == nil {
+func bannedReason(pass *analysis.Pass, valueType types.Type) string {
+	if valueType == nil {
 		return ""
 	}
 
-	if obj := typeDefiningObject(t); obj != nil && objectIsExternal(pass, obj) {
+	if obj := typeDefiningObject(valueType); obj != nil && objectIsExternal(pass, obj) {
 		return ""
 	}
 
-	switch x := t.Underlying().(type) {
+	switch underlying := valueType.Underlying().(type) {
 	case *types.Interface:
-		return interfaceBannedReason(pass, x)
+		return interfaceBannedReason(pass, underlying)
 	case *types.Map:
-		return mapBannedReason(pass, x)
+		return mapBannedReason(pass, underlying)
 	case *types.Slice:
-		if r := bannedReason(pass, x.Elem()); r != "" {
+		if r := bannedReason(pass, underlying.Elem()); r != "" {
 			return "slice of " + r
 		}
 	case *types.Array:
-		if r := bannedReason(pass, x.Elem()); r != "" {
+		if r := bannedReason(pass, underlying.Elem()); r != "" {
 			return "array of " + r
 		}
 	case *types.Chan:
-		if r := bannedReason(pass, x.Elem()); r != "" {
+		if r := bannedReason(pass, underlying.Elem()); r != "" {
 			return "channel of " + r
 		}
 	case *types.Pointer:
-		if r := bannedReason(pass, x.Elem()); r != "" {
+		if r := bannedReason(pass, underlying.Elem()); r != "" {
 			return "pointer to " + r
 		}
 	}

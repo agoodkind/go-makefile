@@ -9,6 +9,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const markerCommentDistance = 5
+
 // RTASyntheticMarkerCallAnalyzer flags discarded method calls whose
 // adjacent comments confess the bypass intent. The empirical case is:
 //
@@ -56,8 +58,8 @@ func runRTASyntheticMarkerCall(pass *analysis.Pass) (any, error) {
 		ast.Inspect(
 			file,
 			func(node ast.Node) bool {
-				call, ok := discardedMethodCall(node)
-				if !ok {
+				call, discarded := discardedMethodCall(node)
+				if !discarded {
 					return true
 				}
 
@@ -66,13 +68,13 @@ func runRTASyntheticMarkerCall(pass *analysis.Pass) (any, error) {
 					return true
 				}
 
-				methodName, recvType, ok := resolveCalledMethod(pass, call)
-				if !ok {
+				methodName, recvType, discarded := resolveCalledMethod(pass, call)
+				if !discarded {
 					return true
 				}
 
 				callLine := pass.Fset.Position(call.Pos()).Line
-				if !commentLineWithinDistance(commentLines, callLine, 5) {
+				if !commentLineWithinDistance(commentLines, callLine, markerCommentDistance) {
 					return true
 				}
 
@@ -107,30 +109,30 @@ func runRTASyntheticMarkerCall(pass *analysis.Pass) (any, error) {
 // free-function call. A void-returning call inside an [ast.ExprStmt]
 // is not a discard: nothing was discarded.
 func discardedMethodCall(node ast.Node) (*ast.CallExpr, bool) {
-	switch n := node.(type) {
+	switch statement := node.(type) {
 	case *ast.AssignStmt:
-		if !isUnderscoreAssign(n) {
+		if !isUnderscoreAssign(statement) {
 			return nil, false
 		}
 
-		return callExprIfMethodCall(n.Rhs[0])
+		return callExprIfMethodCall(statement.Rhs[0])
 	case *ast.ExprStmt:
-		call, ok := callExprIfMethodCall(n.X)
+		call, ok := callExprIfMethodCall(statement.X)
 		if !ok {
 			return nil, false
 		}
 
 		return call, true
 	case *ast.ValueSpec:
-		if !valueSpecIsUnderscoreOnly(n) {
+		if !valueSpecIsUnderscoreOnly(statement) {
 			return nil, false
 		}
 
-		if len(n.Values) != 1 {
+		if len(statement.Values) != 1 {
 			return nil, false
 		}
 
-		return callExprIfMethodCall(n.Values[0])
+		return callExprIfMethodCall(statement.Values[0])
 	}
 
 	return nil, false

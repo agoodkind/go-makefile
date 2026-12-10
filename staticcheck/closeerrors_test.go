@@ -1,7 +1,9 @@
-package staticcheck
+package staticcheck_test
 
 import (
 	"testing"
+
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 func TestLifecycleSilentCloseErrFlagsBypass(t *testing.T) {
@@ -26,8 +28,7 @@ func (c *wsConnCloser) Close(reason string) error {
 	return nil
 }
 `
-	a := newLifecycleSilentCloseErrAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "ws.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.LifecycleSilentCloseErrAnalyzer, "ws.go", source)
 	wantOnce(t, diags, "[LIFECYCLE002]", "Close")
 }
 
@@ -58,8 +59,7 @@ func (c *wsConnCloser) Close(reason string) error {
 	return nil
 }
 `
-	a := newLifecycleSilentCloseErrAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "ws.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.LifecycleSilentCloseErrAnalyzer, "ws.go", source)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics when the closer has a non-nil error return path, got %d: %v",
@@ -95,8 +95,7 @@ func (c *wsConnCloser) Close(reason string) error {
 	return nil
 }
 `
-	a := newLifecycleSilentCloseErrAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "ws.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.LifecycleSilentCloseErrAnalyzer, "ws.go", source)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics when error is wrapped, got %d: %v", len(diags), diags)
 	}

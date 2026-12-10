@@ -1,15 +1,10 @@
-package staticcheck
+package staticcheck_test
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"go/types"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 func TestNoTildeDisplayReturnNotFlagged(t *testing.T) {
@@ -21,8 +16,9 @@ func Path() string {
 	return "~"
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -39,8 +35,9 @@ func ConfigPath() string {
 	return "~/.config/app"
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -59,8 +56,9 @@ func Load() {
 	_, _ = os.Open("~/.config/app")
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -79,8 +77,9 @@ func Build() string {
 	return filepath.Join("~", "config")
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -100,8 +99,9 @@ func Load() {
 	_, _ = os.Open(home)
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -119,8 +119,9 @@ func Describe() string {
 	return "configured at " + label
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -139,8 +140,9 @@ func Token() {
 	_, _ = os.Open("a~b")
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service.go",
 		source,
@@ -159,8 +161,9 @@ func Load() {
 	_, _ = os.Open("~/.config/app")
 }
 `
-	diags := runNoTildePathLiteralAnalyzerOnSource(
+	diags := runAnalyzerOnFixture(
 		t,
+		staticcheck.NoTildePathLiteralAnalyzer,
 		"example.com/app/internal/service",
 		"service_test.go",
 		source,
@@ -173,41 +176,4 @@ func wantNoDiagnostics(t *testing.T, diags []analysis.Diagnostic) {
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics, got %d: %v", len(diags), diags)
 	}
-}
-
-func runNoTildePathLiteralAnalyzerOnSource(
-	t *testing.T,
-	packagePath string,
-	filename string,
-	source string,
-) []analysis.Diagnostic {
-	t.Helper()
-
-	fset := token.NewFileSet()
-	path := filepath.Join(t.TempDir(), filename)
-	file, err := parser.ParseFile(fset, path, source, parser.ParseComments)
-	if err != nil {
-		t.Fatalf("parser.ParseFile: %v", err)
-	}
-
-	var packageName string
-	if file.Name != nil {
-		packageName = file.Name.Name
-	} else {
-		packageName = strings.TrimSuffix(filename, ".go")
-	}
-
-	var diags []analysis.Diagnostic
-	pass := &analysis.Pass{
-		Analyzer: NoTildePathLiteralAnalyzer,
-		Fset:     fset,
-		Files:    []*ast.File{file},
-		Pkg:      types.NewPackage(packagePath, packageName),
-		Report:   func(d analysis.Diagnostic) { diags = append(diags, d) },
-	}
-	if _, err := NoTildePathLiteralAnalyzer.Run(pass); err != nil {
-		t.Fatalf("NoTildePathLiteralAnalyzer.Run: %v", err)
-	}
-
-	return diags
 }

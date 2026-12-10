@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -294,7 +295,7 @@ func joinHasParentElement(pass *analysis.Pass, expr ast.Expr) bool {
 			return false
 		}
 
-		for _, element := range strings.Split(filepath.ToSlash(value), "/") {
+		for element := range strings.SplitSeq(filepath.ToSlash(value), "/") {
 			if element == parentDirElement {
 				hasParent = true
 			}
@@ -377,13 +378,8 @@ func isAllowedConstantPath(filePath string) bool {
 
 func hasTestDataElement(filePath string) bool {
 	cleaned := path.Clean(filepath.ToSlash(filePath))
-	for _, element := range strings.Split(cleaned, "/") {
-		if element == testDataDirName {
-			return true
-		}
-	}
 
-	return false
+	return slices.Contains(strings.Split(cleaned, "/"), testDataDirName)
 }
 
 func reportEmbedDirectives(pass *analysis.Pass, file *ast.File) {

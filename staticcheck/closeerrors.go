@@ -30,24 +30,24 @@ import (
 var LifecycleSilentCloseErrAnalyzer = newLifecycleSilentCloseErrAnalyzer()
 
 func newLifecycleSilentCloseErrAnalyzer() *analysis.Analyzer {
-	a := &analysis.Analyzer{
+	analyzer := &analysis.Analyzer{
 		Name: "lifecycle_silent_close_err",
 		Doc:  "warns when a (reason string) error closer discards Close/Cancel/Signal errors and returns nil unconditionally",
 		Run:  runLifecycleSilentCloseErr,
 	}
-	a.Flags.String(
+	analyzer.Flags.String(
 		"closer_methods",
 		"",
 		"comma-separated method names that should be treated as closers; default is Close",
 	)
 
-	return a
+	return analyzer
 }
 
 func runLifecycleSilentCloseErr(pass *analysis.Pass) (any, error) {
 	closerNames := csvFlagSet(&pass.Analyzer.Flags, "closer_methods")
 	if len(closerNames) == 0 {
-		closerNames = map[string]struct{}{"Close": {}}
+		closerNames = map[string]struct{}{closeMethodName: {}}
 	}
 
 	for _, file := range pass.Files {
@@ -56,24 +56,24 @@ func runLifecycleSilentCloseErr(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || fn.Body == nil || fn.Name == nil {
+			function, ok := decl.(*ast.FuncDecl)
+			if !ok || function.Recv == nil || function.Body == nil || function.Name == nil {
 				continue
 			}
 
-			if _, listed := closerNames[fn.Name.Name]; !listed {
+			if _, listed := closerNames[function.Name.Name]; !listed {
 				continue
 			}
 
-			if !isReasonStringCloseSignature(fn) {
+			if !isReasonStringCloseSignature(function) {
 				continue
 			}
 
-			if !returnsNilUnconditionally(fn.Body) {
+			if !returnsNilUnconditionally(function.Body) {
 				continue
 			}
 
-			reportSilentDiscards(pass, file, fn.Body)
+			reportSilentDiscards(pass, file, function.Body)
 		}
 	}
 
@@ -122,7 +122,7 @@ func callTargetIsCloseLikeMethod(call *ast.CallExpr) bool {
 	}
 
 	switch name {
-	case "Close", "CloseSend", "Cancel", "Signal", "Stop", "Shutdown":
+	case closeMethodName, "CloseSend", "Cancel", "Signal", stopMethodName, shutdownMethodName:
 		return true
 	}
 
@@ -152,6 +152,7 @@ func returnsNilUnconditionally(body *ast.BlockStmt) bool {
 			for _, r := range ret.Results {
 				if !isNilLit(r) {
 					allNil = false
+
 					return false
 				}
 			}

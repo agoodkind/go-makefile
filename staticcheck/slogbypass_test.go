@@ -1,7 +1,9 @@
-package staticcheck
+package staticcheck_test
 
 import (
 	"testing"
+
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 // TestRTASlogFieldBypassFlagsCLYDE308Shape covers the empirical
@@ -30,8 +32,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "supervisor_meta", supervisorMeta)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	wantOnce(t, diags, "[RTA004]", "supervisor_meta", "IsLivetrackMeta")
 }
 
@@ -60,8 +61,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "supervisor_meta", SupervisorMeta{Kind: "supervisor"})
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	wantOnce(t, diags, "[RTA004]", "supervisor_meta")
 }
 
@@ -94,8 +94,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "supervisor_meta", supervisorMeta)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics when value has a real consumer, got %d: %v",
@@ -131,8 +130,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "supervisor_meta", supervisorMeta)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics when marker body is non-empty, got %d: %v",
@@ -159,8 +157,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "kind", "supervisor")
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics on legitimate slog call, got %d: %v", len(diags), diags)
 	}
@@ -188,8 +185,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "detail", d)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	if len(diags) != 0 {
 		t.Fatalf("expected no diagnostics on non-marker struct, got %d: %v", len(diags), diags)
 	}
@@ -220,8 +216,7 @@ func startup(ctx context.Context, log *slog.Logger) {
 	log.InfoContext(ctx, "supervisor.starting", "supervisor_meta", supervisorMeta)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	wantOnce(t, diags, "[RTA004]", "supervisor_meta")
 }
 
@@ -251,12 +246,13 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "supervisor_meta", supervisorMeta)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	if err := a.Flags.Set("marker_methods", "ItIsAMarker"); err != nil {
-		t.Fatalf("a.Flags.Set returned error: %v", err)
-	}
-
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(
+		t,
+		staticcheck.RTASlogFieldBypassAnalyzer,
+		"supervisor.go",
+		source,
+		analyzerFlag{"marker_methods", "ItIsAMarker"},
+	)
 	wantOnce(t, diags, "[RTA004]", "ItIsAMarker")
 }
 
@@ -285,8 +281,7 @@ func startup(ctx context.Context) {
 	slog.InfoContext(ctx, "starting", "meta", m)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics when marker method has a parameter, got %d: %v",
@@ -326,8 +321,7 @@ func (h *holder) startup(ctx context.Context) {
 	slog.InfoContext(ctx, "supervisor.starting", "supervisor_meta", supervisorMeta)
 }
 `
-	a := newRTASlogFieldBypassAnalyzer()
-	diags := runAnalyzerOnSource(t, a, "supervisor.go", source)
+	diags := runAnalyzerOnSource(t, staticcheck.RTASlogFieldBypassAnalyzer, "supervisor.go", source)
 	if len(diags) != 0 {
 		t.Fatalf(
 			"expected no diagnostics when value flows to a struct field, got %d: %v",

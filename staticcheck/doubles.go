@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -32,7 +33,8 @@ var mockLibraryPaths = []string{
 // in for an interface of the same module, and flags the import of a mock
 // library in a _test.go file. A test with a hand-written double or a generated
 // mock does not exercise the production implementation. Such a test can pass
-// while the real dependency is broken. The required form runs the production type.
+// while the real dependency is broken. The required form runs the
+// production type.
 //
 // A type that fakes a service outside the host has the directive
 // //testdouble:external followed by a reason of at least three words. The
@@ -90,7 +92,9 @@ func reportMockImports(pass *analysis.Pass, files []*ast.File) {
 				pass,
 				file,
 				spec.Path.Pos(),
-				"The import %q is a mock library. A test must run the production implementation with real dependencies. Remove the mock and run the production implementation.",
+				"The import %q is a mock library. A test must run the production "+
+					"implementation with real dependencies. Remove the mock and run the "+
+					"production implementation.",
 				path,
 			)
 		}
@@ -185,6 +189,7 @@ func findTestDoubleDirective(group *ast.CommentGroup) *ast.Comment {
 
 func directiveHasReason(comment *ast.Comment) bool {
 	reason := strings.TrimPrefix(comment.Text, testDoubleDirectivePrefix)
+
 	return len(strings.Fields(reason)) >= testDoubleMinReasonWords
 }
 
@@ -199,7 +204,8 @@ func (finder *testDoubleFinder) report(ordered []*types.TypeName) {
 					finder.pass,
 					decl.file,
 					decl.directive.Pos(),
-					"The //testdouble:external directive needs a reason of at least three words that states which service outside the host the type fakes.",
+					"The //testdouble:external directive needs a reason of at least three "+
+						"words that states which service outside the host the type fakes.",
 				)
 			}
 		}
@@ -213,7 +219,10 @@ func (finder *testDoubleFinder) report(ordered []*types.TypeName) {
 			finder.pass,
 			decl.file,
 			decl.spec.Name.Pos(),
-			"The type %s is a test double for the interface %s.%s. A test must run the production implementation with real dependencies. Use the production type, or add //testdouble:external <reason> above the type when it fakes a service outside the host.",
+			"The type %s is a test double for the interface %s.%s. A test must run "+
+				"the production implementation with real dependencies. Use the production "+
+				"type, or add //testdouble:external <reason> above the type when it fakes "+
+				"a service outside the host.",
 			obj.Name(),
 			target.Pkg().Name(),
 			target.Name(),
@@ -229,8 +238,8 @@ func wrapsInterface(obj, target *types.TypeName) bool {
 		return false
 	}
 
-	for i := range structType.NumFields() {
-		if types.Identical(structType.Field(i).Type(), target.Type()) {
+	for field := range structType.Fields() {
+		if types.Identical(field.Type(), target.Type()) {
 			return true
 		}
 	}
@@ -245,6 +254,7 @@ func (finder *testDoubleFinder) inspectFile(file *ast.File) {
 		func(node ast.Node) bool {
 			if node == nil {
 				stack = stack[:len(stack)-1]
+
 				return true
 			}
 
@@ -383,6 +393,7 @@ func (finder *testDoubleFinder) checkElements(
 		pair, keyed := element.(*ast.KeyValueExpr)
 		if !keyed {
 			finder.check(elementType, element)
+
 			continue
 		}
 
@@ -403,13 +414,15 @@ func (finder *testDoubleFinder) checkReturn(statement *ast.ReturnStmt, stack []a
 }
 
 func (finder *testDoubleFinder) enclosingSignature(stack []ast.Node) *types.Signature {
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch function := stack[i].(type) {
+	for _, s := range slices.Backward(stack) {
+		switch function := s.(type) {
 		case *ast.FuncLit:
 			signature, _ := finder.pass.TypesInfo.TypeOf(function).(*types.Signature)
+
 			return signature
 		case *ast.FuncDecl:
 			signature, _ := finder.pass.TypesInfo.TypeOf(function.Name).(*types.Signature)
+
 			return signature
 		}
 	}

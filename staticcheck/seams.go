@@ -93,6 +93,7 @@ func productionSeamFields(pass *analysis.Pass) map[*types.Var]string {
 			file,
 			func(node ast.Node) bool {
 				visitFieldValues(pass, node, record)
+
 				return true
 			},
 		)
@@ -117,13 +118,13 @@ func visitFieldValues(pass *analysis.Pass, node ast.Node, record func(*types.Var
 	switch typed := node.(type) {
 	case *ast.CompositeLit:
 		for _, element := range typed.Elts {
-			pair, ok := element.(*ast.KeyValueExpr)
-			if !ok {
+			pair, isKeyValue := element.(*ast.KeyValueExpr)
+			if !isKeyValue {
 				continue
 			}
 
-			key, ok := pair.Key.(*ast.Ident)
-			if !ok {
+			key, isIdentifier := pair.Key.(*ast.Ident)
+			if !isIdentifier {
 				continue
 			}
 
@@ -134,13 +135,13 @@ func visitFieldValues(pass *analysis.Pass, node ast.Node, record func(*types.Var
 			return
 		}
 
-		for i, left := range typed.Lhs {
+		for index, left := range typed.Lhs {
 			selector, ok := left.(*ast.SelectorExpr)
 			if !ok {
 				continue
 			}
 
-			record(functionField(pass, selector.Sel), typed.Rhs[i])
+			record(functionField(pass, selector.Sel), typed.Rhs[index])
 		}
 	}
 }
@@ -158,7 +159,8 @@ func functionField(pass *analysis.Pass, ident *ast.Ident) *types.Var {
 	return field
 }
 
-// A named function or method has one key at every site. Any other expression has a key per site. A nil value
+// A named function or method has one key at every site. Any other
+// expression has a key per site. A nil value
 // has no key.
 func seamValueKey(pass *analysis.Pass, value ast.Expr) (string, bool) {
 	value = ast.Unparen(value)
@@ -197,6 +199,7 @@ func (finder *seamFinder) inspectTestFile(file *ast.File) {
 			declaration,
 			func(node ast.Node) bool {
 				finder.inspectNode(file, node, scope, directives)
+
 				return true
 			},
 		)
@@ -240,15 +243,15 @@ func (finder *seamFinder) savedVariables(file *ast.File) map[*types.Var]*types.V
 				return true
 			}
 
-			for i, left := range assign.Lhs {
-				ident, ok := left.(*ast.Ident)
-				if !ok {
+			for index, left := range assign.Lhs {
+				ident, isIdentifier := left.(*ast.Ident)
+				if !isIdentifier {
 					continue
 				}
 
-				local, ok := finder.pass.TypesInfo.ObjectOf(ident).(*types.Var)
-				source := finder.packageVariable(assign.Rhs[i])
-				if ok && source != nil && local.Parent() != local.Pkg().Scope() {
+				local, isVariable := finder.pass.TypesInfo.ObjectOf(ident).(*types.Var)
+				source := finder.packageVariable(assign.Rhs[index])
+				if isVariable && source != nil && local.Parent() != local.Pkg().Scope() {
 					saved[local] = source
 				}
 			}
@@ -262,14 +265,14 @@ func (finder *seamFinder) savedVariables(file *ast.File) map[*types.Var]*types.V
 
 func (finder *seamFinder) restores(left, right ast.Expr) bool {
 	target := finder.packageVariable(left)
-	ident, ok := ast.Unparen(right).(*ast.Ident)
-	if target == nil || !ok {
+	ident, isIdentifier := ast.Unparen(right).(*ast.Ident)
+	if target == nil || !isIdentifier {
 		return false
 	}
 
-	local, ok := finder.pass.TypesInfo.Uses[ident].(*types.Var)
+	local, isVariable := finder.pass.TypesInfo.Uses[ident].(*types.Var)
 
-	return ok && finder.saved[local] == target
+	return isVariable && finder.saved[local] == target
 }
 
 func (finder *seamFinder) packageVariable(expr ast.Expr) *types.Var {
@@ -321,7 +324,10 @@ func (finder *seamFinder) checkField(
 		finder.pass,
 		file,
 		value.Pos(),
-		"%s replaces the function field %s. Production code sets that field to one value. A test must run the production function with real dependencies. Remove the replacement, or add //testseam:external <reason> above it when the function calls a service outside the host.",
+		"%s replaces the function field %s. Production code sets that field to "+
+			"one value. A test must run the production function with real "+
+			"dependencies. Remove the replacement, or add //testseam:external "+
+			"<reason> above it when the function calls a service outside the host.",
 		scope,
 		field.Name(),
 	)
@@ -334,6 +340,7 @@ func (finder *seamFinder) seamValue(field *types.Var) (string, bool) {
 
 	if field.Pkg() == finder.pass.Pkg {
 		value, ok := finder.fields[field]
+
 		return value, ok
 	}
 
@@ -386,7 +393,10 @@ func (finder *seamFinder) checkVariable(
 		finder.pass,
 		file,
 		left.Pos(),
-		"%s replaces the package variable %s. A test must run the production value with real dependencies. Remove the replacement, or add //testseam:external <reason> above it when the value calls a service outside the host.",
+		"%s replaces the package variable %s. A test must run the production "+
+			"value with real dependencies. Remove the replacement, or add "+
+			"//testseam:external <reason> above it when the value calls a service "+
+			"outside the host.",
 		scope,
 		variable.Name(),
 	)
@@ -394,6 +404,7 @@ func (finder *seamFinder) checkVariable(
 
 func (finder *seamFinder) exempt(pos token.Pos, directives map[int]bool) bool {
 	line := finder.pass.Fset.Position(pos).Line
+
 	return directives[line] || directives[line-1]
 }
 
@@ -414,8 +425,10 @@ func seamDirectiveLines(pass *analysis.Pass, file *ast.File) map[int]bool {
 					pass,
 					file,
 					comment.Pos(),
-					"The //testseam:external directive needs a reason of at least three words that states which service outside the host the replacement fakes.",
+					"The //testseam:external directive needs a reason of at least three words "+
+						"that states which service outside the host the replacement fakes.",
 				)
+
 				continue
 			}
 

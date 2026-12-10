@@ -14,7 +14,8 @@ import (
 // where a server is constructed only so a Register*Server call drags
 // the receiver type's method set into the SSA call graph, after which
 // the server is dropped on the floor. The empirical case is
-// `grpc.NewServer()` followed by `RegisterClydeServiceServer(grpcServer, relay)`
+// `grpc.NewServer()` followed by `RegisterClydeServiceServer(grpcServer,
+// relay)`
 // inside a function that returns the relay (not the server) and whose
 // only caller discards the result.
 //
@@ -43,23 +44,23 @@ import (
 var RTAThrowawayRegistrationAnalyzer = newRTAThrowawayRegistrationAnalyzer()
 
 func newRTAThrowawayRegistrationAnalyzer() *analysis.Analyzer {
-	a := &analysis.Analyzer{
+	analyzer := &analysis.Analyzer{
 		Name: "rta_throwaway_registration",
 		Doc:  "rejects servers constructed only to be passed to a Register*Server call and then discarded",
 		Run:  runRTAThrowawayRegistration,
 	}
-	a.Flags.String(
+	analyzer.Flags.String(
 		"server_constructors",
 		"",
 		"comma-separated qualified call names that return a server (e.g. grpc.NewServer)",
 	)
-	a.Flags.String(
+	analyzer.Flags.String(
 		"registration_funcs",
 		"",
 		"comma-separated qualified call names that register a service on a server (e.g. clydev1.RegisterClydeServiceServer)",
 	)
 
-	return a
+	return analyzer
 }
 
 var registerServerCallPattern = regexp.MustCompile(`^Register.*Server$`)
@@ -101,10 +102,10 @@ func loadRTAThrowawayConfig(a *analysis.Analyzer) rtaThrowawayConfig {
 func checkRTAThrowawayInFunc(
 	pass *analysis.Pass,
 	file *ast.File,
-	fn *ast.FuncDecl,
+	function *ast.FuncDecl,
 	cfg rtaThrowawayConfig,
 ) {
-	for _, stmt := range fn.Body.List {
+	for _, stmt := range function.Body.List {
 		assignment, valid := stmt.(*ast.AssignStmt)
 		if !valid || assignment.Tok != token.DEFINE {
 			continue
@@ -115,7 +116,13 @@ func checkRTAThrowawayInFunc(
 			continue
 		}
 
-		usage := classifyServerVarUsage(fn.Body, varName, fn.Body.Pos(), assignment.End(), cfg)
+		usage := classifyServerVarUsage(
+			function.Body,
+			varName,
+			function.Body.Pos(),
+			assignment.End(),
+			cfg,
+		)
 		if usage.servedOrReturned {
 			continue
 		}
@@ -128,7 +135,10 @@ func checkRTAThrowawayInFunc(
 			pass,
 			file,
 			assignment.Pos(),
-			"[RTA003] %q is constructed via %s and only passed to a Register*Server call; the server is never served, returned, or stored. This is a deadcode RTA bypass: drop the registration if the server is unused, or call Serve/ListenAndServe on it",
+			"[RTA003] %q is constructed via %s and only passed to a Register*Server "+
+				"call; the server is never served, returned, or stored. This is a "+
+				"deadcode RTA bypass: drop the registration if the server is unused, or "+
+				"call Serve/ListenAndServe on it",
 			varName,
 			callName,
 		)
@@ -142,23 +152,23 @@ func checkRTAThrowawayInFunc(
 func serverConstructorAssignment(
 	assign *ast.AssignStmt,
 	cfg rtaThrowawayConfig,
-) (varName string, callName string, ok bool) {
+) (string, string, bool) {
 	if len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
 		return "", "", false
 	}
 
-	ident, ok := assign.Lhs[0].(*ast.Ident)
-	if !ok || ident.Name == "_" {
+	ident, matched := assign.Lhs[0].(*ast.Ident)
+	if !matched || ident.Name == "_" {
 		return "", "", false
 	}
 
-	call, ok := assign.Rhs[0].(*ast.CallExpr)
-	if !ok {
+	call, matched := assign.Rhs[0].(*ast.CallExpr)
+	if !matched {
 		return "", "", false
 	}
 
-	qualified, ok := qualifiedCallName(call)
-	if !ok {
+	qualified, matched := qualifiedCallName(call)
+	if !matched {
 		return "", "", false
 	}
 
@@ -172,6 +182,7 @@ func serverConstructorAssignment(
 func isServerConstructor(qualified string, cfg rtaThrowawayConfig) bool {
 	if len(cfg.serverConstructors) > 0 {
 		_, hit := cfg.serverConstructors[qualified]
+
 		return hit
 	}
 
@@ -186,6 +197,7 @@ func isServerConstructor(qualified string, cfg rtaThrowawayConfig) bool {
 func isRegistrationFunc(qualified string, cfg rtaThrowawayConfig) bool {
 	if len(cfg.registrationFuncs) > 0 {
 		_, hit := cfg.registrationFuncs[qualified]
+
 		return hit
 	}
 
@@ -250,15 +262,15 @@ func (u *serverVarUsage) recordReference(
 		return
 	}
 
-	switch p := parent.(type) {
+	switch enclosing := parent.(type) {
 	case *ast.CallExpr:
-		u.recordCallReference(ident, p, parents, cfg)
+		u.recordCallReference(ident, enclosing, parents, cfg)
 	case *ast.SelectorExpr:
-		u.recordSelectorReference(ident, p, parents)
+		u.recordSelectorReference(ident, enclosing, parents)
 	case *ast.ReturnStmt:
 		u.servedOrReturned = true
 	case *ast.AssignStmt:
-		if isStructFieldLHS(p) {
+		if isStructFieldLHS(enclosing) {
 			u.servedOrReturned = true
 		}
 	case *ast.SendStmt:
@@ -281,6 +293,7 @@ func (u *serverVarUsage) recordCallReference(
 
 	if isRegistrationFunc(qualified, cfg) && len(call.Args) > 0 && call.Args[0] == ident {
 		u.registered = true
+
 		return
 	}
 
@@ -290,13 +303,13 @@ func (u *serverVarUsage) recordCallReference(
 	}
 
 	switch short {
-	case "Serve",
-		"ListenAndServe",
+	case serveMethodName,
+		listenAndServeMethodName,
 		"ServeTLS",
 		"ListenAndServeTLS",
-		"Shutdown",
+		shutdownMethodName,
 		"GracefulStop",
-		"Stop":
+		stopMethodName:
 		if isReceiverOfCall(ident, call) {
 			u.servedOrReturned = true
 		}

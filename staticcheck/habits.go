@@ -13,7 +13,9 @@ func analyzableTestFiles(pass *analysis.Pass) []*ast.File {
 		if !isTestFile(path) || isGeneratedFile(file, path) {
 			continue
 		}
+
 		files = append(files, file)
 	}
+
 	return files
 }

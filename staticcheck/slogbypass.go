@@ -9,6 +9,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const slogKeyValuePairWidth = 2
+
 // RTASlogFieldBypassAnalyzer flags a deadcode RTA bypass shape where a
 // structured slog call boxes a marker-typed value into a key-value
 // attribute that no real consumer reads. The empirical case
@@ -64,31 +66,32 @@ import (
 var RTASlogFieldBypassAnalyzer = newRTASlogFieldBypassAnalyzer()
 
 func newRTASlogFieldBypassAnalyzer() *analysis.Analyzer {
-	a := &analysis.Analyzer{
+	analyzer := &analysis.Analyzer{
 		Name: "rta_slog_field_bypass",
-		Doc:  "rejects slog calls whose value-position attribute boxes a marker-typed struct only to keep its method reachable for deadcode",
-		Run:  runRTASlogFieldBypass,
+		Doc: "rejects slog calls whose value-position attribute boxes a marker-typed " +
+			"struct only to keep its method reachable for deadcode",
+		Run: runRTASlogFieldBypass,
 	}
-	a.Flags.String(
+	analyzer.Flags.String(
 		"marker_methods",
 		defaultRTASlogMarkerMethodList,
 		"comma-separated method names that identify a deadcode marker type when present as an empty no-arg no-return method",
 	)
 
-	return a
+	return analyzer
 }
 
 const defaultRTASlogMarkerMethodList = "IsLivetrackMeta"
 
 var rtaSlogTrackedFuncs = map[string]struct{}{
-	"Debug":        {},
-	"DebugContext": {},
-	"Info":         {},
-	"InfoContext":  {},
-	"Warn":         {},
-	"WarnContext":  {},
-	"Error":        {},
-	"ErrorContext": {},
+	debugMethodName:        {},
+	debugContextMethodName: {},
+	infoMethodName:         {},
+	infoContextMethodName:  {},
+	warnMethodName:         {},
+	warnContextMethodName:  {},
+	errorMethodName:        {},
+	errorContextMethodName: {},
 }
 
 func runRTASlogFieldBypass(pass *analysis.Pass) (any, error) {
@@ -130,49 +133,49 @@ func collectEmptyMarkerMethods(
 
 	for _, file := range files {
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
+			function, ok := decl.(*ast.FuncDecl)
 			if !ok {
 				continue
 			}
 
-			if fn.Recv == nil || fn.Name == nil {
+			if function.Recv == nil || function.Name == nil {
 				continue
 			}
 
-			if _, accepted := markers[fn.Name.Name]; !accepted {
+			if _, accepted := markers[function.Name.Name]; !accepted {
 				continue
 			}
 
-			if !funcDeclIsNoArgsNoReturns(fn) {
+			if !funcDeclIsNoArgsNoReturns(function) {
 				continue
 			}
 
-			if !funcDeclBodyIsEmpty(fn) {
+			if !funcDeclBodyIsEmpty(function) {
 				continue
 			}
 
-			recv := receiverTypeNameFromFuncDecl(fn)
+			recv := receiverTypeNameFromFuncDecl(function)
 			if recv == "" {
 				continue
 			}
 
-			out[rtaSlogMarkerKey{recvTypeName: recv, methodName: fn.Name.Name}] = struct{}{}
+			out[rtaSlogMarkerKey{recvTypeName: recv, methodName: function.Name.Name}] = struct{}{}
 		}
 	}
 
 	return out
 }
 
-func funcDeclIsNoArgsNoReturns(fn *ast.FuncDecl) bool {
-	if fn.Type == nil {
+func funcDeclIsNoArgsNoReturns(function *ast.FuncDecl) bool {
+	if function.Type == nil {
 		return false
 	}
 
-	if fn.Type.Params != nil && len(fn.Type.Params.List) > 0 {
+	if function.Type.Params != nil && len(function.Type.Params.List) > 0 {
 		return false
 	}
 
-	if fn.Type.Results != nil && len(fn.Type.Results.List) > 0 {
+	if function.Type.Results != nil && len(function.Type.Results.List) > 0 {
 		return false
 	}
 
@@ -237,12 +240,12 @@ func checkRTASlogFieldBypassInFile(
 func checkRTASlogFieldBypassInFunc(
 	pass *analysis.Pass,
 	file *ast.File,
-	fn *ast.FuncDecl,
+	function *ast.FuncDecl,
 	markers map[string]struct{},
 	emptyMethods map[rtaSlogMarkerKey]struct{},
 ) {
 	ast.Inspect(
-		fn.Body,
+		function.Body,
 		func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
 			if !ok {
@@ -266,7 +269,7 @@ func checkRTASlogFieldBypassInFunc(
 					continue
 				}
 
-				if !isInlineOrLocallyScopedValue(fn.Body, arg) {
+				if !isInlineOrLocallyScopedValue(function.Body, arg) {
 					continue
 				}
 
@@ -305,7 +308,7 @@ func isTrackedSlogCall(call *ast.CallExpr) bool {
 		return false
 	}
 
-	if receiver == "slog" {
+	if receiver == slogPackageName {
 		return true
 	}
 
@@ -334,7 +337,7 @@ func slogValueArgPositions(call *ast.CallExpr) []int {
 
 	var out []int
 
-	for i := messageIndex + 2; i < len(call.Args); i += 2 {
+	for i := messageIndex + slogKeyValuePairWidth; i < len(call.Args); i += slogKeyValuePairWidth {
 		out = append(out, i)
 	}
 

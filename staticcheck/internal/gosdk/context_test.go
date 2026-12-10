@@ -1,4 +1,4 @@
-package staticcheck
+package gosdk_test
 
 import (
 	"errors"
@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"goodkind.io/go-makefile/staticcheck/internal/gosdk"
 )
 
 func TestCommandEntrySDKResolution(t *testing.T) {
@@ -45,7 +47,7 @@ func TestCommandEntrySDKResolution(t *testing.T) {
 				buildContext := build.Default
 				buildContext.GOROOT = scenario.embeddedRoot
 				lookedUp := false
-				resolved, err := resolveCommandEntryBuildContext(
+				resolved, err := gosdk.Resolve(
 					buildContext,
 					func() (string, error) {
 						lookedUp = true
@@ -58,8 +60,8 @@ func TestCommandEntrySDKResolution(t *testing.T) {
 				}
 
 				if scenario.wantError {
-					if !errors.Is(err, errCommandEntrySDK) {
-						t.Fatalf("SDK error = %v, want %v", err, errCommandEntrySDK)
+					if !errors.Is(err, gosdk.ErrUnavailable) {
+						t.Fatalf("SDK error = %v, want %v", err, gosdk.ErrUnavailable)
 					}
 
 					if scenario.lookupError != nil && !errors.Is(err, scenario.lookupError) {
