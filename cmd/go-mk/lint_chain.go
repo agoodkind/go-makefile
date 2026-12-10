@@ -136,22 +136,6 @@ func gateStep(
 	return checkrun.GateStep(gateName, marker, found, status, rest)
 }
 
-// splitOutputLines splits captured output into lines, dropping a single
-// trailing empty element from the final newline so the aggregate has one
-// element per output line.
-func splitOutputLines(text string) []string {
-	if text == "" {
-		return []string{}
-	}
-
-	trimmed := strings.TrimSuffix(text, "\n")
-	if trimmed == "" {
-		return []string{""}
-	}
-
-	return strings.Split(trimmed, "\n")
-}
-
 // printFailedSummary prints the "lint: FAILED" block, listing the failed gate
 // names from .make/lint.failed when present, mirroring the shell summary. It
 // reads the file, so it emits a boundary log via readFileLines.

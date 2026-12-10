@@ -324,6 +324,7 @@ func runStaticcheckExtra() int {
 		gateCollecting,
 		recordGateToolFailure,
 		recordFailedGate,
+		markQualityViolation,
 		writeStdout,
 		statusFromError,
 		ensureMakeDir,

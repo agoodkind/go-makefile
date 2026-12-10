@@ -9,7 +9,7 @@ import (
 //
 // Check policy determines whether the result blocks the build.
 //
-//	result := Diagnostic("go-version", "lookup failed")
+//	Diagnostic("go-version", "lookup failed").Status == report.StatusAdvisory
 func Diagnostic(name string, findings ...string) report.StepResult {
 	status := report.StatusFailed
 	if config.AdvisoryCheck(name) {
@@ -31,7 +31,8 @@ func Diagnostic(name string, findings ...string) report.StepResult {
 //
 // Example:
 //
-//	report, status := Outcome(result)
+//	_, status := Outcome(report.StepResult{Status: report.StatusAdvisory})
+//	// Result: status is 0.
 func Outcome(result report.StepResult) (report.StepResult, int) {
 	return result, exitStatus(result)
 }
@@ -48,7 +49,8 @@ func exitStatus(result report.StepResult) int {
 //
 // The report includes any findings before the command exits.
 //
-//	status := PrintStep("go-mk vet", result, stdout)
+//	PrintStep("go-mk vet", report.StepResult{Name: "vet", Status: report.StatusOK}, stdout)
+//	// Output: the report lists vet as ok and ends with All checks passed.
 func PrintStep(title string, result report.StepResult, stdout func(string)) int {
 	stdout(
 		report.Render(report.Report{

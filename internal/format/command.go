@@ -21,9 +21,10 @@ type Command struct {
 // An explicit file list overrides package discovery. Empty modules return
 // ErrNoFiles rather than asking the formatter to inspect another directory.
 //
-// The command layer supplies its existing discovery operation:
+// For example, when GOLANGCI_FMT_FILES is unset:
 //
-//	command, err := Select(moduleGoFiles)
+//	Select(func([]string) ([]string, error) { return nil, nil })
+//	// Expected error: ErrNoFiles.
 func Select(listFiles func([]string) ([]string, error)) (Command, error) {
 	files := strings.Fields(os.Getenv("GOLANGCI_FMT_FILES"))
 	if len(files) == 0 {

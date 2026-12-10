@@ -90,9 +90,9 @@ func shouldBaseline(ctx context.Context, value directive, paths []string) (bool,
 // Empty files do not establish historical adoption. An unreadable file keeps
 // the conservative historical classification.
 //
-// A caller supplies the configured file paths:
+// An empty list of baseline paths does not establish historical adoption.
 //
-//	historical := BaselinesHaveContent(paths)
+//	fmt.Println(BaselinesHaveContent(nil)) // false
 func BaselinesHaveContent(paths []string) bool {
 	return slices.ContainsFunc(paths, baselineHasContent)
 }

@@ -35,7 +35,8 @@ type Result struct {
 //
 // A partial run retains both kinds of output:
 //
-//	result := Parse(1, lines)
+//	result := Parse(1, []string{"check: analyzer stopped", "widget.go:3:1: other: use a constant"})
+//	fmt.Println(len(result.Findings), len(result.ToolErrors)) // 1 1
 func Parse(status int, lines []string) Result {
 	result := Result{Status: status, Findings: nil, PackageErrors: nil, ToolErrors: nil}
 	if result.Complete() {
@@ -96,7 +97,7 @@ func Parse(status int, lines []string) Result {
 //
 // A successful analysis satisfies:
 //
-//	Parse(0, nil).Complete()
+//	(Result{Status: DiagnosticsStatus}).Complete() == true
 func (result Result) Complete() bool {
 	return result.Status == 0 || result.Status == DiagnosticsStatus
 }
@@ -105,9 +106,10 @@ func (result Result) Complete() bool {
 //
 // Compiler and package-loading errors remain separate from analyzer failures.
 //
-// A caller prints the returned lines after comparing observed findings:
+// A caller can print the reason an analysis failed:
 //
-//	lines := result.FailureLines()
+//	result := Result{Status: 1, ToolErrors: []string{"analyzer stopped"}}
+//	fmt.Println(result.FailureLines()[2]) // analyzer stopped
 func (result Result) FailureLines() []string {
 	if result.Complete() {
 		return nil
@@ -141,7 +143,8 @@ type IncompleteError struct {
 //
 // A caller can report the capture error with:
 //
-//	message := failure.Error()
+//	failure := &IncompleteError{Result: Result{Status: 1}}
+//	fmt.Println(failure.Error()) // The staticcheck-extra analysis did not complete (exit status 1).
 func (failure *IncompleteError) Error() string {
 	return strings.Join(failure.Result.FailureLines(), "\n")
 }

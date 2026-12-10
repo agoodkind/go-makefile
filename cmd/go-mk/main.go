@@ -64,7 +64,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	os.Exit(logsummary.RunCLI(capabilityProbe, setupLogging, run))
+	os.Exit(logsummary.RunCLI(capabilityProbe, setupLogging, runWithRuleHelp))
 }
 
 func capabilityProbe() bool {

@@ -6,13 +6,7 @@
 // ships a silently broken binary. This check fails the build instead, and is a
 // no-op whenever cgo is enabled.
 //
-// The release stages judge cgo per (binary, platform) pair through
-// checkReleaseCgoStub rather than the single ambient checkCgoStub below,
-// because a release can carry more than one GOOS/GOARCH target and more than
-// one binary, and a RELEASE_BINS entry can force cgo on for one binary alone
-// without changing the ambient CGO_ENABLED.
-// The build-check entry point (runCgoStubCheckStep) has no release config to
-// read, so it keeps using checkCgoStub and the ambient CGO_ENABLED unchanged.
+// Release checks use each binary and platform pair. The build check uses the active CGO_ENABLED setting.
 package main
 
 import (
@@ -25,9 +19,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"goodkind.io/go-makefile/internal/report"
-
+	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/releaseconfig"
+	"goodkind.io/go-makefile/internal/report"
 )
 
 // cgoListPackage is the subset of `go list -json` output the check reads.
@@ -147,50 +141,12 @@ func decodeGoListPackages(reader io.Reader) ([]cgoListPackage, error) {
 	return packages, nil
 }
 
-// checkCgoStub fails when the build is configured with cgo disabled while the
-// build graph imports non-stdlib cgo packages. It is a no-op when cgo is on.
-func checkCgoStub() error {
-	if !cgoDisabled() {
-		return nil
-	}
-
-	packages, err := cgoRequiringPackages(cgoStubTargets())
-	if err != nil {
-		return err
-	}
-
-	if len(packages) == 0 {
-		return nil
-	}
-
-	return fmt.Errorf(
-		"CGO_ENABLED=0 but the build graph requires cgo: %s. "+
-			"Building these with cgo disabled ships a stubbed or non-functional binary. "+
-			"Enable cgo (pass cgo: true to the release workflow, or set CGO_ENABLED=1), "+
-			"or list a package in GO_MK_CGO_OPTIONAL when its pure-Go fallback is intended.",
-		strings.Join(packages, ", "),
-	)
-}
-
-// runCgoStubCheckStep wraps checkCgoStub as a captured build-check step.
+// runCgoStubCheckStep checks cgo requirements for the active build.
 func runCgoStubCheckStep() (report.StepResult, int) {
-	if err := checkCgoStub(); err != nil {
-		return report.StepResult{
-			Name:     "cgo-stub",
-			Status:   report.StatusFailed,
-			Findings: splitOutputLines(err.Error()),
-		}, 1
-	}
-
-	return report.StepResult{Name: "cgo-stub", Status: report.StatusOK}, 0
+	return checkrun.CgoStub(cgoDisabled(), cgoStubTargets(), cgoRequiringPackages)
 }
 
-// releaseCgoRequiringPackages lists the non-stdlib cgo packages in one release
-// binary's own build graph for one release platform. It lists with
-// CGO_ENABLED=1 and GOOS/GOARCH forced to the target through platformListEnv,
-// the same override checkPlatformStub uses, so a runner that cross-compiles the
-// target (a freebsd release built on a linux runner) is judged against the
-// target's graph rather than the runner host's.
+// releaseCgoRequiringPackages lists the non-stdlib cgo dependencies for a release binary and platform.
 func releaseCgoRequiringPackages(mainPkg, goos, goarch string) ([]string, error) {
 	slog.Info(
 		"cgo-stub run go list for release target",

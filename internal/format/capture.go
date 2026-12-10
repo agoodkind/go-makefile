@@ -16,10 +16,11 @@ var issueSummary = regexp.MustCompile(`^([0-9]+ issues?:|\* [A-Za-z0-9_]+: [0-9]
 // Only exact golines diagnostics for files that Verify just accepted can be
 // removed. Original findings remain available if verification fails.
 //
-// The command layer supplies its existing capture operations:
+// For example, the configured formatter can already accept a golines finding:
 //
 //	CaptureGolangci(raw, output, pattern, command, capture, extract, exclude,
 //	    write, resolve, analyzer)
+//	// Result: exit status 0 if verification clears the only finding and the tool reports no other errors.
 func CaptureGolangci(
 	rawPath string,
 	findingsPath string,

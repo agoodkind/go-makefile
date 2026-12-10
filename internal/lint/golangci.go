@@ -9,9 +9,10 @@ import (
 //
 // Run mode expands package targets before invoking the linter.
 //
-// For example, select run mode with:
+// For example:
 //
-//	GolangciCommand("run", expand)
+//	_, args, err := GolangciCommand("run", expand)
+//	// Result: args starts with run and --output.text.print-issued-lines=false on success.
 func GolangciCommand(
 	mode string,
 	expand func([]string) ([]string, error),

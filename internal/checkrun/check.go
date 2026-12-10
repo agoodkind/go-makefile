@@ -20,7 +20,7 @@ type Check struct {
 // Run enables gate collection during execution and chooses terminal or
 // streamed output.
 //
-//	status := Run("lint", checks, &collecting, stdout)
+//	Run("lint", nil, &collecting, stdout) // Result: 0 for an empty check list.
 func Run(title string, checks []Check, collecting *bool, stdout func(string)) int {
 	*collecting = true
 	defer func() { *collecting = false }()
@@ -35,7 +35,7 @@ func Run(title string, checks []Check, collecting *bool, stdout func(string)) in
 //
 // Findings and the verdict follow the status rows in report.Render order.
 //
-//	status := Stream("lint", checks, stdout)
+//	Stream("lint", nil, stdout) // Output: All checks passed.
 func Stream(title string, checks []Check, stdout func(string)) int {
 	stdout(title + "\n\n")
 	width := NameWidth(checks)
@@ -62,7 +62,7 @@ func Stream(title string, checks []Check, stdout func(string)) int {
 // The return value contains the last nonzero status. The callback must not
 // be nil.
 //
-//	status := Execute(checks, onDone)
+//	Execute(checks, onDone) // Result: 2 when the checks return 1, 2, and 0.
 func Execute(checks []Check, onDone func(int, report.StepResult)) int {
 	status := 0
 
@@ -82,7 +82,7 @@ func Execute(checks []Check, onDone func(int, report.StepResult)) int {
 //
 // The calculation uses every check name before execution starts.
 //
-//	width := NameWidth(checks)
+//	NameWidth([]Check{{Name: "vet"}, {Name: "lint"}}) // Result: 4.
 func NameWidth(checks []Check) int {
 	steps := make([]report.StepResult, len(checks))
 	for index, current := range checks {
@@ -102,7 +102,8 @@ func NameWidth(checks []Check) int {
 //
 // The report footer uses these names to identify failed checks.
 //
-//	failed := FailedNames(results)
+//	FailedNames([]report.StepResult{{Name: "vet", Status: report.StatusFailed}})
+//	// Result: []string{"vet"}.
 func FailedNames(results []report.StepResult) []string {
 	failed := make([]string, 0, len(results))
 	for _, result := range results {
@@ -118,7 +119,7 @@ func FailedNames(results []report.StepResult) []string {
 //
 // The report footer displays this count separately from failed checks.
 //
-//	count := AdvisoryCount(results)
+//	AdvisoryCount([]report.StepResult{{Status: report.StatusAdvisory}}) // Result: 1.
 func AdvisoryCount(results []report.StepResult) int {
 	count := 0
 

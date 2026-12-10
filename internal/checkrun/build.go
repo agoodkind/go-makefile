@@ -19,7 +19,8 @@ const (
 //
 // Example:
 //
-//	status := Build(notice, prepare, statusFromError, execute, plan, debug)
+//	Build(notice, prepare, statusFromError, execute, plan, debug)
+//	// Result: the exit status from debug when GO_MK_LOG=debug.
 func Build(
 	notice func() int,
 	prepare func(bool) error,
@@ -50,7 +51,9 @@ var errStaticcheckPrepare = errors.New("staticcheck-extra: could not resolve ana
 //
 // Example:
 //
-//	err := PrepareTools(false, ensure, clear, lintTools, env, install, analyzer, &prepared)
+//	prepared := false
+//	PrepareTools(false, ensure, clear, lintTools, env, install, analyzer, &prepared)
+//	// Effect: prepared stays false if the analyzer setup fails.
 func PrepareTools(
 	includeGovulncheck bool,
 	ensureMakeDir func() error,
@@ -105,7 +108,8 @@ func PrepareTools(
 //
 // Example:
 //
-//	status := Raw(acrossPlatforms, vet, statusFromError, lint, version)
+//	Raw(acrossPlatforms, vet, statusFromError, lint, version)
+//	// Result: 1 when lint returns 1 and the other checks pass.
 func Raw(
 	acrossPlatforms func(func() int) int,
 	vet func() error,
