@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/staticcheckresult"
 	"goodkind.io/go-makefile/selfupdate"
 )
@@ -187,9 +188,9 @@ func staticcheckResolveBin() error {
 		errStaticcheckBin,
 	)
 	if err != nil {
-		slog.Error("prepare staticcheck-extra", slog.Any("err", err))
+		slog.Error(lint.PrepareStaticcheckOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("prepare staticcheck-extra: %w", err)
+		return fmt.Errorf(lint.PrepareStaticcheckErrorFormat, err)
 	}
 
 	return nil
@@ -243,9 +244,9 @@ func staticcheckInstallRelease() error {
 func staticcheckSelectedBin() (string, error) {
 	result, err := lint.StaticcheckBinary(staticcheckOutputPath, executableFile)
 	if err != nil {
-		slog.Error("select staticcheck-extra", slog.Any("err", err))
+		slog.Error(lint.SelectStaticcheckOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return "", fmt.Errorf("select staticcheck-extra: %w", err)
+		return "", fmt.Errorf(lint.SelectStaticcheckErrorFormat, err)
 	}
 
 	return result, nil

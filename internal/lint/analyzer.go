@@ -9,6 +9,44 @@ import (
 	"strings"
 
 	"golang.org/x/mod/semver"
+	"goodkind.io/go-makefile/internal/logsummary"
+)
+
+const (
+	// StaticcheckBinaryEnv selects an explicit analyzer executable.
+	StaticcheckBinaryEnv = "STATICCHECK_EXTRA_BIN"
+	// StaticcheckBuildRepoEnv selects the checkout used to build the analyzer.
+	StaticcheckBuildRepoEnv = "STATICCHECK_EXTRA_BUILD_REPO"
+	// StaticcheckBuildPackageEnv selects the analyzer package in that checkout.
+	StaticcheckBuildPackageEnv = "STATICCHECK_EXTRA_BUILD_PKG"
+	// StaticcheckInstallEnv selects the Go source install specification.
+	StaticcheckInstallEnv          = "STATICCHECK_EXTRA_INSTALL"
+	staticcheckSourceNoSumDB       = "GONOSUMDB=goodkind.io/go-makefile,goodkind.io/go-makefile/staticcheck"
+	staticcheckSourceStagingPrefix = ".staticcheck-source."
+	staticcheckDiagnosticPrefix    = "staticcheck-extra: "
+	staticcheckDirectoryMode       = 0o755
+
+	// PrepareStaticcheckOperation identifies the analyzer preparation step.
+	PrepareStaticcheckOperation = "prepare staticcheck-extra"
+	// PrepareStaticcheckErrorFormat wraps analyzer preparation failures.
+	PrepareStaticcheckErrorFormat = "prepare staticcheck-extra: %w"
+	// SelectStaticcheckOperation identifies the analyzer selection step.
+	SelectStaticcheckOperation = "select staticcheck-extra"
+	// SelectStaticcheckErrorFormat wraps analyzer selection failures.
+	SelectStaticcheckErrorFormat     = "select staticcheck-extra: %w"
+	staticcheckPublishOperation      = "staticcheck publish source binary"
+	staticcheckDirectoryOperation    = "create analyzer directory"
+	staticcheckDirectoryFailure      = "create analyzer directory %s: %w"
+	staticcheckStageLinkFailure      = "stage analyzer link in %s: %w"
+	staticcheckLinkFailure           = "link managed analyzer %s: %w"
+	staticcheckPublishFailure        = "publish analyzer link %s: %w"
+	staticcheckResolveOperation      = "staticcheck resolve binary"
+	staticcheckOutputField           = "output"
+	staticcheckNotExecutableSuffix   = " not executable\n"
+	staticcheckMissingFlagsSuffix    = " does not support requested flags\n"
+	staticcheckBuildRepoPrefix       = "build repo "
+	staticcheckMissingRepoSuffix     = " not present; skipping\n"
+	staticcheckMissingPackageMessage = "staticcheck-extra: STATICCHECK_EXTRA_BUILD_PKG not set\n"
 )
 
 // staticcheckInstallBinary installs the requested source revision under the
@@ -25,13 +63,10 @@ func installStaticcheckSource(
 		return err
 	}
 
-	_, version, _ := strings.Cut(installSpec, "@")
+	_, version, _ := strings.Cut(installSpec, installVersionSeparator)
 	pinned := version != "" && semver.Canonical(version) == version
 	if !pinned || !executableTool(installed) || missingFlags(installed) {
-		env := append(
-			slices.Clone(hostEnv()),
-			"GONOSUMDB=goodkind.io/go-makefile,goodkind.io/go-makefile/staticcheck",
-		)
+		env := append(slices.Clone(hostEnv()), staticcheckSourceNoSumDB)
 		if err := InstallTool(installSpec, env); err != nil {
 			return err
 		}
@@ -44,27 +79,27 @@ func installStaticcheckSource(
 // by an older installer that refers to a shared Go bin directory.
 func publishStaticcheckSource(output string, installed string) error {
 	directory := filepath.Dir(output)
-	slog.Info("staticcheck publish source binary", slog.String("output", output))
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		slog.Error("create analyzer directory", slog.Any("err", err))
+	slog.Info(staticcheckPublishOperation, slog.String(staticcheckOutputField, output))
+	if err := os.MkdirAll(directory, staticcheckDirectoryMode); err != nil {
+		slog.Error(staticcheckDirectoryOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("create analyzer directory %s: %w", directory, err)
+		return fmt.Errorf(staticcheckDirectoryFailure, directory, err)
 	}
 
-	staging, err := os.MkdirTemp(directory, ".staticcheck-source.")
+	staging, err := os.MkdirTemp(directory, staticcheckSourceStagingPrefix)
 	if err != nil {
-		return fmt.Errorf("stage analyzer link in %s: %w", directory, err)
+		return fmt.Errorf(staticcheckStageLinkFailure, directory, err)
 	}
 
 	defer func() { _ = os.RemoveAll(staging) }()
 
 	link := filepath.Join(staging, filepath.Base(output))
 	if err := os.Symlink(installed, link); err != nil {
-		return fmt.Errorf("link managed analyzer %s: %w", installed, err)
+		return fmt.Errorf(staticcheckLinkFailure, installed, err)
 	}
 
 	if err := os.Rename(link, output); err != nil {
-		return fmt.Errorf("publish analyzer link %s: %w", output, err)
+		return fmt.Errorf(staticcheckPublishFailure, output, err)
 	}
 
 	return nil
@@ -74,9 +109,7 @@ func publishStaticcheckSource(output string, installed string) error {
 //
 // A configured binary or checkout takes precedence over an install spec.
 //
-// Example:
-//
-//	err := ResolveStaticcheck(output, hostEnv, flags, build, newer, release, print, invalid)
+//	STATICCHECK_EXTRA_BIN=/opt/tools/staticcheck-extra make staticcheck-extra
 func ResolveStaticcheck(
 	staticcheckOutputPath func() (string, error),
 	hostEnv func() []string,
@@ -88,11 +121,11 @@ func ResolveStaticcheck(
 	writeStdout func(string),
 	errStaticcheckBin error,
 ) error {
-	slog.Info("staticcheck resolve binary")
-	configured := os.Getenv("STATICCHECK_EXTRA_BIN")
-	repo := os.Getenv("STATICCHECK_EXTRA_BUILD_REPO")
-	pkg := os.Getenv("STATICCHECK_EXTRA_BUILD_PKG")
-	installSpec := os.Getenv("STATICCHECK_EXTRA_INSTALL")
+	slog.Info(staticcheckResolveOperation)
+	configured := os.Getenv(StaticcheckBinaryEnv)
+	repo := os.Getenv(StaticcheckBuildRepoEnv)
+	pkg := os.Getenv(StaticcheckBuildPackageEnv)
+	installSpec := os.Getenv(StaticcheckInstallEnv)
 	output, err := staticcheckOutputPath()
 	if err != nil {
 		return err
@@ -100,13 +133,13 @@ func ResolveStaticcheck(
 
 	if configured != "" {
 		if !executableTool(configured) {
-			writeStdout("staticcheck-extra: " + configured + " not executable\n")
+			writeStdout(staticcheckDiagnosticPrefix + configured + staticcheckNotExecutableSuffix)
 
 			return errStaticcheckBin
 		}
 
 		if staticcheckMissingFlags(configured) {
-			writeStdout("staticcheck-extra: " + configured + " does not support requested flags\n")
+			writeStdout(staticcheckDiagnosticPrefix + configured + staticcheckMissingFlagsSuffix)
 
 			return errStaticcheckBin
 		}
@@ -153,13 +186,15 @@ func resolveStaticcheckCheckout(
 	invalid error,
 ) error {
 	if !staticcheckRepoAvailable(repo) {
-		writeStdout("staticcheck-extra: build repo " + repo + " not present; skipping\n")
+		writeStdout(
+			staticcheckDiagnosticPrefix + staticcheckBuildRepoPrefix + repo + staticcheckMissingRepoSuffix,
+		)
 
 		return nil
 	}
 
 	if pkg == "" {
-		writeStdout("staticcheck-extra: STATICCHECK_EXTRA_BUILD_PKG not set\n")
+		writeStdout(staticcheckMissingPackageMessage)
 
 		return invalid
 	}
@@ -196,14 +231,13 @@ func staticcheckRepoAvailable(repo string) bool {
 //
 // Source installations use the consumer's Go tool directory.
 //
-// Example:
-//
-//	binary, err := StaticcheckBinary(output)
+//	STATICCHECK_EXTRA_INSTALL=goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main \
+//	    make staticcheck-extra
 func StaticcheckBinary(
 	outputPath func() (string, error),
 	executableTool func(string) bool,
 ) (string, error) {
-	if configured := os.Getenv("STATICCHECK_EXTRA_BIN"); configured != "" {
+	if configured := os.Getenv(StaticcheckBinaryEnv); configured != "" {
 		return configured, nil
 	}
 
@@ -220,8 +254,8 @@ func StaticcheckBinary(
 }
 
 func staticcheckSelectedOutput(outputPath func() (string, error)) (string, error) {
-	spec := os.Getenv("STATICCHECK_EXTRA_INSTALL")
-	if spec != "" && os.Getenv("STATICCHECK_EXTRA_BUILD_REPO") == "" {
+	spec := os.Getenv(StaticcheckInstallEnv)
+	if spec != "" && os.Getenv(StaticcheckBuildRepoEnv) == "" {
 		return ManagedPackagePath(spec)
 	}
 
@@ -232,9 +266,10 @@ func staticcheckSelectedOutput(outputPath func() (string, error)) (string, error
 //
 // A scoped gate can skip an unavailable analyzer.
 //
-// Example:
-//
-//	binary := OptionalStaticcheckBinary(selectBinary)
+//	if binary := OptionalStaticcheckBinary(selectAnalyzer, executable); binary != "" {
+//		return runScopedChecks(binary)
+//	}
+//	return nil
 func OptionalStaticcheckBinary(
 	selectBinary func() (string, error),
 	executableTool func(string) bool,

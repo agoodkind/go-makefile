@@ -16,6 +16,8 @@ jobs:
     name: Check lint tool releases
     if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_APP_ID == ''
     runs-on: ubuntu-latest
+    env:
+      GO_MK_CI_WORKFLOW_PATH: .github/workflows/_ci.yml
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,7 +28,7 @@ jobs:
             /go.mk
             /internal/checkrun/vulnerability.go
             /.github/renovate.json
-            /.github/workflows/_ci.yml
+            /${{ env.GO_MK_CI_WORKFLOW_PATH }}
       - name: Look up public releases
         run: >-
           docker run --rm
@@ -34,7 +36,7 @@ jobs:
           --mount "type=bind,source=$GITHUB_WORKSPACE/.github/renovate.json,target=/workspace/renovate.json,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/go.mk,target=/workspace/go.mk,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/internal/checkrun/vulnerability.go,target=/workspace/internal/checkrun/vulnerability.go,readonly"
-          --mount "type=bind,source=$GITHUB_WORKSPACE/.github/workflows/_ci.yml,target=/workspace/.github/workflows/_ci.yml,readonly"
+          --mount "type=bind,source=$GITHUB_WORKSPACE/$GO_MK_CI_WORKFLOW_PATH,target=/workspace/$GO_MK_CI_WORKFLOW_PATH,readonly"
           --workdir /workspace
           "$RENOVATE_IMAGE"
           --platform=local --dry-run=lookup --report-type=logging

@@ -12,6 +12,7 @@ import (
 
 	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/report"
 	"goodkind.io/go-makefile/internal/vet"
 )
@@ -48,11 +49,11 @@ func runVetStep() (report.StepResult, int) {
 }
 
 func installGovulncheck(spec string) (string, error) {
-	result, err := lint.InstallBinary(spec, "govulncheck", hostLintEnv())
+	result, err := lint.InstallBinary(spec, checkrun.GovulncheckBinary, hostLintEnv())
 	if err != nil {
-		slog.Error("install govulncheck", slog.Any("err", err))
+		slog.Error(checkrun.InstallGovulncheckOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return "", fmt.Errorf("install govulncheck: %w", err)
+		return "", fmt.Errorf(checkrun.InstallGovulncheckErrorFormat, err)
 	}
 
 	return result, nil
@@ -61,9 +62,9 @@ func installGovulncheck(spec string) (string, error) {
 func runGovulncheck(binary string, args []string) ([]byte, error) {
 	output, err := lint.ToolOutput(binary, args, lintEnv())
 	if err != nil {
-		slog.Error("run govulncheck", slog.Any("err", err))
+		slog.Error(checkrun.RunGovulncheckOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return output, fmt.Errorf("run govulncheck: %w", err)
+		return output, fmt.Errorf(checkrun.RunGovulncheckErrorFormat, err)
 	}
 
 	return output, nil

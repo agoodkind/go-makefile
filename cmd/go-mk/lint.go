@@ -27,6 +27,7 @@ import (
 	"goodkind.io/go-makefile/internal/findings/extract"
 	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/lintgate"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/report"
 )
 
@@ -210,9 +211,9 @@ func captureCommand(name string, args []string, outputPath string) (int, error) 
 		outputPath,
 	)
 	if err != nil {
-		slog.Error("capture lint command", slog.Any("err", err))
+		slog.Error(lint.CaptureCommandOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return 0, fmt.Errorf("capture lint command: %w", err)
+		return 0, fmt.Errorf(lint.CaptureCommandErrorFormat, err)
 	}
 
 	return result, nil
@@ -324,9 +325,9 @@ func setEnvVar(env []string, key, value string) []string {
 func runLintCPU(name string, args []string) error {
 	err := lint.RunTool(name, args, lintEnv(), hostLintEnv(), executableFile)
 	if err != nil {
-		slog.Error("run lint command", slog.Any("err", err))
+		slog.Error(lint.RunCommandOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("run lint command: %w", err)
+		return fmt.Errorf(lint.RunCommandErrorFormat, err)
 	}
 
 	return nil
@@ -366,9 +367,9 @@ func hostLintEnv() []string {
 func installGoTool(spec string) error {
 	err := lint.InstallTool(spec, hostLintEnv())
 	if err != nil {
-		slog.Error("install lint tool", slog.Any("err", err))
+		slog.Error(lint.InstallToolOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("install lint tool: %w", err)
+		return fmt.Errorf(lint.InstallToolErrorFormat, err)
 	}
 
 	return nil

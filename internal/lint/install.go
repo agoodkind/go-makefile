@@ -15,25 +15,86 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/capture"
+	"goodkind.io/go-makefile/internal/logsummary"
 )
 
 const (
-	managedToolDirectory  = ".make/lint-bin"
-	defaultGolangciBinary = "golangci-lint"
+	// GolangciBinaryEnv selects the executable for golangci-lint.
+	GolangciBinaryEnv = "GOLANGCI_LINT"
+	// CaptureCommandOperation identifies the lint capture step.
+	CaptureCommandOperation = "capture lint command"
+	// CaptureCommandErrorFormat wraps lint capture failures.
+	CaptureCommandErrorFormat = "capture lint command: %w"
+	// RunCommandOperation identifies the lint execution step.
+	RunCommandOperation = "run lint command"
+	// RunCommandErrorFormat wraps lint execution failures.
+	RunCommandErrorFormat = "run lint command: %w"
+	// InstallToolOperation identifies the managed installation step.
+	InstallToolOperation = "install lint tool"
+	// InstallToolErrorFormat wraps managed installation failures.
+	InstallToolErrorFormat = "install lint tool: %w"
+	// ResolveMutationToolOperation identifies the mutation executable lookup.
+	ResolveMutationToolOperation = "resolve mutation tool"
+	// ResolveMutationToolErrorFormat wraps mutation executable lookup failures.
+	ResolveMutationToolErrorFormat    = "resolve mutation tool: %w"
+	goToolCommand                     = "go"
+	goEnvironmentCommand              = "env"
+	goVersionEnv                      = "GOVERSION"
+	goInstallCommand                  = "install"
+	goOSEnvAssignment                 = "GOOS="
+	goArchEnvAssignment               = "GOARCH="
+	goBinEnvAssignment                = "GOBIN="
+	managedToolKeySeparator           = "\x00"
+	managedInstallStagingPrefix       = ".install."
+	goEnvironmentLookupOperation      = "lint resolve go env"
+	goToolchainReadOperation          = "read Go toolchain version"
+	managedToolDirectoryFailure       = "resolve managed tool directory: %w"
+	managedInstallOperation           = "lint install go tool"
+	managedToolDirectoryCreateFailure = "create tool directory %s: %w"
+	managedToolStagingFailure         = "stage lint tool in %s: %w"
+	managedToolInstallFailure         = "install tool %s: %w"
+	managedToolListOperation          = "list staged lint tools"
+	managedToolListFailure            = "list staged binaries in %s: %w"
+	managedToolPublishFailure         = "publish managed binary %s: %w"
+	managedToolCaptureOperation       = "capture lint tool"
+	managedToolCaptureFailure         = "capture lint tool %s: %w"
+	managedToolRunOperation           = "lint run cpu command"
+	managedToolRunFailureOperation    = "run lint tool"
+	managedToolRunFailure             = "run lint tool %s: %w"
+	toolOutputRunOperation            = "build-check run tool"
+	toolOutputFailureOperation        = "collect tool output"
+	toolOutputFailure                 = "run %s: %w"
+	goEnvironmentField                = "var"
+	toolSpecField                     = "spec"
+	toolBinField                      = "bin"
+	toolCommandField                  = "command"
+	toolArgumentsField                = "args"
+	toolNameField                     = "tool"
+	managedToolDirectory              = ".make/lint-bin"
+	// DefaultGolangciBinary identifies the managed golangci-lint command.
+	DefaultGolangciBinary     = "golangci-lint"
+	installVersionSeparator   = "@"
+	managedToolDirectoryMode  = 0o755
+	missingGoVersionMessage   = "go env GOVERSION did not return a Go toolchain version"
+	missingInstallSpecMessage = "go install requires a tool specification"
+	goToolchainReadFailure    = "read Go toolchain version: %w"
 )
 
 var (
-	errEmptyGoVersion   = errors.New("go env GOVERSION did not return a Go toolchain version")
-	errEmptyInstallSpec = errors.New("go install requires a tool specification")
+	errEmptyGoVersion   = errors.New(missingGoVersionMessage)
+	errEmptyInstallSpec = errors.New(missingInstallSpecMessage)
 )
 
 // ManagedToolPath resolves an executable for the consumer's install spec.
 //
 // The directory uses the current Go version and host platform.
 //
-// Example:
-//
-//	path, err := ManagedToolPath(spec, "golangci-lint")
+//	const spec = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
+//	binary, err := ManagedToolPath(spec, "gocyclo")
+//	if err != nil {
+//		return err
+//	}
+//	return runGocyclo(binary)
 func ManagedToolPath(spec string, binary string) (string, error) {
 	return managedToolPath(context.Background(), spec, binary)
 }
@@ -48,12 +109,17 @@ func managedToolPath(ctx context.Context, spec string, binary string) (string, e
 }
 
 func managedToolDir(ctx context.Context, spec string) (string, error) {
-	slog.Info("lint resolve go env", slog.String("var", "GOVERSION"))
-	output, err := exec.CommandContext(ctx, "go", "env", "GOVERSION").Output()
+	slog.Info(goEnvironmentLookupOperation, slog.String(goEnvironmentField, goVersionEnv))
+	output, err := exec.CommandContext(
+		ctx,
+		goToolCommand,
+		goEnvironmentCommand,
+		goVersionEnv,
+	).Output()
 	if err != nil {
-		slog.ErrorContext(ctx, "read Go toolchain version", slog.Any("err", err))
+		slog.ErrorContext(ctx, goToolchainReadOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return "", fmt.Errorf("read Go toolchain version: %w", err)
+		return "", fmt.Errorf(goToolchainReadFailure, err)
 	}
 
 	goVersion := strings.TrimSpace(string(output))
@@ -61,12 +127,15 @@ func managedToolDir(ctx context.Context, spec string) (string, error) {
 		return "", errEmptyGoVersion
 	}
 
-	input := strings.Join([]string{runtime.GOOS, runtime.GOARCH, goVersion, spec}, "\x00")
+	input := strings.Join(
+		[]string{runtime.GOOS, runtime.GOARCH, goVersion, spec},
+		managedToolKeySeparator,
+	)
 	digest := sha256.Sum256([]byte(input))
 
 	dir, err := filepath.Abs(filepath.Join(managedToolDirectory, hex.EncodeToString(digest[:])))
 	if err != nil {
-		return "", fmt.Errorf("resolve managed tool directory: %w", err)
+		return "", fmt.Errorf(managedToolDirectoryFailure, err)
 	}
 
 	return dir, nil
@@ -76,9 +145,11 @@ func managedToolDir(ctx context.Context, spec string) (string, error) {
 //
 // It replaces each tool only after Go stages the binaries successfully.
 //
-// Example:
-//
-//	err := InstallTool(spec, env)
+//	const spec = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
+//	if err := InstallTool(spec, os.Environ()); err != nil {
+//		return fmt.Errorf("prepare the complexity check: %w", err)
+//	}
+//	return runComplexityCheck()
 func InstallTool(spec string, env []string) error {
 	words := strings.Fields(spec)
 	if len(words) == 0 {
@@ -90,45 +161,57 @@ func InstallTool(spec string, env []string) error {
 		return err
 	}
 
-	slog.Info("lint install go tool", slog.String("spec", spec), slog.String("bin", dir))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create tool directory %s: %w", dir, err)
+	slog.Info(
+		managedInstallOperation,
+		slog.String(toolSpecField, spec),
+		slog.String(toolBinField, dir),
+	)
+	if err := os.MkdirAll(dir, managedToolDirectoryMode); err != nil {
+		return fmt.Errorf(managedToolDirectoryCreateFailure, dir, err)
 	}
 
-	staging, err := os.MkdirTemp(dir, ".install.")
+	staging, err := os.MkdirTemp(dir, managedInstallStagingPrefix)
 	if err != nil {
-		return fmt.Errorf("stage lint tool in %s: %w", dir, err)
+		return fmt.Errorf(managedToolStagingFailure, dir, err)
 	}
 
 	defer func() { _ = os.RemoveAll(staging) }()
 
 	// #nosec G204 G702 -- Go receives the configured arguments directly.
-	cmd := exec.CommandContext(context.Background(), "go", append([]string{"install"}, words...)...)
+	cmd := exec.CommandContext(
+		context.Background(),
+		goToolCommand,
+		append([]string{goInstallCommand}, words...)...,
+	)
 	cmd.Env = append(
 		slices.Clone(env),
-		"GOOS="+runtime.GOOS,
-		"GOARCH="+runtime.GOARCH,
-		"GOBIN="+staging,
+		goOSEnvAssignment+runtime.GOOS,
+		goArchEnvAssignment+runtime.GOARCH,
+		goBinEnvAssignment+staging,
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		slog.Error("install lint tool", slog.String("spec", spec), slog.Any("err", err))
+		slog.Error(
+			InstallToolOperation,
+			slog.String(toolSpecField, spec),
+			slog.Any(logsummary.ErrorKey, err),
+		)
 
-		return fmt.Errorf("install tool %s: %w", spec, err)
+		return fmt.Errorf(managedToolInstallFailure, spec, err)
 	}
 
 	installed, err := os.ReadDir(staging)
 	if err != nil {
-		slog.Error("list staged lint tools", slog.Any("err", err))
+		slog.Error(managedToolListOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("list staged binaries in %s: %w", staging, err)
+		return fmt.Errorf(managedToolListFailure, staging, err)
 	}
 
 	for _, entry := range installed {
 		name := entry.Name()
 		if err := os.Rename(filepath.Join(staging, name), filepath.Join(dir, name)); err != nil {
-			return fmt.Errorf("publish managed binary %s: %w", name, err)
+			return fmt.Errorf(managedToolPublishFailure, name, err)
 		}
 	}
 
@@ -139,9 +222,11 @@ func InstallTool(spec string, env []string) error {
 //
 // It uses the same consumer directory as InstallTool.
 //
-// Example:
-//
-//	path, err := ManagedPackagePath(spec)
+//	path, err := ManagedPackagePath("golang.org/x/tools/cmd/deadcode@latest")
+//	if err != nil {
+//		return err
+//	}
+//	fmt.Println(filepath.Base(path))
 func ManagedPackagePath(spec string) (string, error) {
 	return ManagedPackagePathContext(context.Background(), spec)
 }
@@ -150,11 +235,14 @@ func ManagedPackagePath(spec string) (string, error) {
 //
 // The context controls the Go toolchain lookup.
 //
-// Example:
-//
+//	const spec = "goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main"
 //	path, err := ManagedPackagePathContext(ctx, spec)
+//	if err != nil {
+//		return fmt.Errorf("select the historical analyzer: %w", err)
+//	}
+//	return captureHistory(path)
 func ManagedPackagePathContext(ctx context.Context, spec string) (string, error) {
-	packagePath, _, _ := strings.Cut(spec, "@")
+	packagePath, _, _ := strings.Cut(spec, installVersionSeparator)
 
 	return managedToolPath(ctx, spec, filepath.Base(packagePath))
 }
@@ -163,16 +251,21 @@ func ManagedPackagePathContext(ctx context.Context, spec string) (string, error)
 //
 // The path uses the active Go toolchain and selected install specification.
 //
-// Example:
-//
 //	binary, err := ManagedGolangciPath(ctx)
+//	if err != nil {
+//		return err
+//	}
+//	cmd := exec.CommandContext(ctx, "make", "lint-golangci")
+//	cmd.Dir = historyDir
+//	cmd.Env = append(os.Environ(), "GOLANGCI_LINT="+binary)
+//	return cmd.Run()
 func ManagedGolangciPath(ctx context.Context) (string, error) {
 	spec, err := GolangciInstallSpec()
 	if err != nil {
 		return "", err
 	}
 
-	return managedToolPath(ctx, spec, defaultGolangciBinary)
+	return managedToolPath(ctx, spec, DefaultGolangciBinary)
 }
 
 func resolveLintCommand(
@@ -180,7 +273,7 @@ func resolveLintCommand(
 	hostEnv []string,
 	executableTool func(string) bool,
 ) (string, error) {
-	if name != defaultGolangciBinary {
+	if name != DefaultGolangciBinary {
 		return name, nil
 	}
 
@@ -206,9 +299,17 @@ func resolveLintCommand(
 //
 // It resolves the default golangci-lint command to the consumer's executable.
 //
-// Example:
-//
-//	status, err := CaptureTool(name, args, env, hostEnv, outputPath)
+//	const raw = ".make/golangci-lint.raw.out"
+//	args := []string{"run", "./internal/lint"}
+//	env := append(os.Environ(), "GOMAXPROCS=2")
+//	status, err := CaptureTool("golangci-lint", args, env, os.Environ(), executable, raw)
+//	if err != nil {
+//		return err
+//	}
+//	if status != 0 {
+//		return fmt.Errorf("golangci-lint exited with status %d. See %s", status, raw)
+//	}
+//	return nil
 func CaptureTool(
 	name string,
 	args []string,
@@ -224,9 +325,9 @@ func CaptureTool(
 
 	result, err := capture.Run(binary, args, env, outputPath)
 	if err != nil {
-		slog.Error("capture lint tool", slog.Any("err", err))
+		slog.Error(managedToolCaptureOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return 0, fmt.Errorf("capture lint tool %s: %w", binary, err)
+		return 0, fmt.Errorf(managedToolCaptureFailure, binary, err)
 	}
 
 	return result.Status, nil
@@ -236,9 +337,12 @@ func CaptureTool(
 //
 // It resolves the default golangci-lint command to the consumer's executable.
 //
-// Example:
-//
-//	err := RunTool(name, args, env, hostEnv)
+//	args := []string{"fmt", "cmd/go-mk/lint.go"}
+//	env := append(os.Environ(), "GOMAXPROCS=2")
+//	if err := RunTool("golangci-lint", args, env, os.Environ(), executable); err != nil {
+//		return fmt.Errorf("format go-mk lint source: %w", err)
+//	}
+//	return nil
 func RunTool(
 	name string,
 	args []string,
@@ -251,7 +355,11 @@ func RunTool(
 		return err
 	}
 
-	slog.Info("lint run cpu command", slog.String("command", binary), slog.Int("args", len(args)))
+	slog.Info(
+		managedToolRunOperation,
+		slog.String(toolCommandField, binary),
+		slog.Int(toolArgumentsField, len(args)),
+	)
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	cmd.Env = env
 	cmd.Stdout = os.Stdout
@@ -259,9 +367,9 @@ func RunTool(
 
 	err = cmd.Run()
 	if err != nil {
-		slog.Error("run lint tool", slog.Any("err", err))
+		slog.Error(managedToolRunFailureOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("run lint tool %s: %w", binary, err)
+		return fmt.Errorf(managedToolRunFailure, binary, err)
 	}
 
 	return nil
@@ -271,9 +379,12 @@ func RunTool(
 //
 // It reports failure before a caller can run the tool.
 //
-// Example:
-//
-//	binary, err := InstallBinary(spec, "govulncheck", env)
+//	const spec = "golang.org/x/vuln/cmd/govulncheck@latest"
+//	scanner, err := InstallBinary(spec, "govulncheck", os.Environ())
+//	if err != nil {
+//		return err
+//	}
+//	return exec.CommandContext(ctx, scanner, "./...").Run()
 func InstallBinary(spec string, binary string, env []string) (string, error) {
 	if err := InstallTool(spec, env); err != nil {
 		return "", err
@@ -286,19 +397,19 @@ func InstallBinary(spec string, binary string, env []string) (string, error) {
 //
 // It passes the requested analysis environment to the subprocess.
 //
-// Example:
-//
-//	output, err := ToolOutput(binary, args, env)
+//	output, err := ToolOutput(scanner, []string{"./..."}, os.Environ())
+//	fmt.Print(string(output))
+//	return err
 func ToolOutput(binary string, args []string, env []string) ([]byte, error) {
-	slog.Info("build-check run tool", slog.String("tool", filepath.Base(binary)))
+	slog.Info(toolOutputRunOperation, slog.String(toolNameField, filepath.Base(binary)))
 	cmd := exec.CommandContext(context.Background(), binary, args...)
 	cmd.Env = env
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		slog.Error("collect tool output", slog.Any("err", err))
+		slog.Error(toolOutputFailureOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return output, fmt.Errorf("run %s: %w", filepath.Base(binary), err)
+		return output, fmt.Errorf(toolOutputFailure, filepath.Base(binary), err)
 	}
 
 	return output, nil

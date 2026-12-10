@@ -9,13 +9,39 @@ import (
 	"goodkind.io/go-makefile/internal/findings"
 )
 
+const (
+	// CaptureGocycloOperation identifies the gocyclo capture step.
+	CaptureGocycloOperation = "capture gocyclo findings"
+	// CaptureGocycloErrorFormat wraps gocyclo capture failures.
+	CaptureGocycloErrorFormat = "capture gocyclo findings: %w"
+	// CaptureDeadcodeOperation identifies the deadcode capture step.
+	CaptureDeadcodeOperation = "capture deadcode findings"
+	// CaptureDeadcodeErrorFormat wraps deadcode capture failures.
+	CaptureDeadcodeErrorFormat = "capture deadcode findings: %w"
+	// GocycloInstallEnv selects the gocyclo install specification.
+	GocycloInstallEnv = "GOCYCLO_INSTALL"
+	// DefaultGocycloInstall selects the upstream gocyclo package.
+	DefaultGocycloInstall        = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
+	gocycloThresholdEnv          = "GOCYCLO_OVER"
+	gocycloDefaultThreshold      = "30"
+	gocycloDefaultExcludeEnv     = "GOCYCLO_DEFAULT_EXCLUDE_PATHS"
+	gocycloExcludeEnv            = "GOCYCLO_EXCLUDE_PATHS"
+	gocycloBinary                = "gocyclo"
+	gocycloThresholdFlag         = "-over"
+	gocycloDefaultExcludePattern = `_test\.go:`
+	deadcodeTargetsEnv           = "DEADCODE_TARGETS"
+	deadcodeDefaultTargets       = "./..."
+)
+
 // CaptureGocycloFindings runs gocyclo from the consumer's tool directory.
 //
 // The caller supplies target resolution and finding output for the active gate.
 //
-// Example:
+//	Raw row
+//	42 main run main.go:10:1
 //
-//	status, err := CaptureGocycloFindings(raw, output, env, targets, capture, read, root, filter, sort, write)
+//	Finding
+//	main.go:10:1: gocyclo: complexity 42 over 30 in main run
 func CaptureGocycloFindings(
 	rawPath string,
 	findingsPath string,
@@ -28,23 +54,23 @@ func CaptureGocycloFindings(
 	sortedUnique func([]string) []string,
 	writeFindingsFile func(string, []string) error,
 ) (int, error) {
-	threshold, _ := strconv.Atoi(lintEnvDefault("GOCYCLO_OVER", "30"))
+	threshold, _ := strconv.Atoi(lintEnvDefault(gocycloThresholdEnv, gocycloDefaultThreshold))
 	excludePattern := ExcludePattern(
-		lintEnvDefault("GOCYCLO_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("GOCYCLO_EXCLUDE_PATHS"),
+		lintEnvDefault(gocycloDefaultExcludeEnv, gocycloDefaultExcludePattern),
+		os.Getenv(gocycloExcludeEnv),
 	)
 	targets, err := gocycloTargets()
 	if err != nil {
 		return 0, err
 	}
 
-	spec := lintEnvDefault("GOCYCLO_INSTALL", "github.com/fzipp/gocyclo/cmd/gocyclo@latest")
-	gocycloPath, err := ManagedToolPath(spec, "gocyclo")
+	spec := lintEnvDefault(GocycloInstallEnv, DefaultGocycloInstall)
+	gocycloPath, err := ManagedToolPath(spec, gocycloBinary)
 	if err != nil {
 		return 0, err
 	}
 
-	args := append([]string{"-over", strconv.Itoa(threshold)}, targets...)
+	args := append([]string{gocycloThresholdFlag, strconv.Itoa(threshold)}, targets...)
 	status, err := captureCommand(gocycloPath, args, rawPath)
 	if err != nil {
 		return 0, err
@@ -76,9 +102,12 @@ func CaptureGocycloFindings(
 //
 // It records findings with the source location and exclusion rules.
 //
-// Example:
+//	Raw output
+//	cmd/service/main.go:38:6: unreachable func: staleHandler
+//	cmd/service/main_test.go:22:6: unreachable func: oldFixture
 //
-//	err := CaptureDeadcodeFindings(raw, output, location, env, targets, capture, extract, write)
+//	Finding
+//	cmd/service/main.go:38:6: unreachable func: staleHandler
 func CaptureDeadcodeFindings(
 	rawPath string,
 	findingsPath string,
@@ -90,18 +119,18 @@ func CaptureDeadcodeFindings(
 	writeFindingsFile func(string, []string) error,
 ) error {
 	excludePattern := ExcludePattern(
-		lintEnvDefault("DEADCODE_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("DEADCODE_EXCLUDE_PATHS"),
+		lintEnvDefault(deadcodeDefaultExcludeEnv, deadcodeDefaultExcludePattern),
+		os.Getenv(deadcodeExcludeEnv),
 	)
 	targets, err := expandedPackageTargets(
-		strings.Fields(lintEnvDefault("DEADCODE_TARGETS", "./...")),
+		strings.Fields(lintEnvDefault(deadcodeTargetsEnv, deadcodeDefaultTargets)),
 	)
 	if err != nil {
 		return err
 	}
 
 	spec := lintEnvDefault(deadcodeInstallEnv, deadcodeDefaultInstall)
-	deadcodePath, err := ManagedToolPath(spec, "deadcode")
+	deadcodePath, err := ManagedToolPath(spec, deadcodeCheck)
 	if err != nil {
 		return err
 	}

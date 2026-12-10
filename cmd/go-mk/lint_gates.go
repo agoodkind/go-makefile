@@ -15,6 +15,7 @@ import (
 
 	formatting "goodkind.io/go-makefile/internal/format"
 	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/internal/logsummary"
 )
 
 type captureMode int
@@ -331,9 +332,9 @@ func captureGocycloFindings(rawPath, findingsPath string) (int, error) {
 		writeFindingsFile,
 	)
 	if err != nil {
-		slog.Error("capture gocyclo findings", slog.Any("err", err))
+		slog.Error(lint.CaptureGocycloOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return 0, fmt.Errorf("capture gocyclo findings: %w", err)
+		return 0, fmt.Errorf(lint.CaptureGocycloErrorFormat, err)
 	}
 
 	return result, nil
@@ -514,9 +515,9 @@ func captureDeadcodeFindings(rawPath, findingsPath string) error {
 		writeFindingsFile,
 	)
 	if err != nil {
-		slog.Error("capture deadcode findings", slog.Any("err", err))
+		slog.Error(lint.CaptureDeadcodeOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return fmt.Errorf("capture deadcode findings: %w", err)
+		return fmt.Errorf(lint.CaptureDeadcodeErrorFormat, err)
 	}
 
 	return nil

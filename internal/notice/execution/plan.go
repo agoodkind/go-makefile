@@ -13,6 +13,13 @@ import (
 	"goodkind.io/go-makefile/internal/notice/history"
 )
 
+const (
+	golangciScopePatternEnv    = "GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"
+	staticcheckScopePatternEnv = "STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN"
+	noticeRuleEnv              = "RULE"
+	noticeLinterEnv            = "LINTER"
+)
+
 func (runner *Runner) planGolangci(
 	ctx context.Context,
 	gate string,
@@ -27,9 +34,9 @@ func (runner *Runner) planGolangci(
 	}
 
 	pattern := lint.GolangciScopePattern(
-		os.Getenv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"),
-		os.Getenv("RULE"),
-		os.Getenv("LINTER"),
+		os.Getenv(golangciScopePatternEnv),
+		os.Getenv(noticeRuleEnv),
+		os.Getenv(noticeLinterEnv),
 	)
 	if pattern == "" {
 		stdout(
@@ -101,7 +108,7 @@ func (runner *Runner) planStaticcheck(
 		return component, code
 	}
 
-	pattern := os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN")
+	pattern := os.Getenv(staticcheckScopePatternEnv)
 	if pattern == "" {
 		stdout("auto-baseline: missing scope; set STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN\n")
 
@@ -158,9 +165,9 @@ func (runner *Runner) planStaticcheck(
 }
 
 func usesStaticcheckSource() bool {
-	return os.Getenv("STATICCHECK_EXTRA_INSTALL") != "" &&
-		os.Getenv("STATICCHECK_EXTRA_BUILD_REPO") == "" &&
-		os.Getenv("STATICCHECK_EXTRA_BIN") == ""
+	return os.Getenv(lint.StaticcheckInstallEnv) != "" &&
+		os.Getenv(lint.StaticcheckBuildRepoEnv) == "" &&
+		os.Getenv(lint.StaticcheckBinaryEnv) == ""
 }
 
 func (runner *Runner) restrict(

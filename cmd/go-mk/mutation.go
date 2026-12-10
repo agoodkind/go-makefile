@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/mutation"
 )
 
@@ -87,9 +88,9 @@ func mutationMinimumScore() (float64, error) {
 func mutationBinaryPath(installSpec string) (string, error) {
 	result, err := lint.ManagedPackagePath(installSpec)
 	if err != nil {
-		slog.Error("resolve mutation tool", slog.Any("err", err))
+		slog.Error(lint.ResolveMutationToolOperation, slog.Any(logsummary.ErrorKey, err))
 
-		return "", fmt.Errorf("resolve mutation tool: %w", err)
+		return "", fmt.Errorf(lint.ResolveMutationToolErrorFormat, err)
 	}
 
 	return result, nil
