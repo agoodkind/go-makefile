@@ -179,3 +179,25 @@ func TestValidateBuildProvenanceRejectsMissingCertificateSummary(t *testing.T) {
 		t.Fatalf("validateBuildProvenance() error = %v", err)
 	}
 }
+
+func TestValidateReleaseTagBindingWithExpectedCommit(t *testing.T) {
+	summary := buildProvenanceSummary(testPackageWorkflowURI, "acme/widget")
+	summary.SourceRepositoryRef = "refs/heads/main"
+	summary.SourceRepositoryDigest = "9ebbe32fc58a4596288ab1ffb9ce351271a4fbdb"
+
+	if err := validateReleaseTagBinding(
+		summary,
+		"v0.1.12",
+		"9ebbe32fc58a4596288ab1ffb9ce351271a4fbdb",
+	); err != nil {
+		t.Fatalf("validateReleaseTagBinding() error = %v", err)
+	}
+
+	if err := validateReleaseTagBinding(
+		summary,
+		"v0.1.12",
+		"0000000000000000000000000000000000000000",
+	); err == nil {
+		t.Fatal("validateReleaseTagBinding() error = nil, want commit mismatch error")
+	}
+}

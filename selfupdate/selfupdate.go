@@ -92,6 +92,8 @@ type Options struct {
 	RequiredAssets []string
 	// ChecksumsAsset overrides the default checksums.txt release asset name.
 	ChecksumsAsset string
+	// ExpectedCommit binds build provenance verification to one commit digest.
+	ExpectedCommit string
 }
 
 // CheckResult describes the current and latest release view.
