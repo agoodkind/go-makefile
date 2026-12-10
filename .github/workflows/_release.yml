@@ -226,7 +226,7 @@ jobs:
         run: make release
         working-directory: ${{ inputs.working_directory }}
       - name: Attest checksums
-        uses: actions/attest@v4.2.2
+        uses: actions/attest@v4
         with:
           subject-path: ${{ inputs.working_directory }}/dist/checksums.txt
 

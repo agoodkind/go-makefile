@@ -178,7 +178,7 @@ jobs:
           key: ${{ steps.quill-cache.outputs.cache-primary-key }}
       - name: Attest archives
         id: attest-archives
-        uses: actions/attest@v4.2.2
+        uses: actions/attest@v4
         with:
           subject-path: ${{ inputs.working_directory }}/dist/*.tar.gz
       # Each archive uses the same attestation bundle from this job.

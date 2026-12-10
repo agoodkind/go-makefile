@@ -67,7 +67,7 @@ func defaultGovulncheckConfig() govulncheckConfig {
 
 func runGovulncheckStepWith(config govulncheckConfig) report.StepResult {
 	return checkrun.ScanVulnerabilities(
-		defaultGovulncheckInstall,
+		checkrun.DefaultGovulncheckInstall,
 		lintEnvDefault,
 		config.install,
 		config.goPath,

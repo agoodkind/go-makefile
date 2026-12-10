@@ -1,0 +1,46 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "includePaths": [
+    "internal/lint/tools.json",
+    "go.mk",
+    "internal/checkrun/vulnerability.go"
+  ],
+  "dependencyDashboard": {
+    "enabled": false
+  },
+  "platformCommit": "enabled",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "internal/lint/tools.json"
+      ],
+      "matchStrings": [
+        "\"install\"\\s*:\\s*\"(?<depName>[^\"@\\s]+?)(?:/cmd/[^\"@\\s]+)?@(?<currentValue>v[^\"@\\s]+)\""
+      ],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "go.mk",
+        "internal/checkrun/vulnerability.go"
+      ],
+      "matchStrings": [
+        "(?<depName>golang\\.org/x/vuln)/cmd/govulncheck@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "go"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "groupName": "lint tools"
+    }
+  ]
+}
