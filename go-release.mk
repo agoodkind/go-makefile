@@ -16,6 +16,19 @@
 #   RELEASE_ENTITLEMENTS            optional entitlements XML for darwin signing
 #   REQUIRE_DARWIN_CODESIGN         fail darwin release builds when signing
 #                                   material is absent
+#   RELEASE_TAG_FORMAT              tag format: timestamp (default) or semver
+#   RELEASE_SEMVER_INITIAL          first semver tag when no v* tags exist (default v0.1.0)
+#   RELEASE_ARCHIVE_FORMAT          archive container: tar.gz (default) or zip
+#   RELEASE_ARCHIVE_INCLUDE_VERSION include stripped version in archive filenames
+#   RELEASE_BINARY_INCLUDE_VERSION  append _v<version> to archived binary names
+#   RELEASE_CHECKSUMS_FILE          checksums filename (default checksums.txt; supports {binary} and {version})
+#   RELEASE_REQUIRE_GPG_SIGN        fail publish when GPG_PRIVATE_KEY is unset
+#   RELEASE_REGISTRY_URL            optional JSON:API v1 artifact registry base URL
+#   RELEASE_REGISTRY_ORG_ID         organization ID for registry publication
+#   RELEASE_REGISTRY_PACKAGE_NAME   package name registered in the organization
+#   RELEASE_REGISTRY_PACKAGE_DESCRIPTION optional description for newly created package entries
+#   RELEASE_REGISTRY_PROTOCOLS      protocol versions registered with each version
+#   RELEASE_DOWNLOAD_BASE_URL       override base URL for published download assets
 #   DIST_DIR                        output directory (default dist)
 #   GO_MK_CGO_OPTIONAL              import paths the cgo-stub check allows to
 #                                   build with cgo disabled
@@ -23,13 +36,28 @@
 # Credentials are read by quill from QUILL_SIGN_P12, QUILL_SIGN_PASSWORD,
 # QUILL_NOTARY_KEY, QUILL_NOTARY_KEY_ID, QUILL_NOTARY_ISSUER. Signing is skipped
 # when QUILL_SIGN_P12 is empty, so snapshot builds need no credentials.
+# Detached GPG signing reads GPG_PRIVATE_KEY (and optional GPG_PASSPHRASE), and
+# registry publication reads RELEASE_REGISTRY_TOKEN.
 
 .PHONY: release
 
-RELEASE_PLATFORMS    ?=
-RELEASE_BINS         ?=
-RELEASE_ENTITLEMENTS ?=
-REQUIRE_DARWIN_CODESIGN ?=
+RELEASE_PLATFORMS                   ?=
+RELEASE_BINS                        ?=
+RELEASE_ENTITLEMENTS                ?=
+REQUIRE_DARWIN_CODESIGN             ?=
+RELEASE_TAG_FORMAT                  ?=
+RELEASE_SEMVER_INITIAL              ?=
+RELEASE_ARCHIVE_FORMAT              ?=
+RELEASE_ARCHIVE_INCLUDE_VERSION     ?=
+RELEASE_BINARY_INCLUDE_VERSION      ?=
+RELEASE_CHECKSUMS_FILE              ?=
+RELEASE_REQUIRE_GPG_SIGN            ?=
+RELEASE_REGISTRY_URL                ?=
+RELEASE_REGISTRY_ORG_ID             ?=
+RELEASE_REGISTRY_PACKAGE_NAME       ?=
+RELEASE_REGISTRY_PACKAGE_DESCRIPTION ?=
+RELEASE_REGISTRY_PROTOCOLS          ?=
+RELEASE_DOWNLOAD_BASE_URL           ?=
 
 export BINARY
 export CMD
@@ -41,6 +69,19 @@ export RELEASE_BINS
 export RELEASE_PLATFORMS
 export RELEASE_ENTITLEMENTS
 export REQUIRE_DARWIN_CODESIGN
+export RELEASE_TAG_FORMAT
+export RELEASE_SEMVER_INITIAL
+export RELEASE_ARCHIVE_FORMAT
+export RELEASE_ARCHIVE_INCLUDE_VERSION
+export RELEASE_BINARY_INCLUDE_VERSION
+export RELEASE_CHECKSUMS_FILE
+export RELEASE_REQUIRE_GPG_SIGN
+export RELEASE_REGISTRY_URL
+export RELEASE_REGISTRY_ORG_ID
+export RELEASE_REGISTRY_PACKAGE_NAME
+export RELEASE_REGISTRY_PACKAGE_DESCRIPTION
+export RELEASE_REGISTRY_PROTOCOLS
+export RELEASE_DOWNLOAD_BASE_URL
 export GO_MK_CGO_OPTIONAL
 
 release: | go-mk-bin

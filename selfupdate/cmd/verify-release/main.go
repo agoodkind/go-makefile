@@ -46,6 +46,11 @@ func runVerifyRelease(
 		"",
 		"space-separated asset file names required in the release",
 	)
+	checksumsAsset := flagSet.String(
+		"checksums-asset",
+		"",
+		"release checksums asset filename (defaults to checksums.txt)",
+	)
 	if err := flagSet.Parse(args); err != nil {
 		return 1
 	}
@@ -79,6 +84,7 @@ func runVerifyRelease(
 		},
 		Log:            slog.New(handler),
 		RequiredAssets: strings.Fields(*requiredAssets),
+		ChecksumsAsset: *checksumsAsset,
 	}
 	if err := verify(ctx, options, *tag); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
