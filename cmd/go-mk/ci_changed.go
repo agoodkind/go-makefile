@@ -16,6 +16,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 // zeroSHA is the all-zero before-commit GitHub sends for the first push to a new
@@ -136,7 +138,7 @@ var sourceExtensions = map[string]struct{}{
 // runCIChangedWith. A missing repo root means the diff cannot be scoped, so it
 // runs every gate.
 func runCIChanged() int {
-	outputPath := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
+	outputPath := strings.TrimSpace(os.Getenv(lint.GitHubOutputEnv))
 	repoRoot, rootErr := loggedGitOutput("ci-changed git", "rev-parse", "--show-toplevel")
 	if rootErr != nil {
 		slog.Warn(

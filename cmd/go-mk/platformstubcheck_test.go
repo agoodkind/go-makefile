@@ -1,58 +1,42 @@
 package main
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/report"
 )
 
-func TestRecordPlatformPresence(t *testing.T) {
-	presence := map[string]*platformCgoPresence{}
-	// darwin/arm64: the real cgo engine plus a pure-Go package.
-	recordPlatformPresence(
-		presence,
-		[]platformListPackage{
-			{ImportPath: "mod/cbm", CgoFiles: []string{"engine.go"}},
-			{ImportPath: "mod/util", GoFiles: []string{"util.go"}},
-			{ImportPath: "runtime/cgo", Standard: true, CgoFiles: []string{"cgo.go"}},
-		},
-	)
-	// linux/amd64: the cbm package now resolves to its pure-Go stub sibling.
-	recordPlatformPresence(
-		presence,
-		[]platformListPackage{
-			{ImportPath: "mod/cbm", GoFiles: []string{"engine_stub.go"}},
-			{ImportPath: "mod/util", GoFiles: []string{"util.go"}},
-		},
-	)
-	if !presence["mod/cbm"].withCgo || !presence["mod/cbm"].withoutCgo {
-		t.Fatalf(
-			"cbm should be recorded present with and without cgo, got %+v",
-			presence["mod/cbm"],
-		)
+func TestPlatformStubCheckStepMarksOnlyRuleViolations(t *testing.T) {
+	const importPath = "example.com/app/store"
+	stubDir := writeReleaseCgoStubGo(t, "darwin", importPath)
+	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GO_MK_PLATFORMS", "darwin/arm64 linux/amd64")
+	t.Setenv("GO_MK_PLATFORM_STUB_OPTIONAL", "")
+
+	result, exit, hint := captureStubRuleHelp(runPlatformStubCheckStep)
+	if exit != 1 || result.Status != report.StatusFailed ||
+		!strings.Contains(hint, "make help-examples") ||
+		!strings.Contains(strings.Join(result.Findings, "\n"), importPath) {
+		t.Fatalf("platform split produced result %v, exit %d, help %q", result, exit, hint)
 	}
 
-	if presence["mod/util"].withCgo {
-		t.Fatalf("pure-Go util must never be recorded withCgo")
+	t.Setenv("GO_MK_PLATFORM_STUB_OPTIONAL", importPath)
+
+	result, exit, hint = captureStubRuleHelp(runPlatformStubCheckStep)
+	if exit != 0 || result.Status != report.StatusOK || hint != "" {
+		t.Fatalf("allowed platform split produced result %v, exit %d, help %q", result, exit, hint)
 	}
 
-	if _, ok := presence["runtime/cgo"]; ok {
-		t.Fatalf("standard-library packages must be skipped")
-	}
-}
+	t.Setenv("GO_MK_PLATFORMS", "")
+	t.Setenv("GO_MK_DEFAULT_PLATFORMS", "malformed darwin/arm64")
 
-func TestRecordPlatformPresenceSkipsAbsentPackage(t *testing.T) {
-	presence := map[string]*platformCgoPresence{}
-	// A package with no matched files is absent on this platform and must not
-	// register as present-without-cgo (which would be a false split).
-	recordPlatformPresence(
-		presence,
-		[]platformListPackage{
-			{ImportPath: "mod/darwinonly"},
-		},
-	)
-	if _, ok := presence["mod/darwinonly"]; ok {
-		t.Fatalf("a package with no files must not be recorded")
+	result, exit, hint = captureStubRuleHelp(runPlatformStubCheckStep)
+	if exit != 1 || result.Status != report.StatusFailed || hint != "" ||
+		!strings.Contains(strings.Join(result.Findings, "\n"), "malformed platform") {
+		t.Fatalf("invalid platform produced result %v, exit %d, help %q", result, exit, hint)
 	}
 }
 
@@ -85,20 +69,6 @@ func TestPlatformStubPlatformsFallsBackToReleaseMatrix(t *testing.T) {
 	}
 }
 
-func TestFlagPlatformSplitPackages(t *testing.T) {
-	presence := map[string]*platformCgoPresence{
-		"mod/cbm":     {withCgo: true, withoutCgo: true},  // the stub pattern
-		"mod/allcgo":  {withCgo: true, withoutCgo: false}, // cgo on every platform, fine
-		"mod/purego":  {withCgo: false, withoutCgo: true}, // never cgo, fine
-		"mod/deliber": {withCgo: true, withoutCgo: true},  // stub pattern but allowlisted
-	}
-	got := flagPlatformSplitPackages(presence, map[string]bool{"mod/deliber": true})
-	want := []string{"mod/cbm"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("flagPlatformSplitPackages() = %v, want %v", got, want)
-	}
-}
-
 func TestPlatformListEnvOverridesStalePlatform(t *testing.T) {
 	// A parent environment that already pins GOOS/GOARCH/CGO_ENABLED must be
 	// overridden, not duplicated, so every platform's go list resolves for its
@@ -126,17 +96,5 @@ func TestPlatformListEnvOverridesStalePlatform(t *testing.T) {
 		if got != value {
 			t.Fatalf("%s = %q, want %q", key, got, value)
 		}
-	}
-}
-
-func TestPlatformStubAllowlist(t *testing.T) {
-	t.Setenv("GO_MK_PLATFORM_STUB_OPTIONAL", "  mod/a   mod/b ")
-	allow := platformStubAllowlist()
-	if !allow["mod/a"] || !allow["mod/b"] {
-		t.Fatalf("allowlist missing declared packages: %v", allow)
-	}
-
-	if allow["mod/c"] {
-		t.Fatalf("allowlist contains undeclared package")
 	}
 }

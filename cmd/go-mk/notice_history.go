@@ -1,6 +1,10 @@
 package main
 
-import "os"
+import (
+	"os"
+
+	"goodkind.io/go-makefile/internal/lint"
+)
 
 func captureNoticeStaticcheckFindings(rawPath, findingsPath string) error {
 	if err := captureStaticcheckFindings(rawPath, findingsPath, captureNotice); err != nil {
@@ -15,7 +19,7 @@ func captureNoticeStaticcheckFindings(rawPath, findingsPath string) error {
 		findingsPath,
 		"staticcheck-extra",
 		"",
-		os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN"),
+		os.Getenv(lint.StaticcheckScopePatternEnv),
 	)
 	if err != nil {
 		return err

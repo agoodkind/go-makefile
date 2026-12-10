@@ -51,9 +51,11 @@ func (sources sourceCache) identity(finding, root string) (string, error) {
 // Ordinary notices use their original cutoff.
 // Each committed occurrence can accept only one current occurrence.
 //
-// For example:
+// Propagate comparison errors before writing the baseline.
 //
-//	RestrictFindings(ctx, path, cutoff, gate, rule, git, capture)
+//	if err := RestrictFindings(ctx, "findings.txt", cutoff, gate, rule, git, capture); err != nil {
+//	    return err
+//	}
 func RestrictFindings(
 	ctx context.Context,
 	path string,
@@ -80,9 +82,11 @@ func RestrictFindings(
 // The formatter and analyzer use the workflow's actual IO operations. The
 // isolated committed copy receives the same formatting as the working tree.
 //
-// An upgrade runner supplies its existing formatter:
+// Propagate comparison errors before writing the upgrade baseline.
 //
-//	RestrictUpgradeFindings(ctx, path, gate, rule, git, capture, format)
+//	if err := RestrictUpgradeFindings(ctx, path, gate, rule, git, capture, format); err != nil {
+//	    return err
+//	}
 func RestrictUpgradeFindings(
 	ctx context.Context,
 	path string,

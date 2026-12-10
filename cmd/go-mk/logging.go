@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"goodkind.io/gklog"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/logsummary"
 )
 
@@ -15,7 +16,7 @@ import (
 const logDir = ".make/logs"
 
 func setupLogging() {
-	mode := logsummary.ParseMode(os.Getenv("GO_MK_LOG"))
+	mode := logsummary.ParseMode(os.Getenv(lint.LogModeEnv))
 	level := slog.LevelInfo
 	if mode == logsummary.ModeDebug {
 		level = slog.LevelDebug

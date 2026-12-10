@@ -22,6 +22,7 @@ import (
 	"goodkind.io/go-makefile/internal/baseline"
 	"goodkind.io/go-makefile/internal/capture"
 	"goodkind.io/go-makefile/internal/findings"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/lintgate"
 	"goodkind.io/go-makefile/internal/logsummary"
 )
@@ -64,7 +65,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	os.Exit(logsummary.RunCLI(capabilityProbe, setupLogging, run))
+	os.Exit(logsummary.RunCLI(capabilityProbe, setupLogging, runWithRuleHelp))
 }
 
 func capabilityProbe() bool {
@@ -508,7 +509,7 @@ func runLintConcurrency(args []string) error {
 
 	goflags := options.goflags
 	if goflags == "" {
-		goflags = os.Getenv("GOFLAGS")
+		goflags = os.Getenv(lint.GoFlagsEnv)
 	}
 
 	rewritten := capture.LintGOFLAGS(goflags, concurrency)

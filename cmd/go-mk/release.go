@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/release"
 	"goodkind.io/go-makefile/internal/releaseconfig"
 )
@@ -191,7 +192,7 @@ func writeCgoDepsCacheStamp(prefix, cacheKey string) error {
 // receive them.
 func crossCompilerEnv() []string {
 	env := make([]string, 0, 2)
-	if cc := strings.TrimSpace(os.Getenv("GO_MK_CC")); cc != "" {
+	if cc := strings.TrimSpace(os.Getenv(lint.CompilerOverrideEnv)); cc != "" {
 		env = append(env, "CC="+cc)
 	}
 

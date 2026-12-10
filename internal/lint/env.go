@@ -1,6 +1,24 @@
 package lint
 
 const (
+	// CommandEnv identifies the Go package to build.
+	CommandEnv = "CMD"
+
+	// GitHubOutputEnv gives the path for GitHub Actions step outputs.
+	GitHubOutputEnv = "GITHUB_OUTPUT"
+
+	// GitHubActionsEnv indicates a run in GitHub Actions.
+	GitHubActionsEnv = "GITHUB_ACTIONS"
+
+	// GitHubRunIDEnv identifies the GitHub Actions workflow run.
+	GitHubRunIDEnv = "GITHUB_RUN_ID"
+
+	// EngineBinaryEnv selects the go-mk executable.
+	EngineBinaryEnv = "GO_MK_BIN"
+
+	// LogModeEnv selects the go-mk log mode.
+	LogModeEnv = "GO_MK_LOG"
+
 	// GoMaxProcsEnv sets Go's concurrency limit.
 	GoMaxProcsEnv = "GOMAXPROCS"
 
@@ -42,6 +60,12 @@ const (
 
 	// GolangciFlagsEnv configures flags shared by golangci-lint commands.
 	GolangciFlagsEnv = "GOLANGCI_LINT_FLAGS"
+
+	// GolangciTargetsEnv selects packages for golangci-lint.
+	GolangciTargetsEnv = "GOLANGCI_LINT_TARGETS"
+
+	// GolangciFmtFilesEnv selects explicit files for formatting.
+	GolangciFmtFilesEnv = "GOLANGCI_FMT_FILES"
 
 	// GolangciBaselineEnv selects the golangci-lint baseline file.
 	GolangciBaselineEnv = "GOLANGCI_LINT_BASELINE"

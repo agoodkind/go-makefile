@@ -16,9 +16,16 @@
   {
     "tool": "staticcheck-extra",
     "id": "doc_structure",
-    "summary": "Give an exported function comment an introduction, a separate explanation, and an example or layout. This rule checks structure; review must establish that the content is accurate and useful.",
-    "bad": "package example\n\n// Double returns value multiplied by two.\nfunc Double(value int) int { return value * 2 }",
-    "good": "package example\n\n// Double returns value multiplied by two.\n//\n// The multiplication uses Go's int arithmetic, including its overflow\n// behavior, and returns zero when value is zero.\n//\n// For example:\n//\n//\tDouble(3) == 6\n//\tDouble(-2) == -4\nfunc Double(value int) int { return value * 2 }"
+    "summary": "Include an introduction, an explanation, and an example that shows behavior or a concrete layout. Show the result, error, effect, or how the caller uses the value. A copied signature, bare call, unused value, parameter list, or placeholder does not count as an example.",
+    "bad": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}",
+    "good": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\n//\tfmt.Println(found) // false\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}"
+  },
+  {
+    "tool": "staticcheck-extra",
+    "id": "env_key_constants",
+    "summary": "Reuse one named constant for each repeated environment key in a Go package. Declare it above functions or use an existing constant from an imported package.",
+    "bad": "package example\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }\n\nfunc resetMode() error { return os.Unsetenv(\"APP_MODE\") }",
+    "good": "package example\n\nimport \"os\"\n\nconst modeEnv = \"APP_MODE\"\n\nfunc mode() string { return os.Getenv(modeEnv) }\n\nfunc resetMode() error { return os.Unsetenv(modeEnv) }"
   },
   {
     "tool": "staticcheck-extra",

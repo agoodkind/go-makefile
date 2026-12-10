@@ -1,0 +1,16 @@
+[
+  {
+    "tool": "go-mk",
+    "id": "cgo-stub",
+    "summary": "Enable cgo when a dependency such as github.com/mattn/go-sqlite3 requires it.",
+    "bad": "# The application uses github.com/mattn/go-sqlite3.\nCGO_ENABLED=0 make build-check",
+    "good": "# The application uses github.com/mattn/go-sqlite3.\nCGO_ENABLED=1 make build-check"
+  },
+  {
+    "tool": "go-mk",
+    "id": "platform-stub",
+    "summary": "Provide a working implementation on each release platform. List a package in GO_MK_PLATFORM_STUB_OPTIONAL when its pure Go implementation works on the other platforms.",
+    "bad": "# example.com/app/store uses cgo on macOS and a working Go implementation on Linux.\nGO_MK_PLATFORMS := darwin/arm64 linux/amd64",
+    "good": "# example.com/app/store uses cgo on macOS and a working Go implementation on Linux.\nGO_MK_PLATFORMS := darwin/arm64 linux/amd64\nGO_MK_PLATFORM_STUB_OPTIONAL := example.com/app/store"
+  }
+]

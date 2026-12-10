@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/report"
 )
 
@@ -16,10 +17,11 @@ const gateName = "lint-format"
 // Existing command operations prepare tools and render the gate result.
 // Formatter and temporary patch failures always fail the gate.
 //
-// The command layer delegates its boundary operations:
+// For example, a module without Go files passes the gate:
 //
 //	RunGate(directory, ensure, tools, command, resolve, analyzer, capture,
 //	    collecting, marker, failed, failure, stdout, status)
+//	// Result: 0 after tool setup succeeds and command returns ErrNoFiles.
 func RunGate(
 	directory string,
 	ensure func() error,
@@ -87,6 +89,7 @@ func RunGate(
 		return status(err)
 	}
 
+	checkrun.MarkQualityViolation()
 	failed(gateName)
 	if collecting {
 		failure(

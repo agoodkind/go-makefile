@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"strings"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 // ErrNoFiles indicates that the selected module does not contain Go source.
@@ -21,13 +23,14 @@ type Command struct {
 // An explicit file list overrides package discovery. Empty modules return
 // ErrNoFiles rather than asking the formatter to inspect another directory.
 //
-// The command layer supplies its existing discovery operation:
+// For example, when GOLANGCI_FMT_FILES is unset:
 //
-//	command, err := Select(moduleGoFiles)
+//	Select(func([]string) ([]string, error) { return nil, nil })
+//	// Expected error: ErrNoFiles.
 func Select(listFiles func([]string) ([]string, error)) (Command, error) {
-	files := strings.Fields(os.Getenv("GOLANGCI_FMT_FILES"))
+	files := strings.Fields(os.Getenv(lint.GolangciFmtFilesEnv))
 	if len(files) == 0 {
-		targets := strings.Fields(os.Getenv("GOLANGCI_LINT_TARGETS"))
+		targets := strings.Fields(os.Getenv(lint.GolangciTargetsEnv))
 		if len(targets) == 0 {
 			targets = []string{"./..."}
 		}
@@ -47,12 +50,12 @@ func Select(listFiles func([]string) ([]string, error)) (Command, error) {
 }
 
 func commandForFiles(files []string) Command {
-	binary := os.Getenv("GOLANGCI_LINT")
+	binary := os.Getenv(lint.GolangciBinaryEnv)
 	if binary == "" {
-		binary = "golangci-lint"
+		binary = lint.DefaultGolangciBinary
 	}
 
-	args := append([]string{"fmt"}, strings.Fields(os.Getenv("GOLANGCI_LINT_FLAGS"))...)
+	args := append([]string{"fmt"}, strings.Fields(os.Getenv(lint.GolangciFlagsEnv))...)
 	args = append(args, files...)
 
 	return Command{Binary: binary, Args: args, Files: files}

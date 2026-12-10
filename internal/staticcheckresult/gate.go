@@ -12,9 +12,9 @@ import (
 // An incomplete analysis still fails after matching every observed finding.
 // Unseen baseline rows cannot prove that source findings were fixed.
 //
-// Partial analysis uses the same comparison:
+// An incomplete run with matching findings still fails:
 //
-//	gate := Evaluate(result, baseline, exclude, scope, remediation)
+//	Evaluate(Result{Status: 1}, nil, nil, nil, "Fix the analyzer error.").Passed == false
 func Evaluate(
 	result Result,
 	baseline []string,

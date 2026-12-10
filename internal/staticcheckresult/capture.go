@@ -16,10 +16,11 @@ var errMissingAnalyzer = errors.New("notice requires an executable staticcheck-e
 // Incomplete analysis returns an error after preserving filtered observations.
 // The command layer supplies its process and filesystem operations.
 //
-// A normal capture uses:
+// A capture with analysis turned off writes an empty findings file:
 //
 //	Capture(raw, output, mode, noticeMode, selectBin, targets, execute, read, write,
 //	    root, exclude, filter, unique, executable, stdout)
+//	// Effect: With an empty analyzer path in normal mode, output contains zero findings.
 func Capture[Mode ~int](
 	rawPath string,
 	findingsPath string,

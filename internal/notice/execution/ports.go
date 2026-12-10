@@ -38,9 +38,10 @@ type settings struct {
 // Each operation retains its tool, capture, or file-write responsibility.
 // The constructor does not execute an operation.
 //
-// Invoke the default command boundary after construction:
+// This caller returns the notice command's exit status.
 //
-//	runner.RunDefault("", baselines, ci, golangciExclude, staticcheckExclude)
+//	runner := New(git, tools, analyzer, format, golangci, staticcheck, write)
+//	return runner.RunDefault("", baselines, ci, golangciExclude, staticcheckExclude)
 func New(
 	git history.GitOutput,
 	tools func() error,
@@ -66,9 +67,9 @@ func New(
 // A gate selects only matching automatic notices. A full pass also announces
 // changes and records the highest notice number.
 //
-// A full notice pass uses:
+// The notice command can pass its exit status to the process entry point.
 //
-//	runner.RunDefault("", baselines, ci, golangciExclude, staticcheckExclude)
+//	return runner.RunDefault("", baselines, ci, golangciExclude, staticcheckExclude)
 func (runner *Runner) RunDefault(
 	gate string,
 	baselines []string,
@@ -93,9 +94,12 @@ func (runner *Runner) RunDefault(
 // The returned component contains only findings eligible before introduced.
 // A nonzero status leaves the caller's collector unchanged.
 //
-// Inspect the result before adding it to the collector:
+// Append the component after successful planning.
 //
 //	component, status := runner.PlanGolangciDefault(gate, rule, introduced, exclude)
+//	if status == 0 {
+//	    components = append(components, component)
+//	}
 func (runner *Runner) PlanGolangciDefault(
 	gate string,
 	rule string,
@@ -117,9 +121,12 @@ func (runner *Runner) PlanGolangciDefault(
 // The returned component contains only findings eligible before introduced.
 // A nonzero status leaves the caller's collector unchanged.
 //
-// Inspect the result before adding it to the collector:
+// Append the component after successful planning.
 //
 //	component, status := runner.PlanStaticcheckDefault(gate, rule, introduced, exclude)
+//	if status == 0 {
+//	    components = append(components, component)
+//	}
 func (runner *Runner) PlanStaticcheckDefault(
 	gate string,
 	rule string,

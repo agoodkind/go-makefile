@@ -8,7 +8,6 @@ package main
 import (
 	"fmt"
 	"log/slog"
-	"os/exec"
 
 	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/lint"
@@ -45,7 +44,11 @@ func runBuildCheckRaw() int {
 
 // runVetStep runs go vet as a captured build-check step.
 func runVetStep() (report.StepResult, int) {
-	return vet.Step(vetCommands, toolStep)
+	return vet.Step(expandedPackageTargets, lintEnv, markQualityViolation)
+}
+
+func runVet() error {
+	return vet.Print(expandedPackageTargets, lintEnv, markQualityViolation, writeStderr)
 }
 
 func installGovulncheck(spec string) (string, error) {
@@ -81,27 +84,4 @@ func runGovulncheckStep() report.StepResult {
 
 func runStandaloneGovulncheck() int {
 	return checkrun.PrintStep(checkrun.VulnerabilityTitle, runGovulncheckStep(), writeStdout)
-}
-
-// toolStep runs a captured tool and turns its outcome into a StepResult plus an
-// exit code. On failure the captured output becomes the step's findings so
-// nothing is hidden. It runs a process, so it emits a boundary log.
-func toolStep(name, binary string, args []string) (report.StepResult, int) {
-	slog.Info("build-check run tool", slog.String("tool", name))
-	cmd := exec.Command(binary, args...)
-	cmd.Env = lintEnv()
-	out, err := cmd.CombinedOutput()
-	if err == nil {
-		return report.StepResult{Name: name, Status: report.StatusOK}, 0
-	}
-
-	lines := splitOutputLines(string(out))
-	code := 1
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		code = exitErr.ExitCode()
-	} else {
-		lines = append(lines, err.Error())
-	}
-
-	return report.StepResult{Name: name, Status: report.StatusFailed, Findings: lines}, code
 }

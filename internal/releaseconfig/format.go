@@ -108,18 +108,20 @@ func parseArchiveFormat(raw string) (ArchiveFormat, error) {
 
 // Version returns the release tag without a leading "v" prefix.
 //
-// For example:
+// The original tag in Config keeps its prefix.
 //
-//	version := cfg.Version() // "v0.1.11" -> "0.1.11"
+//	cfg := Config{Tag: "v0.1.11"}
+//	fmt.Println(cfg.Version()) // 0.1.11
 func (cfg Config) Version() string {
 	return strings.TrimPrefix(cfg.Tag, "v")
 }
 
 // ArchiveExt returns the file extension for the configured archive format.
 //
-// For example:
+// An empty archive format selects the extension for a compressed tar archive.
 //
-//	ext := cfg.ArchiveExt() // ".tar.gz" or ".zip"
+//	cfg := Config{}
+//	fmt.Println(cfg.ArchiveExt()) // .tar.gz
 func (cfg Config) ArchiveExt() string {
 	switch cfg.ArchiveFormat {
 	case ArchiveFormatZip:
@@ -136,9 +138,10 @@ func (cfg Config) ArchiveExt() string {
 // When ArchiveIncludeVersion is true, the version appears between the binary
 // name and target operating system.
 //
-// For example:
+// Include the version in the name of the Linux archive.
 //
-//	base := cfg.ArchiveBaseName("widget", "linux", "amd64")
+//	cfg := Config{Tag: "v0.1.11", ArchiveIncludeVersion: true}
+//	fmt.Println(cfg.ArchiveBaseName("widget", "linux", "amd64")) // widget_0.1.11_linux_amd64
 func (cfg Config) ArchiveBaseName(binaryName, osName, arch string) string {
 	if cfg.ArchiveIncludeVersion && cfg.Version() != "" {
 		return fmt.Sprintf("%s_%s_%s_%s", binaryName, cfg.Version(), osName, arch)
@@ -149,9 +152,10 @@ func (cfg Config) ArchiveBaseName(binaryName, osName, arch string) string {
 
 // ArchiveFileName returns the archive filename for one binary and platform.
 //
-// For example:
+// A zip release uses the extension selected by ArchiveExt.
 //
-//	filename := cfg.ArchiveFileName("widget", "linux", "amd64")
+//	cfg := Config{ArchiveFormat: ArchiveFormatZip}
+//	fmt.Println(cfg.ArchiveFileName("widget", "linux", "amd64")) // widget_linux_amd64.zip
 func (cfg Config) ArchiveFileName(binaryName, osName, arch string) string {
 	return cfg.ArchiveBaseName(binaryName, osName, arch) + cfg.ArchiveExt()
 }
@@ -160,9 +164,10 @@ func (cfg Config) ArchiveFileName(binaryName, osName, arch string) string {
 //
 // When BinaryIncludeVersion is true, the name ends with "_v<version>".
 //
-// For example:
+// Include the version in the executable filename.
 //
-//	member := cfg.ArchiveMemberName("widget")
+//	cfg := Config{Tag: "v0.1.11", BinaryIncludeVersion: true}
+//	fmt.Println(cfg.ArchiveMemberName("widget")) // widget_v0.1.11
 func (cfg Config) ArchiveMemberName(binaryName string) string {
 	if cfg.BinaryIncludeVersion && cfg.Version() != "" {
 		return fmt.Sprintf("%s_v%s", binaryName, cfg.Version())
@@ -175,9 +180,10 @@ func (cfg Config) ArchiveMemberName(binaryName string) string {
 //
 // Placeholders {binary} and {version} expand from the primary binary and tag.
 //
-// For example:
+// Include the binary and version in an explicitly configured filename.
 //
-//	name := cfg.ChecksumsFileName() // "checksums.txt" or "widget_0.1.11_SHA256SUMS"
+//	cfg := Config{Binary: "widget", Tag: "v0.1.11", ChecksumsFile: "{binary}_{version}_SHA256SUMS"}
+//	fmt.Println(cfg.ChecksumsFileName()) // widget_0.1.11_SHA256SUMS
 func (cfg Config) ChecksumsFileName() string {
 	pattern := strings.TrimSpace(cfg.ChecksumsFile)
 	if pattern == "" {

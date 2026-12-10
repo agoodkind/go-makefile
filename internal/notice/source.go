@@ -28,9 +28,12 @@ type Source struct {
 // Duplicate reports include every overlapping declaration in both blocks.
 // File-length reports identify the whole file, including reports at EOF.
 //
-// For example:
+// Count matching occurrences only after computing the identity.
 //
 //	identity, err := SourceIdentity(make(map[string]Source), finding, checkout)
+//	if err == nil {
+//	    occurrences[identity]++
+//	}
 func SourceIdentity(sources map[string]Source, finding, root string) (string, error) {
 	if match := duplicatePattern.FindStringSubmatch(finding); match != nil {
 		return duplicateIdentity(sources, finding, root, match)

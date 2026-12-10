@@ -216,9 +216,9 @@ func updateGolangciBaseline(collector *baselineCollector, mode string) int {
 // cannot silently full-sync the whole baseline.
 func updateGolangciBaselineScope(collector *baselineCollector, mode string) int {
 	scopePattern := lint.GolangciScopePattern(
-		os.Getenv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"),
-		os.Getenv("RULE"),
-		os.Getenv("LINTER"),
+		os.Getenv(lint.GolangciScopePatternEnv),
+		os.Getenv(lint.ScopeRuleEnv),
+		os.Getenv(lint.ScopeLinterEnv),
 	)
 	if scopePattern == "" {
 		writeStdout(
@@ -316,7 +316,7 @@ func updateGocycloBaseline(collector *baselineCollector, mode string) int {
 	rawPath := makeDir + "/gocyclo-baseline.raw.out"
 	excludePattern := lint.ExcludePattern(
 		lintEnvDefault("GOCYCLO_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("GOCYCLO_EXCLUDE_PATHS"),
+		os.Getenv(lint.GocycloExcludeEnv),
 	)
 	if err := runCaptureGocyclo([]string{rawPath, findingsPath}); err != nil {
 		return statusFromError(err)
@@ -384,7 +384,7 @@ func updateStaticcheckBaseline(collector *baselineCollector, mode string) int {
 	rawPath := makeDir + "/staticcheck-extra.raw.out"
 	excludePattern := staticcheckExcludePattern()
 	scopePattern := lint.StaticcheckScopePattern(
-		os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN"),
+		os.Getenv(lint.StaticcheckScopePatternEnv),
 		staticcheckFlagsText(),
 	)
 	if os.Getenv("STATICCHECK_EXTRA_FLAGS") != "" && scopePattern == "" {

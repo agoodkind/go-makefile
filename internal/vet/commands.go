@@ -16,9 +16,10 @@ import (
 //
 // The Go package list supplies the files selected for the current platform.
 //
-// For example, an empty target setting selects all packages:
+// For example, the root package in a project with one production file
+// produces this command.
 //
-//	GO_VET_TARGETS=./...
+//	go vet -json /project/main.go
 func Commands(
 	expand func([]string) ([]string, error),
 	environment func() []string,
@@ -48,6 +49,7 @@ func Commands(
 
 	decoder := json.NewDecoder(bytes.NewReader(output))
 	commands := make([][]string, 0)
+
 	for decoder.More() {
 		var pkg build.Package
 		if err := decoder.Decode(&pkg); err != nil {
@@ -62,7 +64,8 @@ func Commands(
 			continue
 		}
 
-		arguments := []string{"vet"}
+		arguments := []string{"vet", "-json"}
+
 		for _, file := range files {
 			arguments = append(arguments, filepath.Join(pkg.Dir, file))
 		}

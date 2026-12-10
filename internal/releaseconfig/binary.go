@@ -23,9 +23,10 @@ type Binary struct {
 //
 // An empty platform list includes every target in the release matrix.
 //
-// For example:
+// A binary restricted to Linux on Arm does not build for Linux on x86.
 //
-//	supported := binary.BuildsFor("linux/amd64")
+//	binary := Binary{Platforms: "linux/arm64"}
+//	fmt.Println(binary.BuildsFor("linux/amd64")) // false
 func (binary Binary) BuildsFor(platform string) bool {
 	if binary.Platforms == "" {
 		return true
@@ -38,9 +39,10 @@ func (binary Binary) BuildsFor(platform string) bool {
 //
 // When the binary requires CGO, BuildEnv replaces the inherited CGO_ENABLED value.
 //
-// For example:
+// A binary that requires CGO overrides a platform default of zero.
 //
-//	env := binary.BuildEnv(platformEnv)
+//	binary := Binary{CGO: true}
+//	fmt.Println(binary.BuildEnv([]string{"CGO_ENABLED=0"})) // [CGO_ENABLED=1]
 func (binary Binary) BuildEnv(platformEnv []string) []string {
 	if !binary.CGO {
 		return platformEnv
