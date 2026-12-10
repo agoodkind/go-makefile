@@ -14,7 +14,7 @@ env:
 jobs:
   releases:
     name: Check lint tool releases
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_APP_ID == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,3 +32,30 @@ jobs:
           --workdir /workspace
           "$RENOVATE_IMAGE"
           --platform=local --dry-run=lookup --report-type=logging
+
+  propose:
+    name: Open lint tool update pull requests
+    if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_APP_ID != ''
+    environment: lint-tool-updates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create a lint tool updater token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.LINT_TOOL_UPDATER_APP_ID }}
+          private-key: ${{ secrets.LINT_TOOL_UPDATER_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Propose lint tool updates
+        env:
+          RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: 'false'
+        run: >-
+          docker run --rm
+          --env RENOVATE_TOKEN
+          --env RENOVATE_REPOSITORIES
+          --env RENOVATE_ONBOARDING
+          "$RENOVATE_IMAGE" --require-config=required
