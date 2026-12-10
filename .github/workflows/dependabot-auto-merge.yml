@@ -1,4 +1,4 @@
-name: Dependabot auto-merge
+name: Dependency auto-merge
 
 on:
   pull_request:
@@ -13,26 +13,32 @@ permissions:
   pull-requests: write
 
 jobs:
-  dependabot:
+  approve-and-merge:
     runs-on: ubuntu-latest
+    # Goodkind Dependency Updater owns the Renovate pull requests.
     if: >-
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.draft == false
+      github.event.pull_request.draft == false &&
+      (github.event.pull_request.user.login == 'dependabot[bot]' ||
+        (github.event.pull_request.user.id == 367233941 &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         startsWith(github.event.pull_request.head.ref, 'renovate/') &&
+         github.event.pull_request.base.ref == github.event.repository.default_branch))
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Fetch Dependabot metadata
-        id: metadata
+      - name: Verify Dependabot metadata
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@v3
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
 
-      - name: Approve Dependabot PR
-        run: gh pr review --approve "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Approve dependency pull request
+        run: >-
+          gh api --method POST "repos/$GH_REPO/pulls/$PR_NUMBER/reviews"
+          -f event=APPROVE -f "commit_id=$PR_HEAD_SHA" --jq .state
 
       - name: Enable squash auto-merge
-        run: gh pr merge --auto --squash "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_NUMBER"

@@ -12,6 +12,7 @@
     "enabled": false
   },
   "platformCommit": "enabled",
+  "rebaseWhen": "behind-base-branch",
   "customManagers": [
     {
       "customType": "regex",
