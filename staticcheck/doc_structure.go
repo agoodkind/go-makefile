@@ -82,7 +82,7 @@ func docStructureDiagnostic(function *ast.FuncDecl) string {
 			}
 		case *comment.List:
 			hasIllustration = true
-			if docListShowsBehavior(typed, function.Name.Name) {
+			if docListShowsBehavior(typed, function) {
 				return ""
 			}
 		}
@@ -114,10 +114,14 @@ func docBlockText(block comment.Block) string {
 	return string(printer.Text(&comment.Doc{Content: []comment.Block{block}}))
 }
 
-func docListShowsBehavior(list *comment.List, name string) bool {
+func docListShowsBehavior(list *comment.List, function *ast.FuncDecl) bool {
+	if docListListsParameters(list, function.Type.Params) {
+		return false
+	}
+
 	for _, item := range list.Items {
 		for _, block := range item.Content {
-			if docExampleShowsBehavior(docBlockText(block), name, "") {
+			if docExampleShowsBehavior(docBlockText(block), function.Name.Name, "") {
 				return true
 			}
 		}
@@ -126,14 +130,46 @@ func docListShowsBehavior(list *comment.List, name string) bool {
 	return false
 }
 
+func docListListsParameters(list *comment.List, parameters *ast.FieldList) bool {
+	names := make(map[string]bool)
+
+	for _, field := range parameters.List {
+		for _, name := range field.Names {
+			names[name.Name] = true
+		}
+	}
+
+	for _, item := range list.Items {
+		if len(item.Content) == 0 {
+			return false
+		}
+
+		label, _, ok := strings.Cut(strings.TrimSpace(docBlockText(item.Content[0])), ":")
+		if !ok || !names[strings.Trim(label, "`")] {
+			return false
+		}
+	}
+
+	return len(list.Items) > 0
+}
+
 func docExampleShowsBehavior(source, name, following string) bool {
 	source = strings.Trim(strings.TrimSpace(source), "`")
+	if docExamplePlaceholder(source) {
+		return false
+	}
+
 	if strings.HasPrefix(source, "func ") && docExampleDeclaresFunction(source, name) {
 		return false
 	}
 
 	root := parseDocExample(source)
 	if root == nil {
+		firstLine, _, _ := strings.Cut(source, "\n")
+		if label, _, ok := strings.Cut(firstLine, ":"); ok && docExampleOutcomeLabel(label) {
+			return docExampleStatesOutcome(source)
+		}
+
 		// Go comments can also show a shell command, layout, or usage steps.
 		return !docExampleDeclaresFunction("func "+source, name) &&
 			!strings.Contains(source, name+"(") && !strings.Contains(source, name+"[")
@@ -228,26 +264,52 @@ func docExampleStatesOutcome(text string) bool {
 
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)
-		if marker && line != "" {
-			return true
-		}
-
 		label, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-
-		switch strings.ToLower(label) {
-		case "output", "result", "expected error", "effect":
-			if strings.TrimSpace(value) != "" {
+		if ok && docExampleOutcomeLabel(label) {
+			if !docExamplePlaceholder(value) {
 				return true
 			}
 
 			marker = true
+
+			continue
+		}
+
+		if marker && !docExamplePlaceholder(line) {
+			return true
 		}
 	}
 
 	return false
+}
+
+func docExampleOutcomeLabel(label string) bool {
+	switch strings.ToLower(label) {
+	case "output", "result", "expected error", "effect":
+		return true
+	default:
+		return false
+	}
+}
+
+func docExamplePlaceholder(text string) bool {
+	text = strings.ToLower(strings.TrimSpace(text))
+	if strings.Contains(text, "\n") {
+		return false
+	}
+
+	switch strings.TrimRight(text, ". ") {
+	case "", "…", "todo", "tbd", "fixme", "<output>", "<result>":
+		return true
+	default:
+		label, _, ok := strings.Cut(text, ":")
+		switch label {
+		case "todo", "tbd", "fixme":
+			return ok
+		default:
+			return false
+		}
+	}
 }
 
 func docExampleCallName(expression ast.Expr) string {
@@ -280,11 +342,11 @@ func docExampleUsesResults(root ast.Node, name string) (bool, bool) {
 			case *ast.CallExpr:
 				if docExampleCallName(typed.Fun) == name {
 					called = true
-					used = docExampleUsesCall(typed, stack, results)
+					used = docExampleUsesValue(typed, stack, results)
 				}
 			case *ast.Ident:
 				if after, ok := results[typed.Name]; ok && typed.Pos() >= after {
-					used = docExampleReadsResult(typed, stack)
+					used = docExampleUsesValue(typed, stack, results)
 				}
 			}
 
@@ -295,28 +357,45 @@ func docExampleUsesResults(root ast.Node, name string) (bool, bool) {
 	return called, used
 }
 
-func docExampleUsesCall(call *ast.CallExpr, stack []ast.Node, results map[string]token.Pos) bool {
-	parent := docExampleParent(stack)
-	switch typed := parent.(type) {
+func docExampleUsesValue(
+	value ast.Expr,
+	stack []ast.Node,
+	results map[string]token.Pos,
+) bool {
+	expression, consumer := docExampleConsumer(value, stack)
+	switch typed := consumer.(type) {
 	case *ast.ExprStmt, *ast.GoStmt, *ast.DeferStmt, nil:
 		return false
 	case *ast.AssignStmt:
+		if expression.Pos() < typed.TokPos {
+			return expression != value
+		}
+
+		if len(typed.Rhs) == len(typed.Lhs) {
+			index := slices.Index(typed.Rhs, expression)
+
+			return index >= 0 && recordDocExampleResult(typed.Lhs[index], typed.End(), results)
+		}
+
 		for _, left := range typed.Lhs {
-			if identifier, ok := left.(*ast.Ident); ok {
-				if identifier.Name != "_" {
-					results[identifier.Name] = typed.End()
-				}
-			} else if call.Pos() > typed.TokPos {
+			if recordDocExampleResult(left, typed.End(), results) {
 				return true
 			}
 		}
 
 		return false
 	case *ast.ValueSpec:
-		for _, identifier := range typed.Names {
-			if identifier.Name != "_" {
-				results[identifier.Name] = typed.End()
+		if len(typed.Values) == len(typed.Names) {
+			index := slices.Index(typed.Values, expression)
+			if index >= 0 {
+				recordDocExampleResult(typed.Names[index], typed.End(), results)
 			}
+
+			return false
+		}
+
+		for _, identifier := range typed.Names {
+			recordDocExampleResult(identifier, typed.End(), results)
 		}
 
 		return false
@@ -325,26 +404,57 @@ func docExampleUsesCall(call *ast.CallExpr, stack []ast.Node, results map[string
 	}
 }
 
-func docExampleReadsResult(identifier *ast.Ident, stack []ast.Node) bool {
-	switch parent := docExampleParent(stack).(type) {
-	case *ast.AssignStmt:
-		return identifier.Pos() > parent.TokPos && parent.Tok != token.DEFINE &&
-			len(parent.Lhs) == 1 && docExampleCallName(parent.Lhs[0]) != "_"
-	case *ast.ValueSpec, *ast.ExprStmt, nil:
-		return false
-	case *ast.SelectorExpr:
-		return parent.X == identifier
-	default:
+func recordDocExampleResult(target ast.Expr, end token.Pos, results map[string]token.Pos) bool {
+	identifier, ok := target.(*ast.Ident)
+	if !ok {
 		return true
 	}
+
+	if identifier.Name != "_" {
+		results[identifier.Name] = end
+	}
+
+	return false
 }
 
-func docExampleParent(stack []ast.Node) ast.Node {
+func docExampleConsumer(expression ast.Expr, stack []ast.Node) (ast.Expr, ast.Node) {
 	for _, parent := range slices.Backward(stack) {
-		if _, ok := parent.(*ast.ParenExpr); !ok {
-			return parent
+		if selector, ok := parent.(*ast.SelectorExpr); ok && selector.Sel == expression {
+			return expression, nil
 		}
+
+		wrapper, ok := parent.(ast.Expr)
+		if !ok || !docExampleTransformsValue(wrapper) {
+			return expression, parent
+		}
+
+		expression = wrapper
 	}
 
-	return nil
+	return expression, nil
+}
+
+func docExampleTransformsValue(node ast.Expr) bool {
+	switch typed := node.(type) {
+	case *ast.ParenExpr, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr, *ast.SliceExpr,
+		*ast.TypeAssertExpr, *ast.CompositeLit, *ast.KeyValueExpr, *ast.StarExpr:
+		return true
+	case *ast.BinaryExpr:
+		comparisons := []token.Token{
+			token.EQL,
+			token.NEQ,
+			token.LSS,
+			token.LEQ,
+			token.GTR,
+			token.GEQ,
+		}
+
+		return !slices.Contains(comparisons, typed.Op)
+	case *ast.CallExpr:
+		builtin, ok := ast.Unparen(typed.Fun).(*ast.Ident)
+
+		return ok && (builtin.Name == "len" || builtin.Name == "cap")
+	default:
+		return false
+	}
 }

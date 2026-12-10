@@ -84,6 +84,96 @@ func (cache) Discarded(string) string { return "" }
 //	println("unrelated")
 func (cache) Unused(string) string { return "" }
 
+type entry struct{ Key string }
+
+// IgnoredField returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	selected := c.IgnoredField("missing")
+//	_ = selected.Key
+func (cache) IgnoredField(string) entry { return entry{} }
+
+// UnusedField returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	key := c.UnusedField("missing").Key
+func (cache) UnusedField(string) entry { return entry{} }
+
+// UnrelatedValue returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	selected, count := c.UnrelatedValue("missing"), 1
+//	println(count)
+func (cache) UnrelatedValue(string) entry { return entry{} }
+
+// UnusedLength returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	_ = len(c.UnusedLength("missing").Key)
+func (cache) UnusedLength(string) entry { return entry{} }
+
+// PrintedField returns a cache entry.
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	key := c.PrintedField("missing").Key
+//	println(len(key)) // 0
+func (cache) PrintedField(string) entry { return entry{} }
+
+// ParameterList returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Parameters:
+//   - key: the key to look up.
+//   - fallback: the entry to return if the key does not exist.
+func (cache) ParameterList(key string, fallback entry) entry { return fallback }
+
+// PlaceholderOutput returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	c.PlaceholderOutput("missing")
+//	// Output: ...
+//	// Result: TODO
+func (cache) PlaceholderOutput(string) entry { return entry{} }
+
+// PlaceholderText returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	TODO: Add an example.
+func (cache) PlaceholderText(string) entry { return entry{} }
+
+// EmptyOutput returns a cache entry. // want `doc_structure: show an example result`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	Output:
+//	...
+//	Result:
+func (cache) EmptyOutput(string) entry { return entry{} }
+
 // BareList returns a cached entry. // want `doc_structure: show an example result`
 //
 // A missing entry returns an empty string.

@@ -16,7 +16,7 @@
   {
     "tool": "staticcheck-extra",
     "id": "doc_structure",
-    "summary": "Give each exported function or method comment an introduction, a separate explanation, and a concrete layout or an example that shows a result, error, effect, or how the caller uses the result. A copied signature, bare call, or assignment that leaves the result unused does not show behavior.",
+    "summary": "Include an introduction, an explanation, and an example that shows behavior or a concrete layout. Show the result, error, effect, or how the caller uses the value. A copied signature, bare call, unused value, parameter list, or placeholder does not count as an example.",
     "bad": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}",
     "good": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\n//\tfmt.Println(found) // false\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}"
   },

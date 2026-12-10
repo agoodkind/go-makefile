@@ -398,9 +398,9 @@ func (runner *Runner) buildReleaseBinary(
 //
 // The version packages receive the release tag, commit and build time.
 //
-// For example:
+// A configuration without version packages produces these linker flags:
 //
-//	args := []string{"build", "-ldflags", release.Ldflags(config)}
+//	fmt.Println(release.Ldflags(releaseconfig.Config{})) // -s -w
 func Ldflags(cfg releaseconfig.Config) string {
 	parts := []string{"-s", "-w"}
 	if cfg.VersionPkg != "" {

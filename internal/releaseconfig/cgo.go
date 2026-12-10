@@ -13,9 +13,9 @@ const unsupportedCgoPlatform = "darwin/amd64"
 //
 // Release builds default to "0" when the environment omits CGO_ENABLED.
 //
-// For example:
+// With CGO_ENABLED unset:
 //
-//	environment := "CGO_ENABLED=" + CGOEnabledValue()
+//	fmt.Println("CGO_ENABLED=" + CGOEnabledValue()) // CGO_ENABLED=0
 func CGOEnabledValue() string {
 	if value := strings.TrimSpace(os.Getenv("CGO_ENABLED")); value != "" {
 		return value
