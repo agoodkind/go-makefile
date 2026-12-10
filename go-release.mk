@@ -28,6 +28,9 @@
 #   RELEASE_REGISTRY_PACKAGE_NAME   package name registered in the organization
 #   RELEASE_REGISTRY_PACKAGE_DESCRIPTION optional description for newly created package entries
 #   RELEASE_REGISTRY_PROTOCOLS      protocol versions registered with each version
+#   RELEASE_REGISTRY_SOURCE         publisher name recorded on each implementation (default GITHUB_REPOSITORY)
+#   RELEASE_REGISTRY_SOURCE_URL     publisher URL recorded on each implementation (default repository URL)
+#   RELEASE_REGISTRY_TRUST_SIGNATURE optional trust signature string on each implementation
 #   RELEASE_DOWNLOAD_BASE_URL       override base URL for published download assets
 #   DIST_DIR                        output directory (default dist)
 #   GO_MK_CGO_OPTIONAL              import paths the cgo-stub check allows to
@@ -57,6 +60,9 @@ RELEASE_REGISTRY_ORG_ID             ?=
 RELEASE_REGISTRY_PACKAGE_NAME       ?=
 RELEASE_REGISTRY_PACKAGE_DESCRIPTION ?=
 RELEASE_REGISTRY_PROTOCOLS          ?=
+RELEASE_REGISTRY_SOURCE             ?=
+RELEASE_REGISTRY_SOURCE_URL         ?=
+RELEASE_REGISTRY_TRUST_SIGNATURE    ?=
 RELEASE_DOWNLOAD_BASE_URL           ?=
 
 export BINARY
@@ -81,6 +87,9 @@ export RELEASE_REGISTRY_ORG_ID
 export RELEASE_REGISTRY_PACKAGE_NAME
 export RELEASE_REGISTRY_PACKAGE_DESCRIPTION
 export RELEASE_REGISTRY_PROTOCOLS
+export RELEASE_REGISTRY_SOURCE
+export RELEASE_REGISTRY_SOURCE_URL
+export RELEASE_REGISTRY_TRUST_SIGNATURE
 export RELEASE_DOWNLOAD_BASE_URL
 export GO_MK_CGO_OPTIONAL
 

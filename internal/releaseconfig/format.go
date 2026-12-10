@@ -46,6 +46,9 @@ type RegistryConfig struct {
 	Protocols          string
 	Token              string
 	DownloadBaseURL    string
+	Source             string
+	SourceURL          string
+	TrustSignature     string
 }
 
 // Enabled reports whether artifact registry publication is configured.

@@ -188,6 +188,8 @@ func TestPublishRegistryCreatesResources(t *testing.T) {
 			Protocols:          "6.0",
 			Token:              "secret-pat",
 			DownloadBaseURL:    "https://downloads.example.com/v0.1.11",
+			Source:             "acme/widget",
+			SourceURL:          "https://github.com/acme/widget",
 		},
 	}
 	gpgSig := release.GPGSignature{
@@ -233,6 +235,28 @@ func TestPublishRegistryCreatesResources(t *testing.T) {
 
 	if requests[5].path != "/api/v1/organization/org-42/provider/pkg-1/version/ver-1/implementation" {
 		t.Fatalf("create implementation path = %q", requests[5].path)
+	}
+
+	dataMap, ok := requests[5].body["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("implementation body missing data map: %#v", requests[5].body)
+	}
+
+	attrs, ok := dataMap["attributes"].(map[string]any)
+	if !ok {
+		t.Fatalf("implementation body missing attributes map: %#v", dataMap)
+	}
+
+	if got, exists := attrs["trustSignature"]; !exists || got != "" {
+		t.Fatalf("trustSignature = %#v (exists=%t), want empty string", got, exists)
+	}
+
+	if attrs["source"] != "acme/widget" {
+		t.Fatalf("source = %#v, want acme/widget", attrs["source"])
+	}
+
+	if attrs["sourceUrl"] != "https://github.com/acme/widget" {
+		t.Fatalf("sourceUrl = %#v, want https://github.com/acme/widget", attrs["sourceUrl"])
 	}
 }
 
