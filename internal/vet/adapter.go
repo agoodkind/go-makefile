@@ -80,7 +80,7 @@ func check(
 }
 
 func capture(args, environment []string) ([]byte, []byte, error) {
-	slog.Info("vet run tool")
+	slog.Info("vet run tool", slog.String("tool", checkName))
 	command := exec.Command("go", args...)
 	command.Env = environment
 

@@ -10,7 +10,7 @@ func sum(left, right int) int {
 //
 // For example:
 //
-//	Double(2) // 4
+//	Double(2) == 4
 func Double(value int) int {
 	first := sum(value, value)
 	second := sum(first, value)
