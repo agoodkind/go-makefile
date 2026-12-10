@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "includePaths": [
+    "internal/lint/tools.json"
+  ],
+  "dependencyDashboard": {
+    "enabled": false
+  },
+  "platformCommit": "enabled",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "internal/lint/tools.json"
+      ],
+      "matchStrings": [
+        "\"install\"\\s*:\\s*\"(?<depName>[^\"@\\s]+?)(?:/cmd/[^\"@\\s]+)?@(?<currentValue>v[^\"@\\s]+)\""
+      ],
+      "datasourceTemplate": "go"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "groupName": "lint tools"
+    }
+  ]
+}

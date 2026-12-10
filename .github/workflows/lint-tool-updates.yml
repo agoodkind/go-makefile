@@ -1,0 +1,34 @@
+name: Lint tool updates
+
+on:
+  schedule:
+    - cron: '23 15 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
+
+jobs:
+  releases:
+    name: Check lint tool releases
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /internal/lint/tools.json
+            /.github/renovate.json
+      - name: Look up public releases
+        run: >-
+          docker run --rm
+          --mount "type=bind,source=$GITHUB_WORKSPACE/internal/lint/tools.json,target=/workspace/internal/lint/tools.json,readonly"
+          --mount "type=bind,source=$GITHUB_WORKSPACE/.github/renovate.json,target=/workspace/renovate.json,readonly"
+          --workdir /workspace
+          "$RENOVATE_IMAGE"
+          --platform=local --dry-run=lookup --report-type=logging
