@@ -14,23 +14,65 @@ import (
 	"syscall"
 	"testing"
 
-	"goodkind.io/go-makefile/internal/report"
+	"goodkind.io/go-makefile/internal/checkrun"
+
+	"goodkind.io/go-makefile/internal/lint"
+)
+
+const (
+	govulncheckTestGoCacheEnv            = "GOCACHE"
+	govulncheckTestGoModuleCacheEnv      = "GOMODCACHE"
+	govulncheckTestGoFlagsEnv            = lint.GoFlagsEnv
+	govulncheckTestTelemetryEnv          = "TEST_TELEMETRY_DIR"
+	govulncheckTestHomeEnv               = "HOME"
+	govulncheckTestConfigHomeEnv         = "XDG_CONFIG_HOME"
+	govulncheckTestGoOSEnv               = lint.GoOSEnv
+	govulncheckTestGoArchEnv             = lint.GoArchEnv
+	govulncheckTestCGOEnv                = lint.CGOEnabledEnv
+	govulncheckTestGitGlobalConfigEnv    = "GIT_CONFIG_GLOBAL"
+	govulncheckTestGitSystemConfigEnv    = "GIT_CONFIG_SYSTEM"
+	govulncheckTestGitAuthorNameEnv      = "GIT_AUTHOR_NAME"
+	govulncheckTestGitAuthorEmailEnv     = "GIT_AUTHOR_EMAIL"
+	govulncheckTestGitCommitterNameEnv   = "GIT_COMMITTER_NAME"
+	govulncheckTestGitCommitterEmailEnv  = "GIT_COMMITTER_EMAIL"
+	govulncheckTestLintGatesEnv          = "LINT_GATES"
+	govulncheckTestStaticcheckPackageEnv = lint.StaticcheckBuildPackageEnv
+	govulncheckTestDatabaseEnv           = "GOVULNDB"
+	govulncheckTestTargetsEnv            = checkrun.GovulncheckTargetsEnv
+	govulncheckTestGoProxy               = "https://proxy.golang.org"
+	govulncheckTestGoSumDB               = "sum.golang.org"
+	govulncheckTestAdvisory              = "ADVISORY"
+	govulncheckTestInstallationFailure   = "installation failed:"
+	govulncheckTestExecutionFailure      = govulncheckTestExecutionFailureText + ":"
+	govulncheckTestExitFailure           = "exit status 1"
+	govulncheckTestFixtureInstallDir     = "install"
+	govulncheckTestFixtureInstallSpec    = "./install"
+	govulncheckTestDatabaseFlag          = "-db"
+	govulncheckTestPackageTarget         = "./..."
+	govulncheckTestDatabaseTargets       = govulncheckTestDatabaseFlag + " %s " + govulncheckTestPackageTarget
+	govulncheckTestDatabaseScheme        = "file"
+	govulncheckTestGoCommand             = "go"
+	govulncheckTestModuleCacheFlag       = "-modcacherw"
+	govulncheckTestExecutionFailureText  = "govulncheck execution failed"
+	govulncheckTestProxyDisabledOutput   = "module lookup disabled by GOPROXY=off"
+	govulncheckTestInstallLogEntry       = `"spec":"` + govulncheckTestFixtureInstallSpec + `"`
 )
 
 func TestGovulncheckInstallationFailureIsAdvisory(t *testing.T) {
 	t.Parallel()
 
 	dir, env := govulncheckProject(t)
-	env["GOVULNCHECK_INSTALL"] = "example.invalid/unavailable/cmd/govulncheck@v0.0.0"
-	output := govulncheckCommand(t, dir, env, "govulncheck")
+	env[lintTestGovulncheckInstallEnv] = "example.invalid/unavailable/cmd/govulncheck@v0.0.0"
+	output := govulncheckCommand(t, dir, env, lintTestGovulncheckBinary)
 	govulncheckRequireOutput(
 		t,
 		output,
-		"ADVISORY",
-		"module lookup disabled by GOPROXY=off",
-		"installation failed: exit status 1",
+		govulncheckTestAdvisory,
+		govulncheckTestProxyDisabledOutput,
+		govulncheckTestInstallationFailure,
+		govulncheckTestExitFailure,
 	)
-	if strings.Contains(output, "govulncheck execution failed") {
+	if strings.Contains(output, govulncheckTestExecutionFailureText) {
 		t.Fatalf("installation failure continued to execution:\n%s", output)
 	}
 }
@@ -39,43 +81,49 @@ func TestBuildCheckLeavesGovulncheckStandalone(t *testing.T) {
 	t.Parallel()
 
 	dir, env := govulncheckProject(t)
-	download := exec.Command("go", "mod", "download")
+	download := exec.Command(govulncheckTestGoCommand, "mod", "download")
 	download.Dir = filepath.Join(repoRootForTest(t), "staticcheck")
 	downloadEnvironment := maps.Clone(env)
-	downloadEnvironment["GOPROXY"] = "https://proxy.golang.org"
-	downloadEnvironment["GOSUMDB"] = "sum.golang.org"
+	downloadEnvironment[lintTestGoProxyEnv] = govulncheckTestGoProxy
+	downloadEnvironment[lintTestGoSumDBEnv] = govulncheckTestGoSumDB
 	download.Env = testProcessEnvironment(downloadEnvironment)
 	if output, err := download.CombinedOutput(); err != nil {
 		t.Fatalf("download analyzer dependencies: %v\n%s", err, output)
 	}
 
-	govulncheckCopyBinary(t, env["GOBIN"])
-	writeFile(t, filepath.Join(dir, "install", "main.go"), "package main\n\nfunc main() {}\n")
+	govulncheckCopyBinary(t, env[lintTestGoBinEnv])
+	writeFile(
+		t,
+		filepath.Join(dir, govulncheckTestFixtureInstallDir, lintTestMainFilename),
+		"package main\n\nfunc main() {}\n",
+	)
 	// These installs compile the fixture's own command because no lint gate runs.
 	for _, name := range []string{
-		"GOLANGCI_LINT_INSTALL",
-		"GOFUMPT_INSTALL",
-		"GOIMPORTS_INSTALL",
-		"GOCYCLO_INSTALL",
-		"DEADCODE_INSTALL",
+		lintTestGolangciInstallEnv,
+		lintTestGofumptInstallEnv,
+		lintTestGoimportsInstallEnv,
+		lintTestGocycloInstallEnv,
+		lintTestDeadcodeInstallEnv,
 	} {
-		env[name] = "./install"
+		env[name] = govulncheckTestFixtureInstallSpec
 	}
 
-	env["LINT_GATES"] = " "
-	env["STATICCHECK_EXTRA_BUILD_REPO"] = filepath.Join(repoRootForTest(t), "staticcheck")
-	env["STATICCHECK_EXTRA_BUILD_PKG"] = "./cmd/staticcheck-extra"
-	writeFile(t, filepath.Join(dir, ".make", "go-latest-version"), "1.27.1\n")
-	output := govulncheckCommand(t, dir, env, "build-check")
-	if strings.Contains(output, "govulncheck") {
+	env[govulncheckTestLintGatesEnv] = " "
+	env[lintTestStaticcheckRepoEnv] = filepath.Join(repoRootForTest(t), "staticcheck")
+	env[govulncheckTestStaticcheckPackageEnv] = "./cmd/staticcheck-extra"
+	writeFile(t, filepath.Join(dir, makeDir, "go-latest-version"), "1.27.1\n")
+	output := govulncheckCommand(t, dir, env, lintTestBuildCheckCommand)
+	if strings.Contains(output, lintTestGovulncheckBinary) {
 		t.Fatalf("build-check ran standalone govulncheck:\n%s", output)
 	}
-	if _, err := os.Stat(filepath.Join(env["GOBIN"], "install")); err != nil {
-		t.Fatalf("Go did not install the fixture command: %v", err)
+
+	sharedTool := filepath.Join(env[lintTestGoBinEnv], govulncheckTestFixtureInstallDir)
+	if _, err := os.Stat(sharedTool); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("build-check used the user bin for a managed lint tool: %v", err)
 	}
 
 	records := readGoMkLogRecords(t, dir)
-	installIndex := strings.Index(records, `"spec":"./install"`)
+	installIndex := strings.Index(records, govulncheckTestInstallLogEntry)
 	vetIndex := strings.Index(records, `"tool":"vet"`)
 	runIndex := strings.Index(records, `"tool":"govulncheck"`)
 	if installIndex < 0 || vetIndex < installIndex || runIndex >= 0 {
@@ -83,104 +131,17 @@ func TestBuildCheckLeavesGovulncheckStandalone(t *testing.T) {
 	}
 }
 
-func TestGovulncheckUsesGOBIN(t *testing.T) {
-	t.Parallel()
-
-	dir, env := govulncheckProject(t)
-	govulncheckCopyBinary(t, env["GOBIN"])
-	output := govulncheckCommand(t, dir, env, "govulncheck")
-	govulncheckRequireFindings(t, output)
-}
-
-func TestGovulncheckFallsBackToGOPATHBin(t *testing.T) {
-	t.Parallel()
-
-	firstPath := filepath.Join("go", "first")
-	secondPath := filepath.Join("go", "second")
-	for _, paths := range [][]string{{firstPath}, {firstPath, secondPath}} {
-		var binary string
-		result := runGovulncheckStepWith(govulncheckConfig{
-			install: func(string) error { return nil },
-			goPath: func(name string) (string, error) {
-				switch name {
-				case "GOBIN":
-					return "", nil
-				case "GOPATH":
-					return strings.Join(paths, string(os.PathListSeparator)), nil
-				default:
-					return "", fmt.Errorf("unexpected Go environment variable %q", name)
-				}
-			},
-			run: func(name string, _ []string) ([]byte, error) {
-				binary = name
-				return nil, nil
-			},
-		})
-		want := filepath.Join(firstPath, "bin", "govulncheck")
-		if result.Status != report.StatusOK || binary != want {
-			t.Fatalf("GOPATH %v ran %q with status %v, want %q", paths, binary, result.Status, want)
-		}
-	}
-}
-
-func TestGovulncheckEmptyGOPATHIsAdvisory(t *testing.T) {
-	result := runGovulncheckStepWith(govulncheckConfig{
-		install: func(string) error {
-			return nil
-		},
-		goPath: func(string) (string, error) {
-			return "", nil
-		},
-		run: func(string, []string) ([]byte, error) {
-			return nil, nil
-		},
-	})
-
-	if result.Status != report.StatusAdvisory {
-		t.Fatalf("status = %v, want advisory", result.Status)
-	}
-
-	if !strings.Contains(strings.Join(result.Findings, "\n"), "GOPATH") {
-		t.Fatalf("findings = %v, want GOPATH lookup error", result.Findings)
-	}
-}
-
-func TestGovulncheckGOBINLookupFailureIsAdvisory(t *testing.T) {
-	result := runGovulncheckStepWith(govulncheckConfig{
-		install: func(string) error {
-			return nil
-		},
-		goPath: func(name string) (string, error) {
-			if name == "GOBIN" {
-				return "", errors.New("GOBIN unavailable")
-			}
-
-			return filepath.Join("custom", "go"), nil
-		},
-		run: func(string, []string) ([]byte, error) {
-			return nil, nil
-		},
-	})
-
-	if result.Status != report.StatusAdvisory {
-		t.Fatalf("status = %v, want advisory", result.Status)
-	}
-
-	if !strings.Contains(strings.Join(result.Findings, "\n"), "GOBIN unavailable") {
-		t.Fatalf("findings = %v, want GOBIN lookup error", result.Findings)
-	}
-}
-
 func TestGovulncheckFindingsAreAdvisory(t *testing.T) {
 	t.Parallel()
 
 	dir, env := govulncheckProject(t)
-	govulncheckCopyBinary(t, env["GOBIN"])
+	env[lintTestGoProxyEnv] = govulncheckTestGoProxy
+	govulncheckCopyBinary(t, env[lintTestGoBinEnv])
 	scanner := exec.Command(
-		filepath.Join(env["GOBIN"], "govulncheck"),
-		"-db",
-		env["GOVULNDB"],
-		"./...",
+		filepath.Join(env[lintTestGoBinEnv], lintTestGovulncheckBinary),
+		govulncheckTestDatabaseFlag,
+		env[govulncheckTestDatabaseEnv],
+		govulncheckTestPackageTarget,
 	)
 	scanner.Dir = dir
 	scanner.Env = testProcessEnvironment(env)
@@ -190,24 +151,32 @@ func TestGovulncheckFindingsAreAdvisory(t *testing.T) {
 		t.Fatalf("govulncheck exit = %v, want status 3:\n%s", err, output)
 	}
 
-	govulncheckRequireFindings(t, govulncheckCommand(t, dir, env, "govulncheck"))
+	govulncheckRequireFindings(t, govulncheckCommand(t, dir, env, lintTestGovulncheckBinary))
 }
 
 func TestGovulncheckExecutionFailureIsAdvisory(t *testing.T) {
 	t.Parallel()
 
 	dir, env := govulncheckProject(t)
-	govulncheckCopyBinary(t, env["GOBIN"])
+	env[lintTestGoProxyEnv] = govulncheckTestGoProxy
+	govulncheckCopyBinary(t, env[lintTestGoBinEnv])
 	missing := filepath.Join(dir, "missing-database")
-	env["GOVULNDB"] = (&url.URL{Scheme: "file", Path: missing}).String()
-	env["GOVULNCHECK_TARGETS"] = "-db " + env["GOVULNDB"] + " ./..."
-	output := govulncheckCommand(t, dir, env, "govulncheck")
+	env[govulncheckTestDatabaseEnv] = (&url.URL{
+		Scheme: govulncheckTestDatabaseScheme,
+		Path:   missing,
+	}).String()
+	env[govulncheckTestTargetsEnv] = fmt.Sprintf(
+		govulncheckTestDatabaseTargets,
+		env[govulncheckTestDatabaseEnv],
+	)
+	output := govulncheckCommand(t, dir, env, lintTestGovulncheckBinary)
 	govulncheckRequireOutput(
 		t,
 		output,
-		"ADVISORY",
+		govulncheckTestAdvisory,
 		missing,
-		"govulncheck execution failed: exit status 1",
+		govulncheckTestExecutionFailure,
+		govulncheckTestExitFailure,
 	)
 }
 
@@ -229,14 +198,19 @@ func govulncheckTools(t *testing.T) string {
 		telemetryDir := filepath.Join(govulncheckToolsDir, "telemetry")
 		writeFile(t, filepath.Join(telemetryDir, "mode"), "off\n")
 		// Go computes the ambient cache paths without reading the user's Go settings.
-		cacheCommand := exec.Command("go", "env", "GOMODCACHE", "GOCACHE")
+		cacheCommand := exec.Command(
+			govulncheckTestGoCommand,
+			"env",
+			govulncheckTestGoModuleCacheEnv,
+			govulncheckTestGoCacheEnv,
+		)
 		cacheCommand.Env = testProcessEnvironment(map[string]string{
-			"GOENV":              "off",
-			"GOFLAGS":            "-modcacherw",
-			"TEST_TELEMETRY_DIR": telemetryDir,
-			"GOMODCACHE":         os.Getenv("GOMODCACHE"),
-			"GOCACHE":            os.Getenv("GOCACHE"),
-			"GOPATH":             os.Getenv("GOPATH"),
+			lintTestGoEnvEnv:                lintTestDisabled,
+			govulncheckTestGoFlagsEnv:       govulncheckTestModuleCacheFlag,
+			govulncheckTestTelemetryEnv:     telemetryDir,
+			govulncheckTestGoModuleCacheEnv: os.Getenv(govulncheckTestGoModuleCacheEnv),
+			govulncheckTestGoCacheEnv:       os.Getenv(govulncheckTestGoCacheEnv),
+			lintTestGoPathEnv:               os.Getenv(lintTestGoPathEnv),
 		})
 		cacheOutput, err := cacheCommand.CombinedOutput()
 		if err != nil {
@@ -266,7 +240,7 @@ func govulncheckTools(t *testing.T) string {
 
 		for _, line := range strings.Split(string(goMk), "\n") {
 			fields := strings.Fields(line)
-			if len(fields) == 3 && fields[0] == "GOVULNCHECK_INSTALL" && fields[1] == "?=" {
+			if len(fields) == 3 && fields[0] == lintTestGovulncheckInstallEnv && fields[1] == "?=" {
 				installSpec = fields[2]
 			}
 		}
@@ -276,21 +250,21 @@ func govulncheckTools(t *testing.T) string {
 			return
 		}
 
-		command := exec.Command("go", "install", installSpec)
+		command := exec.Command(govulncheckTestGoCommand, "install", installSpec)
 		command.Dir = govulncheckToolsDir
 		command.Env = testProcessEnvironment(map[string]string{
-			"HOME":               govulncheckToolsDir,
-			"GOENV":              "off",
-			"GOFLAGS":            "-modcacherw",
-			"TEST_TELEMETRY_DIR": telemetryDir,
-			"GOWORK":             "off",
-			"GOTOOLCHAIN":        "local",
-			"GOBIN":              govulncheckToolsDir,
-			"GOPATH":             filepath.Join(govulncheckToolsDir, "go"),
-			"GOMODCACHE":         govulncheckCaches[0],
-			"GOCACHE":            govulncheckCaches[1],
-			"GOPROXY":            "https://proxy.golang.org",
-			"GOSUMDB":            "sum.golang.org",
+			govulncheckTestHomeEnv:          govulncheckToolsDir,
+			lintTestGoEnvEnv:                lintTestDisabled,
+			govulncheckTestGoFlagsEnv:       govulncheckTestModuleCacheFlag,
+			govulncheckTestTelemetryEnv:     telemetryDir,
+			lintTestGoWorkEnv:               lintTestDisabled,
+			lintTestGoToolchainEnv:          lintTestLocalToolchain,
+			lintTestGoBinEnv:                govulncheckToolsDir,
+			lintTestGoPathEnv:               filepath.Join(govulncheckToolsDir, lintTestGoDir),
+			govulncheckTestGoModuleCacheEnv: govulncheckCaches[0],
+			govulncheckTestGoCacheEnv:       govulncheckCaches[1],
+			lintTestGoProxyEnv:              govulncheckTestGoProxy,
+			lintTestGoSumDBEnv:              govulncheckTestGoSumDB,
 		})
 		if output, err := command.CombinedOutput(); err != nil {
 			govulncheckToolsErr = fmt.Errorf(
@@ -305,7 +279,7 @@ func govulncheckTools(t *testing.T) string {
 		t.Fatalf("prepare real govulncheck: %v", govulncheckToolsErr)
 	}
 
-	return filepath.Join(govulncheckToolsDir, "govulncheck")
+	return filepath.Join(govulncheckToolsDir, lintTestGovulncheckBinary)
 }
 
 func govulncheckProject(t *testing.T) (string, map[string]string) {
@@ -314,42 +288,42 @@ func govulncheckProject(t *testing.T) (string, map[string]string) {
 	dir := t.TempDir()
 
 	env := map[string]string{
-		"HOME":                dir,
-		"GOENV":               "off",
-		"XDG_CONFIG_HOME":     filepath.Join(dir, ".config"),
-		"GOWORK":              "off",
-		"GOTOOLCHAIN":         "local",
-		"GOFLAGS":             "-modcacherw",
-		"GOOS":                "",
-		"GOARCH":              "",
-		"CGO_ENABLED":         "0",
-		"GOBIN":               filepath.Join(dir, "custom-bin"),
-		"GOPATH":              filepath.Join(dir, "go"),
-		"GOMODCACHE":          govulncheckCaches[0],
-		"GOCACHE":             govulncheckCaches[1],
-		"GOPROXY":             "off",
-		"GOSUMDB":             "off",
-		"GIT_CONFIG_GLOBAL":   filepath.Join(dir, "gitconfig"),
-		"GIT_CONFIG_SYSTEM":   "/dev/null",
-		"GIT_AUTHOR_NAME":     "Fixture",
-		"GIT_AUTHOR_EMAIL":    "fixture@example.invalid",
-		"GIT_COMMITTER_NAME":  "Fixture",
-		"GIT_COMMITTER_EMAIL": "fixture@example.invalid",
-		// Installing the fixture project does not overwrite the copied scanner.
-		"GOVULNCHECK_INSTALL": ".",
-		"GOVULNCHECK_TARGETS": "./...",
+		govulncheckTestHomeEnv:              dir,
+		lintTestGoEnvEnv:                    lintTestDisabled,
+		govulncheckTestConfigHomeEnv:        filepath.Join(dir, ".config"),
+		lintTestGoWorkEnv:                   lintTestDisabled,
+		lintTestGoToolchainEnv:              lintTestLocalToolchain,
+		govulncheckTestGoFlagsEnv:           govulncheckTestModuleCacheFlag,
+		govulncheckTestGoOSEnv:              "",
+		govulncheckTestGoArchEnv:            "",
+		govulncheckTestCGOEnv:               "0",
+		lintTestGoBinEnv:                    filepath.Join(dir, "custom-bin"),
+		lintTestGoPathEnv:                   filepath.Join(dir, lintTestGoDir),
+		govulncheckTestGoModuleCacheEnv:     govulncheckCaches[0],
+		govulncheckTestGoCacheEnv:           govulncheckCaches[1],
+		lintTestGoProxyEnv:                  lintTestDisabled,
+		lintTestGoSumDBEnv:                  lintTestDisabled,
+		govulncheckTestGitGlobalConfigEnv:   filepath.Join(dir, "gitconfig"),
+		govulncheckTestGitSystemConfigEnv:   "/dev/null",
+		govulncheckTestGitAuthorNameEnv:     "Fixture",
+		govulncheckTestGitAuthorEmailEnv:    "fixture@example.invalid",
+		govulncheckTestGitCommitterNameEnv:  "Fixture",
+		govulncheckTestGitCommitterEmailEnv: "fixture@example.invalid",
+		lintTestGovulncheckInstallEnv:       "",
+		govulncheckTestTargetsEnv:           govulncheckTestPackageTarget,
 	}
-	env["TEST_TELEMETRY_DIR"] = filepath.Join(dir, "telemetry")
-	writeFile(t, filepath.Join(env["TEST_TELEMETRY_DIR"], "mode"), "off\n")
-	configDir := env["XDG_CONFIG_HOME"]
+	env[govulncheckTestTelemetryEnv] = filepath.Join(dir, "telemetry")
+	writeFile(t, filepath.Join(env[govulncheckTestTelemetryEnv], "mode"), "off\n")
+	configDir := env[govulncheckTestConfigHomeEnv]
 	if runtime.GOOS == "darwin" {
 		configDir = filepath.Join(dir, "Library", "Application Support")
 	}
-	writeFile(t, filepath.Join(configDir, "go", "telemetry", "mode"), "off\n")
-	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/probe\n\ngo 1.24\n")
+
+	writeFile(t, filepath.Join(configDir, lintTestGoDir, "telemetry", "mode"), "off\n")
+	writeFile(t, filepath.Join(dir, lintTestGoModFilename), "module example.com/probe\n\ngo 1.24\n")
 	writeFile(
 		t,
-		filepath.Join(dir, "main.go"),
+		filepath.Join(dir, lintTestMainFilename),
 		"package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"probe\") }\n",
 	)
 	database := filepath.Join(dir, "database")
@@ -377,9 +351,15 @@ func govulncheckProject(t *testing.T) (string, map[string]string) {
 		}]
 	}`,
 	)
-	env["GOVULNDB"] = (&url.URL{Scheme: "file", Path: database}).String()
+	env[govulncheckTestDatabaseEnv] = (&url.URL{
+		Scheme: govulncheckTestDatabaseScheme,
+		Path:   database,
+	}).String()
 	// The pinned scanner accepts the database through -db and ignores GOVULNDB.
-	env["GOVULNCHECK_TARGETS"] = "-db " + env["GOVULNDB"] + " ./..."
+	env[govulncheckTestTargetsEnv] = fmt.Sprintf(
+		govulncheckTestDatabaseTargets,
+		env[govulncheckTestDatabaseEnv],
+	)
 
 	return dir, env
 }
@@ -391,7 +371,7 @@ func govulncheckCopyBinary(t *testing.T, directory string) {
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 
-	if err := copyFile(source, filepath.Join(directory, "govulncheck")); err != nil {
+	if err := copyFile(source, filepath.Join(directory, lintTestGovulncheckBinary)); err != nil {
 		t.Fatalf("copy real govulncheck: %v", err)
 	}
 }
@@ -411,7 +391,7 @@ func govulncheckCommand(t *testing.T, dir string, env map[string]string, subcomm
 
 func govulncheckRequireFindings(t *testing.T, output string) {
 	t.Helper()
-	govulncheckRequireOutput(t, output, "ADVISORY", "GO-2026-1234", "fmt.Println")
+	govulncheckRequireOutput(t, output, govulncheckTestAdvisory, "GO-2026-1234", "fmt.Println")
 	if strings.Contains(output, "execution failed") {
 		t.Fatalf("vulnerability findings include an execution failure:\n%s", output)
 	}

@@ -11,18 +11,45 @@ import (
 	"testing"
 	"time"
 
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/notice/history"
 )
 
+const (
+	historyTestPreparation           = "preparation"
+	historyTestCapture               = "capture"
+	historyTestSourceAnalyzer        = "source analyzer"
+	historyTestFindingsFilename      = "current-findings.txt"
+	historyTestCurrentFinding        = "fixture.go:3:1: duplicate (dupl)\n"
+	historyTestGolangciBinary        = "golangci-lint"
+	historyTestStaticcheckBinary     = "staticcheck-extra"
+	historyTestGolangciGate          = "golangci"
+	historyTestPathEnv               = "PATH"
+	historyTestMakefileEnv           = "GO_MK_NOTICE_MAKEFILE"
+	historyTestRootEnv               = lint.ConsumerRootEnv
+	historyTestStaticcheckBinEnv     = lint.StaticcheckBinaryEnv
+	historyTestGolangciEnv           = lint.GolangciBinaryEnv
+	historyTestStaticcheckInstallEnv = lint.StaticcheckInstallEnv
+	historyTestStaticcheckRepoEnv    = lint.StaticcheckBuildRepoEnv
+	historyTestAnalyzerSpec          = "example.com/analyzer/cmd/staticcheck-extra@v1.2.3"
+)
+
 func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
-	for _, scenario := range []string{"preparation", "capture"} {
+	for _, scenario := range []string{
+		historyTestPreparation,
+		historyTestCapture,
+		historyTestSourceAnalyzer,
+	} {
 		t.Run(
 			scenario,
 			func(t *testing.T) {
 				consumer := historyFailureConsumer(t, scenario)
-				const findings = "current-findings.txt"
-				const currentFinding = "fixture.go:3:1: duplicate (dupl)\n"
-				writeConsumerFile(t, consumer, findings, currentFinding)
+				writeConsumerFile(
+					t,
+					consumer,
+					historyTestFindingsFilename,
+					historyTestCurrentFinding,
+				)
 
 				aliases := t.TempDir()
 				executable, err := os.Executable()
@@ -30,18 +57,44 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				for _, name := range []string{"golangci-lint", "staticcheck-extra"} {
+				for _, name := range []string{
+					historyTestGolangciBinary,
+					historyTestStaticcheckBinary,
+				} {
 					if err := os.Symlink(executable, filepath.Join(aliases, name)); err != nil {
 						t.Fatal(err)
 					}
 				}
 
-				t.Setenv("PATH", aliases+string(os.PathListSeparator)+os.Getenv("PATH"))
-				t.Setenv("GO_MK_NOTICE_MAKEFILE", "")
-				t.Setenv("_GO_MK_ROOT", consumer)
-				t.Setenv("STATICCHECK_EXTRA_BIN", "staticcheck-extra")
-				t.Setenv("GOLANGCI_LINT", "golangci-lint")
+				t.Setenv(
+					historyTestPathEnv,
+					aliases+string(os.PathListSeparator)+os.Getenv(historyTestPathEnv),
+				)
+				t.Setenv(historyTestMakefileEnv, "")
+				t.Setenv(historyTestRootEnv, consumer)
+				t.Setenv(historyTestStaticcheckBinEnv, historyTestStaticcheckBinary)
+				t.Setenv(historyTestGolangciEnv, historyTestGolangciBinary)
 				t.Chdir(consumer)
+				managedGolangci, err := lint.ManagedGolangciPath(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				linkNoticeTestBinary(t, managedGolangci, executable)
+
+				var managedStaticcheck string
+				if scenario == historyTestSourceAnalyzer {
+					t.Setenv(historyTestStaticcheckBinEnv, "")
+					t.Setenv(historyTestStaticcheckInstallEnv, historyTestAnalyzerSpec)
+					t.Setenv(historyTestStaticcheckRepoEnv, "")
+					managedStaticcheck, err = lint.ManagedPackagePath(historyTestAnalyzerSpec)
+					if err != nil {
+						t.Fatal(err)
+					}
+
+					linkNoticeTestBinary(t, managedStaticcheck, executable)
+				}
+
 				workingDirectory, err := os.Getwd()
 				if err != nil {
 					t.Fatal(err)
@@ -63,22 +116,51 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 						t.Error("capture ran in the current checkout")
 					}
 
+					if got := os.Getenv(historyTestGolangciEnv); got != managedGolangci {
+						t.Errorf(
+							"historical golangci-lint = %q, want current consumer's executable %q",
+							got,
+							managedGolangci,
+						)
+					}
+
+					if managedStaticcheck != "" &&
+						os.Getenv(historyTestStaticcheckBinEnv) != managedStaticcheck {
+						t.Errorf(
+							"historical staticcheck-extra did not use the current consumer's executable %q",
+							managedStaticcheck,
+						)
+					}
+
 					return captureFailure
 				}
-				err = history.RestrictFindings(
-					t.Context(),
-					filepath.Join(consumer, findings),
-					introduced,
-					"golangci",
-					"",
-					historyGitOutput,
-					capture,
-				)
+				if scenario == historyTestSourceAnalyzer {
+					err = history.RestrictUpgradeFindings(
+						t.Context(),
+						filepath.Join(consumer, historyTestFindingsFilename),
+						historyTestStaticcheckBinary,
+						"",
+						historyGitOutput,
+						capture,
+						func() error { return nil },
+					)
+				} else {
+					err = history.RestrictFindings(
+						t.Context(),
+						filepath.Join(consumer, historyTestFindingsFilename),
+						introduced,
+						historyTestGolangciGate,
+						"",
+						historyGitOutput,
+						capture,
+					)
+				}
+
 				if err == nil {
 					t.Fatal("historical preparation/capture failure did not fail restriction")
 				}
 
-				if scenario == "preparation" &&
+				if scenario == historyTestPreparation &&
 					!strings.Contains(
 						err.Error(),
 						"prepare source before the notice effective date",
@@ -86,7 +168,7 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 					t.Fatalf("preparation failure changed its stage: %v", err)
 				}
 
-				if scenario == "capture" &&
+				if scenario == historyTestCapture &&
 					!errors.Is(err, captureFailure) {
 					t.Fatalf("capture failure was not returned: %v", err)
 				}
@@ -95,14 +177,20 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 					t.Fatalf("historical failure did not restore the current directory: %v", err)
 				}
 
-				if current := readConsumerFile(t, consumer, findings); current != currentFinding {
+				current := readConsumerFile(t, consumer, historyTestFindingsFilename)
+				if current != historyTestCurrentFinding {
 					t.Fatalf("historical failure changed the current findings: %q", current)
 				}
 
+				expectedStaticcheck := historyTestStaticcheckBinary
+				if managedStaticcheck != "" {
+					expectedStaticcheck = ""
+				}
+
 				for name, expected := range map[string]string{
-					"_GO_MK_ROOT":           consumer,
-					"STATICCHECK_EXTRA_BIN": "staticcheck-extra",
-					"GOLANGCI_LINT":         "golangci-lint",
+					historyTestRootEnv:           consumer,
+					historyTestStaticcheckBinEnv: expectedStaticcheck,
+					historyTestGolangciEnv:       historyTestGolangciBinary,
 				} {
 					if value, exists := os.LookupEnv(name); !exists || value != expected {
 						t.Fatalf("historical failure did not restore %s", name)
@@ -110,6 +198,17 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 				}
 			},
 		)
+	}
+}
+
+func linkNoticeTestBinary(t *testing.T, path string, executable string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(executable, path); err != nil {
+		t.Fatal(err)
 	}
 }
 

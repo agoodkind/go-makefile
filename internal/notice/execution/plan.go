@@ -27,9 +27,9 @@ func (runner *Runner) planGolangci(
 	}
 
 	pattern := lint.GolangciScopePattern(
-		os.Getenv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"),
-		os.Getenv("RULE"),
-		os.Getenv("LINTER"),
+		os.Getenv(lint.GolangciScopePatternEnv),
+		os.Getenv(lint.ScopeRuleEnv),
+		os.Getenv(lint.ScopeLinterEnv),
 	)
 	if pattern == "" {
 		stdout(
@@ -45,6 +45,12 @@ func (runner *Runner) planGolangci(
 
 	if err := runner.tools(); err != nil {
 		return component, failureStatus(err)
+	}
+
+	if policy == history.Upgrade && usesStaticcheckSource() {
+		if code := runner.analyzer(); code != 0 {
+			return component, code
+		}
 	}
 
 	findingsPath := filepath.Join(makeDirectory, "golangci-lint-scope-baseline.out")
@@ -72,7 +78,7 @@ func (runner *Runner) planGolangci(
 	component = baseline.Component{
 		Title:          "golangci-lint",
 		Label:          "golangci-lint",
-		BaselineFile:   envDefault("GOLANGCI_LINT_BASELINE", ".golangci-lint-baseline.txt"),
+		BaselineFile:   envDefault(lint.GolangciBaselineEnv, lint.DefaultGolangciBaseline),
 		FindingsFile:   findingsPath,
 		Mode:           noticeMode(policy),
 		ExcludePattern: exclude,
@@ -95,7 +101,7 @@ func (runner *Runner) planStaticcheck(
 		return component, code
 	}
 
-	pattern := os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN")
+	pattern := os.Getenv(lint.StaticcheckScopePatternEnv)
 	if pattern == "" {
 		stdout("auto-baseline: missing scope; set STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN\n")
 
@@ -104,6 +110,12 @@ func (runner *Runner) planStaticcheck(
 
 	if err := os.MkdirAll(makeDirectory, 0o755); err != nil {
 		return component, failureStatus(fileFailure("create baseline capture directory", err))
+	}
+
+	if policy == history.Upgrade {
+		if err := runner.tools(); err != nil {
+			return component, failureStatus(err)
+		}
 	}
 
 	if code := runner.analyzer(); code != 0 {
@@ -135,7 +147,7 @@ func (runner *Runner) planStaticcheck(
 	component = baseline.Component{
 		Title:          "staticcheck-extra",
 		Label:          "staticcheck-extra",
-		BaselineFile:   envDefault("STATICCHECK_EXTRA_BASELINE", ".staticcheck-extra-baseline.txt"),
+		BaselineFile:   envDefault(lint.StaticcheckBaselineEnv, lint.DefaultStaticcheckBaseline),
 		FindingsFile:   findingsPath,
 		Mode:           noticeMode(policy),
 		ExcludePattern: exclude,
@@ -143,6 +155,12 @@ func (runner *Runner) planStaticcheck(
 	}
 
 	return component, 0
+}
+
+func usesStaticcheckSource() bool {
+	return os.Getenv(lint.StaticcheckInstallEnv) != "" &&
+		os.Getenv(lint.StaticcheckBuildRepoEnv) == "" &&
+		os.Getenv(lint.StaticcheckBinaryEnv) == ""
 }
 
 func (runner *Runner) restrict(
@@ -198,7 +216,7 @@ func noticeMode(policy history.Policy) string {
 }
 
 func validMode() int {
-	mode := envDefault("BASELINE_UPDATE_MODE", "sync")
+	mode := envDefault(lint.BaselineUpdateModeEnv, "sync")
 	if _, err := baseline.ParseMode(mode); err != nil {
 		stdout("unknown baseline update mode: " + mode + "\n")
 
