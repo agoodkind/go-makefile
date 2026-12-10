@@ -141,10 +141,6 @@ func runTest() error {
 	return lint.RunTest(runLintCPU)
 }
 
-// defaultGovulncheckInstall selects a scanner whose x/tools supports Go 1.27.
-// Consumers can override the release through GOVULNCHECK_INSTALL.
-const defaultGovulncheckInstall = "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
-
 // runCaptureGolangci is the capture-golangci dispatcher, mirroring the shell
 // case arm. It writes the raw and findings files.
 func runCaptureGolangci(args []string) error {

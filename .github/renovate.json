@@ -6,7 +6,7 @@
   "includePaths": [
     "internal/lint/tools.json",
     "go.mk",
-    "cmd/go-mk/lint_scoped.go"
+    "internal/checkrun/vulnerability.go"
   ],
   "dependencyDashboard": {
     "enabled": false
@@ -27,7 +27,7 @@
       "customType": "regex",
       "managerFilePatterns": [
         "go.mk",
-        "cmd/go-mk/lint_scoped.go"
+        "internal/checkrun/vulnerability.go"
       ],
       "matchStrings": [
         "(?<depName>golang\\.org/x/vuln)/cmd/govulncheck@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"

@@ -1,6 +1,7 @@
 package checkrun
 
 import (
+	"errors"
 	"os"
 
 	"goodkind.io/go-makefile/internal/logsummary"
@@ -37,6 +38,65 @@ func Build(
 	}
 
 	return execute(buildCheckTitle, plan())
+}
+
+// errStaticcheckPrepare reports that prepareChecks could not resolve the
+// staticcheck-extra analyzer binary up front.
+var errStaticcheckPrepare = errors.New("staticcheck-extra: could not resolve analyzer binary")
+
+// PrepareTools installs the tools for a quality check.
+//
+// The check marks preparation complete after every required install succeeds.
+//
+// Example:
+//
+//	err := PrepareTools(false, ensure, clear, lintTools, env, install, analyzer, &prepared)
+func PrepareTools(
+	includeGovulncheck bool,
+	ensureMakeDir func() error,
+	clearFailedGateFile func(),
+	runLintTools func() error,
+	lintEnvDefault func(string, string) string,
+	installGoTool func(string) error,
+	runStaticcheckBin func() int,
+	checksToolsPrepared *bool,
+) error {
+	if err := ensureMakeDir(); err != nil {
+		return err
+	}
+
+	clearFailedGateFile()
+	if err := runLintTools(); err != nil {
+		return err
+	}
+
+	if err := installGoTool(
+		lintEnvDefault("GOCYCLO_INSTALL", "github.com/fzipp/gocyclo/cmd/gocyclo@latest"),
+	); err != nil {
+		return err
+	}
+
+	if err := installGoTool(
+		lintEnvDefault("DEADCODE_INSTALL", "golang.org/x/tools/cmd/deadcode@latest"),
+	); err != nil {
+		return err
+	}
+
+	if status := runStaticcheckBin(); status != 0 {
+		return errStaticcheckPrepare
+	}
+
+	if includeGovulncheck {
+		if err := installGoTool(
+			lintEnvDefault("GOVULNCHECK_INSTALL", DefaultGovulncheckInstall),
+		); err != nil {
+			return err
+		}
+	}
+
+	*checksToolsPrepared = true
+
+	return nil
 }
 
 // Raw runs the default checks with each tool's normal output.

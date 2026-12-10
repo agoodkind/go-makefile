@@ -24,7 +24,7 @@ jobs:
           sparse-checkout: |
             /internal/lint/tools.json
             /go.mk
-            /cmd/go-mk/lint_scoped.go
+            /internal/checkrun/vulnerability.go
             /.github/renovate.json
       - name: Look up public releases
         run: >-
@@ -32,7 +32,7 @@ jobs:
           --mount "type=bind,source=$GITHUB_WORKSPACE/internal/lint/tools.json,target=/workspace/internal/lint/tools.json,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/.github/renovate.json,target=/workspace/renovate.json,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/go.mk,target=/workspace/go.mk,readonly"
-          --mount "type=bind,source=$GITHUB_WORKSPACE/cmd/go-mk/lint_scoped.go,target=/workspace/cmd/go-mk/lint_scoped.go,readonly"
+          --mount "type=bind,source=$GITHUB_WORKSPACE/internal/checkrun/vulnerability.go,target=/workspace/internal/checkrun/vulnerability.go,readonly"
           --workdir /workspace
           "$RENOVATE_IMAGE"
           --platform=local --dry-run=lookup --report-type=logging

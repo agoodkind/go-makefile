@@ -1,15 +1,9 @@
 package main
 
 import (
-	"errors"
-
 	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/report"
 )
-
-// errStaticcheckPrepare reports that prepareChecks could not resolve the
-// staticcheck-extra analyzer binary up front.
-var errStaticcheckPrepare = errors.New("staticcheck-extra: could not resolve analyzer binary")
 
 // gateCollecting reports whether the gate runners should record their verdict
 // in-process instead of printing it. The orchestrator sets it for the duration
@@ -116,49 +110,18 @@ func platformStepCheck(
 	return checkrun.PlatformStep(stepName, runner, target, target.label(), &activePlatform)
 }
 
-// prepareChecks installs every tool the run needs before the live display
-// starts, so no go install or go build streams to the terminal mid-display. It
-// ensures the make dir, clears the per-gate failure record, installs the lint
-// tool trio, gocyclo, and deadcode, resolves the staticcheck-extra analyzer
-// binary, and, when includeGovulncheck is set, installs govulncheck. On success
-// it sets checksToolsPrepared so gate runners skip their own install.
+// prepareChecks delegates tool installation to checkrun.
 func prepareChecks(includeGovulncheck bool) error {
-	if err := ensureMakeDir(); err != nil {
-		return err
-	}
-
-	clearFailedGateFile()
-	if err := runLintTools(); err != nil {
-		return err
-	}
-
-	if err := installGoTool(
-		lintEnvDefault("GOCYCLO_INSTALL", "github.com/fzipp/gocyclo/cmd/gocyclo@latest"),
-	); err != nil {
-		return err
-	}
-
-	if err := installGoTool(
-		lintEnvDefault("DEADCODE_INSTALL", "golang.org/x/tools/cmd/deadcode@latest"),
-	); err != nil {
-		return err
-	}
-
-	if status := runStaticcheckBin(); status != 0 {
-		return errStaticcheckPrepare
-	}
-
-	if includeGovulncheck {
-		if err := installGoTool(
-			lintEnvDefault("GOVULNCHECK_INSTALL", defaultGovulncheckInstall),
-		); err != nil {
-			return err
-		}
-	}
-
-	checksToolsPrepared = true
-
-	return nil
+	return checkrun.PrepareTools(
+		includeGovulncheck,
+		ensureMakeDir,
+		clearFailedGateFile,
+		runLintTools,
+		lintEnvDefault,
+		installGoTool,
+		runStaticcheckBin,
+		&checksToolsPrepared,
+	)
 }
 
 // runChecks delegates progress reporting to the shared runner.
