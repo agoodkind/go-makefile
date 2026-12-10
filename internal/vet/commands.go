@@ -2,6 +2,7 @@ package vet
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"go/build"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -38,16 +40,21 @@ func Commands(
 	}
 
 	slog.Info("lint list production packages for vet")
-	command := exec.Command("go", append([]string{"list", "-json"}, packages...)...)
+	command := exec.CommandContext(context.Background(), "go", "list", "-json", "--")
+	// Package names follow the option terminator and cannot set command flags.
+	command.Args = append(command.Args, packages...)
 	command.Env = environment()
 	command.Stderr = os.Stderr
 	output, err := command.Output()
 	if err != nil {
-		return nil, err
+		slog.Error("list production packages for vet", slog.Any("err", err))
+
+		return nil, fmt.Errorf("list production packages for vet: %w", err)
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(output))
 	commands := make([][]string, 0)
+
 	for decoder.More() {
 		var pkg build.Package
 		if err := decoder.Decode(&pkg); err != nil {
@@ -57,12 +64,13 @@ func Commands(
 			return nil, wrapped
 		}
 
-		files := append(pkg.GoFiles, pkg.CgoFiles...)
+		files := slices.Concat(pkg.GoFiles, pkg.CgoFiles)
 		if len(files) == 0 {
 			continue
 		}
 
-		arguments := []string{"vet"}
+		arguments := []string{vetCommand}
+
 		for _, file := range files {
 			arguments = append(arguments, filepath.Join(pkg.Dir, file))
 		}

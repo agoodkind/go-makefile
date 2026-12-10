@@ -3,7 +3,9 @@ package lint
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,14 @@ type toolPin struct {
 	Install  string `json:"install"`
 }
 
+var (
+	errMissingToolPinFields = errors.New(
+		"each pin in lint tools.json requires an override and install specification",
+	)
+	errMissingGolangciPin    = errors.New("declare GOLANGCI_LINT_INSTALL in lint tools.json")
+	errGolangciNotExecutable = errors.New("GOLANGCI_LINT is not executable")
+)
+
 var readToolPins = sync.OnceValues(func() ([]toolPin, error) {
 	var pins []toolPin
 	if err := json.Unmarshal(toolPins, &pins); err != nil {
@@ -26,15 +36,18 @@ var readToolPins = sync.OnceValues(func() ([]toolPin, error) {
 
 	for _, pin := range pins {
 		if pin.Override == "" || pin.Install == "" {
-			return nil, fmt.Errorf(
-				"each pin in lint tools.json requires an override and install specification",
-			)
+			return nil, errMissingToolPinFields
 		}
 	}
 
 	return pins, nil
 })
 
+// GolangciInstallSpec returns the configured GolangCI install specification.
+//
+// A consumer override takes precedence over the embedded version.
+//
+//	spec, err := GolangciInstallSpec()
 func GolangciInstallSpec() (string, error) {
 	pins, err := readToolPins()
 	if err != nil {
@@ -47,14 +60,28 @@ func GolangciInstallSpec() (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("declare GOLANGCI_LINT_INSTALL in lint tools.json")
+	return "", errMissingGolangciPin
 }
 
-func PrepareTools(install func(string) error, executable func(string) bool) error {
+// PrepareTools checks a direct GolangCI path or installs the pinned tools.
+//
+// The first executable check or install failure stops preparation.
+//
+//	err := PrepareTools(install, executable)
+func PrepareTools(
+	install func(string) error,
+	executable func(string) bool,
+) error {
 	binary := os.Getenv("GOLANGCI_LINT")
 	if filepath.IsAbs(binary) {
 		if !executable(binary) {
-			return fmt.Errorf("GOLANGCI_LINT is not executable: %s", binary)
+			slog.Error(
+				"prepare GolangCI",
+				slog.String("path", binary),
+				slog.Any("err", errGolangciNotExecutable),
+			)
+
+			return fmt.Errorf("%w: %s", errGolangciNotExecutable, binary)
 		}
 
 		return nil

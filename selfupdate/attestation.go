@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -24,11 +25,27 @@ const (
 	// goMakefileWorkflowPattern accepts any go-makefile workflow file on
 	// main. A deployed binary keeps verifying releases after go-makefile
 	// renames its packaging workflow.
-	goMakefileWorkflowPattern = `^https://github\.com/agoodkind/go-makefile/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@refs/heads/main$`
-	provenanceBundleSuffix    = ".sigstore.json"
-	maxProvenanceBundle       = 16 << 20
-	minShortCommitLength      = 7
-	tagRefPrefix              = "refs/tags/"
+	goMakefileWorkflowPattern = `^https://github\.com/agoodkind/go-makefile/\.github/workflows/` +
+		`[A-Za-z0-9_.-]+\.ya?ml@refs/heads/main$`
+	provenanceBundleSuffix = ".sigstore.json"
+	maxProvenanceBundle    = 16 << 20
+	minShortCommitLength   = 7
+	tagRefPrefix           = "refs/tags/"
+)
+
+var (
+	errProvenancePredicate          = errors.New("build provenance predicate type")
+	errProvenanceSubject            = errors.New("build provenance did not include")
+	errProvenanceSAN                = errors.New("build provenance SAN")
+	errProvenanceIssuer             = errors.New("build provenance issuer")
+	errProvenanceBuildSigner        = errors.New("build signer URI")
+	errProvenanceRunner             = errors.New("runner environment")
+	errProvenanceRepository         = errors.New("source repository URI")
+	errProvenanceCommit             = errors.New("source commit")
+	errSourceCommitMismatch         = errors.New("source commit mismatch")
+	errProvenanceRef                = errors.New("source ref")
+	errMissingProvenanceStatement   = errors.New("build provenance statement missing")
+	errMissingProvenanceCertificate = errors.New("build provenance certificate summary missing")
 )
 
 var goMakefileWorkflow = regexp.MustCompile(goMakefileWorkflowPattern)
@@ -62,6 +79,7 @@ func verifyGitHubAttestations(
 			"err",
 			err,
 		)
+
 		return err
 	}
 
@@ -83,6 +101,7 @@ func verifyGitHubAttestations(
 			"err",
 			err,
 		)
+
 		return err
 	}
 
@@ -114,6 +133,7 @@ func downloadProvenanceBundle(
 			"err",
 			err,
 		)
+
 		return nil, fmt.Errorf("download build provenance bundle %s: %w", bundleName, err)
 	}
 
@@ -127,6 +147,7 @@ func downloadProvenanceBundle(
 			"err",
 			err,
 		)
+
 		return nil, fmt.Errorf("read build provenance bundle %s: %w", bundleName, err)
 	}
 
@@ -184,7 +205,7 @@ func verifyBuildProvenanceBundle(
 	}
 
 	if err == nil {
-		err = validateReleaseTagBinding(result.Signature.Certificate, tag)
+		err = validateReleaseTagBinding(result.Signature.Certificate, tag, options.ExpectedCommit)
 	}
 
 	if err != nil {
@@ -197,6 +218,7 @@ func verifyBuildProvenanceBundle(
 			"err",
 			err,
 		)
+
 		return fmt.Errorf("build provenance verification failed: %w", err)
 	}
 
@@ -207,6 +229,7 @@ func newBuildProvenanceVerifier() (*sigverify.Verifier, error) {
 	trustedRoot, err := sigroot.FetchTrustedRoot()
 	if err != nil {
 		slog.Warn("update sigstore trusted root fetch failed", "err", err)
+
 		return nil, fmt.Errorf("fetch sigstore trusted root: %w", err)
 	}
 
@@ -217,6 +240,7 @@ func newBuildProvenanceVerifier() (*sigverify.Verifier, error) {
 	)
 	if err != nil {
 		slog.Warn("update sigstore verifier create failed", "err", err)
+
 		return nil, fmt.Errorf("create sigstore verifier: %w", err)
 	}
 
@@ -231,12 +255,14 @@ func verifyBundle(
 	var attestationBundle sigbundle.Bundle
 	if err := json.Unmarshal(bundleJSON, &attestationBundle); err != nil {
 		slog.Warn("update attestation bundle decode failed", "err", err)
+
 		return nil, fmt.Errorf("decode attestation bundle: %w", err)
 	}
 
 	result, err := verifier.Verify(&attestationBundle, policy)
 	if err != nil {
 		slog.Warn("update attestation bundle verify failed", "err", err)
+
 		return nil, fmt.Errorf("verify attestation bundle: %w", err)
 	}
 
@@ -251,27 +277,30 @@ func validateBuildProvenance(
 	signerWorkflowPattern *regexp.Regexp,
 ) error {
 	if result.Statement == nil {
-		return fmt.Errorf("build provenance statement missing")
+		return errMissingProvenanceStatement
 	}
 
 	if result.Statement.GetPredicateType() != githubBuildProvenancePredicateType {
-		return fmt.Errorf(
-			"build provenance predicate type %q did not match %q",
+		err := fmt.Errorf(
+			"%w %q did not match %q",
+			errProvenancePredicate,
 			result.Statement.GetPredicateType(),
 			githubBuildProvenancePredicateType,
 		)
+		slog.Warn("update provenance predicate rejected", "err", err)
+
+		return err
 	}
 
 	if !statementHasSHA256SubjectDigest(result.Statement.GetSubject(), assetName, digestHex) {
-		return fmt.Errorf(
-			"build provenance did not include %s with digest %s",
-			assetName,
-			digestHex,
-		)
+		err := fmt.Errorf("%w %s with digest %s", errProvenanceSubject, assetName, digestHex)
+		slog.Warn("update provenance subject rejected", "err", err)
+
+		return err
 	}
 
 	if result.Signature == nil || result.Signature.Certificate == nil {
-		return fmt.Errorf("build provenance certificate summary missing")
+		return errMissingProvenanceCertificate
 	}
 
 	return validateBuildProvenanceCertificate(
@@ -287,56 +316,103 @@ func validateBuildProvenanceCertificate(
 	signerWorkflowPattern *regexp.Regexp,
 ) error {
 	if !signerWorkflowPattern.MatchString(summary.SubjectAlternativeName) {
-		return fmt.Errorf(
-			"build provenance SAN %q did not match %q",
+		err := fmt.Errorf(
+			"%w %q did not match %q",
+			errProvenanceSAN,
 			summary.SubjectAlternativeName,
 			signerWorkflowPattern.String(),
 		)
+		slog.Warn("update provenance certificate SAN rejected", "err", err)
+
+		return err
 	}
 
 	if summary.Issuer != githubActionsOIDCIssuer {
-		return fmt.Errorf(
-			"build provenance issuer %q did not match %q",
+		err := fmt.Errorf(
+			"%w %q did not match %q",
+			errProvenanceIssuer,
 			summary.Issuer,
 			githubActionsOIDCIssuer,
 		)
+		slog.Warn("update provenance certificate issuer rejected", "err", err)
+
+		return err
 	}
 
 	if summary.BuildSignerURI != summary.SubjectAlternativeName {
-		return fmt.Errorf(
-			"build signer URI %q did not match SAN %q",
+		err := fmt.Errorf(
+			"%w %q did not match SAN %q",
+			errProvenanceBuildSigner,
 			summary.BuildSignerURI,
 			summary.SubjectAlternativeName,
 		)
+		slog.Warn("update provenance build signer rejected", "err", err)
+
+		return err
 	}
 
 	if summary.RunnerEnvironment != githubHostedRunnerEnvironment {
-		return fmt.Errorf(
-			"runner environment %q did not match %q",
+		err := fmt.Errorf(
+			"%w %q did not match %q",
+			errProvenanceRunner,
 			summary.RunnerEnvironment,
 			githubHostedRunnerEnvironment,
 		)
+		slog.Warn("update provenance runner environment rejected", "err", err)
+
+		return err
 	}
 
 	sourceRepositoryURI := githubRepositoryURI(repo)
 	if summary.SourceRepositoryURI != sourceRepositoryURI {
-		return fmt.Errorf(
-			"source repository URI %q did not match %q",
+		err := fmt.Errorf(
+			"%w %q did not match %q",
+			errProvenanceRepository,
 			summary.SourceRepositoryURI,
 			sourceRepositoryURI,
 		)
+		slog.Warn("update provenance source repository rejected", "err", err)
+
+		return err
 	}
 
 	return nil
 }
 
-// Rolling tags include a short commit. Other tags require the certificate
-// source reference to match the tag because they do not include a commit.
-func validateReleaseTagBinding(summary *fulciocert.Summary, tag string) error {
+// A pinned commit must match the certificate's full source digest.
+// Without a pin, rolling tags use their short commit and other tags use their
+// source reference.
+func validateReleaseTagBinding(
+	summary *fulciocert.Summary,
+	tag string,
+	expectedCommit string,
+) error {
+	if pinnedCommit := strings.TrimSpace(expectedCommit); pinnedCommit != "" {
+		if summary.SourceRepositoryDigest != pinnedCommit {
+			err := fmt.Errorf(
+				"%w: %s did not match expected %s",
+				errSourceCommitMismatch,
+				summary.SourceRepositoryDigest,
+				pinnedCommit,
+			)
+			slog.Error(
+				"update build provenance commit mismatch",
+				slog.String("got", summary.SourceRepositoryDigest),
+				slog.String("want", pinnedCommit),
+				slog.Any("err", err),
+			)
+
+			return err
+		}
+
+		return nil
+	}
+
 	if shortCommit, found := tagShortCommit(tag); found {
 		if !strings.HasPrefix(summary.SourceRepositoryDigest, shortCommit) {
 			return fmt.Errorf(
-				"source commit %s does not start with tag short commit %s",
+				"%w %s does not start with tag short commit %s",
+				errProvenanceCommit,
 				summary.SourceRepositoryDigest,
 				shortCommit,
 			)
@@ -347,19 +423,24 @@ func validateReleaseTagBinding(summary *fulciocert.Summary, tag string) error {
 
 	wantRef := tagRefPrefix + tag
 	if summary.SourceRepositoryRef != wantRef {
-		return fmt.Errorf("source ref %q did not match %q", summary.SourceRepositoryRef, wantRef)
+		return fmt.Errorf(
+			"%w %q did not match %q",
+			errProvenanceRef,
+			summary.SourceRepositoryRef,
+			wantRef,
+		)
 	}
 
 	return nil
 }
 
 func tagShortCommit(tag string) (string, bool) {
-	separator := strings.LastIndex(tag, "-")
-	if separator < 0 {
+	_, after, ok := strings.CutLast(tag, "-")
+	if !ok {
 		return "", false
 	}
 
-	suffix := tag[separator+1:]
+	suffix := after
 	if len(suffix) < minShortCommitLength {
 		return "", false
 	}

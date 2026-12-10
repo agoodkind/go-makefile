@@ -1,9 +1,11 @@
-package lint
+package lint_test
 
 import (
 	"errors"
 	"slices"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 func TestPrepareToolsHonorsInstallOverrides(t *testing.T) {
@@ -13,13 +15,15 @@ func TestPrepareToolsHonorsInstallOverrides(t *testing.T) {
 	t.Setenv("GOIMPORTS_INSTALL", "example.com/imports@v3.0.0")
 
 	var installed []string
-	err := PrepareTools(
+	err := lint.PrepareTools(
 		func(spec string) error {
 			installed = append(installed, spec)
+
 			return nil
 		},
 		func(string) bool {
 			t.Fatal("a command name must use the configured installer")
+
 			return false
 		},
 	)
@@ -40,7 +44,7 @@ func TestPrepareToolsHonorsInstallOverrides(t *testing.T) {
 func TestPrepareToolsReportsInstallFailure(t *testing.T) {
 	t.Setenv("GOLANGCI_LINT", "golangci-lint")
 	want := errors.New("installation failed")
-	err := PrepareTools(
+	err := lint.PrepareTools(
 		func(string) error { return want },
 		func(string) bool { return false },
 	)

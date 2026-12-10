@@ -45,19 +45,21 @@ func main() {
 	}
 
 	templatePath := filepath.Clean(flag.Arg(0))
-	b, err := os.ReadFile(templatePath)
+	templateSource, err := os.ReadFile(templatePath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "render: read template: %v\n", err)
 		os.Exit(1)
 	}
 
-	t, err := template.New("t").Delims("[[", "]]").Option("missingkey=error").Parse(string(b))
+	scaffold, err := template.New("t").Delims("[[", "]]").Option("missingkey=error").Parse(
+		string(templateSource),
+	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "render: parse: %v\n", err)
 		os.Exit(1)
 	}
 
-	err = t.Execute(os.Stdout, ctx)
+	err = scaffold.Execute(os.Stdout, ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "render: execute: %v\n", err)
 		os.Exit(1)

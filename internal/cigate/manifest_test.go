@@ -1,4 +1,4 @@
-package cigate
+package cigate_test
 
 import (
 	"os"
@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"goodkind.io/go-makefile/internal/cigate"
 )
 
 func TestQualityGateManifest(t *testing.T) {
@@ -14,6 +16,7 @@ func TestQualityGateManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Setenv("GO_MK_JOB_LAYOUT", "quality-gate")
 	t.Setenv("GOLANGCI_LINT_INSTALL", "example.com/golangci-lint@v2.0.0")
 	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
@@ -46,7 +49,11 @@ func TestQualityGateManifest(t *testing.T) {
 				t.Setenv("GO_MK_CGO_TOOLCHAIN_ID", testCase.toolchain)
 				t.Setenv("LINT_GATES", testCase.lintGates)
 				cacheManifest := func() int {
-					err := appendOutputs("lint_cache_paths=/workspace/.make/golangci-cache\n")
+					err := os.WriteFile(
+						path,
+						[]byte("lint_cache_paths=/workspace/.make/golangci-cache\n"),
+						0o600,
+					)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -54,13 +61,13 @@ func TestQualityGateManifest(t *testing.T) {
 					return 0
 				}
 
-				if err := writeGateManifest(
+				if status := cigate.Run(
 					cacheManifest,
 					func() string { return "gateway" },
 					"lint-golangci lint-format",
-					now,
-				); err != nil {
-					t.Fatal(err)
+					func() time.Time { return now },
+				); status != 0 {
+					t.Fatalf("quality gate manifest exited with status %d", status)
 				}
 
 				data, err := os.ReadFile(path)
@@ -69,12 +76,14 @@ func TestQualityGateManifest(t *testing.T) {
 				}
 
 				outputs := make(map[string]string)
+
 				for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 					name, value, _ := strings.Cut(line, "=")
 					outputs[name] = value
 				}
 
-				if outputs["quality_gate"] != testCase.gate || outputs["quality_gate_command"] != "make "+testCase.gate {
+				if outputs["quality_gate"] != testCase.gate ||
+					outputs["quality_gate_command"] != "make "+testCase.gate {
 					t.Fatalf("quality gate outputs = %v, want target %s", outputs, testCase.gate)
 				}
 
@@ -114,11 +123,12 @@ func TestQualityGateManifestRejectsUnsupportedTarget(t *testing.T) {
 
 	cacheManifest := func() int {
 		t.Fatal("unsupported target requested the cache manifest")
+
 		return 1
 	}
 
 	now := func() time.Time { return time.Time{} }
-	if status := Run(
+	if status := cigate.Run(
 		cacheManifest,
 		func() string { return "." },
 		"lint-golangci",

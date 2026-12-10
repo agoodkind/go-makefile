@@ -70,32 +70,39 @@ func TestPublishRegistryValidatesInputs(t *testing.T) {
 	}
 
 	cases := []struct {
-		name   string
-		mutate func(*releaseconfig.Config, *release.GPGSignature)
+		name      string
+		wantError string
+		mutate    func(*releaseconfig.Config, *release.GPGSignature)
 	}{
 		{
-			name:   "missing org id",
-			mutate: func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.OrgID = "" },
+			name:      "missing org id",
+			wantError: "RELEASE_REGISTRY_ORG_ID",
+			mutate:    func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.OrgID = "" },
 		},
 		{
-			name:   "missing package name",
-			mutate: func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.PackageName = "" },
+			name:      "missing package name",
+			wantError: "RELEASE_REGISTRY_PACKAGE_NAME",
+			mutate:    func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.PackageName = "" },
 		},
 		{
-			name:   "missing protocols",
-			mutate: func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.Protocols = "" },
+			name:      "missing protocols",
+			wantError: "RELEASE_REGISTRY_PROTOCOLS",
+			mutate:    func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.Protocols = "" },
 		},
 		{
-			name:   "missing token",
-			mutate: func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.Token = "" },
+			name:      "missing token",
+			wantError: "RELEASE_REGISTRY_TOKEN",
+			mutate:    func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.Token = "" },
 		},
 		{
-			name:   "missing download base url",
-			mutate: func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.DownloadBaseURL = "" },
+			name:      "missing download base url",
+			wantError: "RELEASE_DOWNLOAD_BASE_URL",
+			mutate:    func(cfg *releaseconfig.Config, _ *release.GPGSignature) { cfg.Registry.DownloadBaseURL = "" },
 		},
 		{
-			name:   "missing gpg signature",
-			mutate: func(_ *releaseconfig.Config, sig *release.GPGSignature) { sig.SignaturePath = "" },
+			name:      "missing gpg signature",
+			wantError: "GPG_PRIVATE_KEY required",
+			mutate:    func(_ *releaseconfig.Config, sig *release.GPGSignature) { sig.SignaturePath = "" },
 		},
 	}
 
@@ -114,8 +121,8 @@ func TestPublishRegistryValidatesInputs(t *testing.T) {
 					nil,
 					"SHA256SUMS",
 					sig,
-				); err == nil {
-					t.Fatal("PublishRegistry() error = nil, want validation error")
+				); err == nil || !strings.Contains(err.Error(), testCase.wantError) {
+					t.Fatalf("PublishRegistry() error = %v, want %q", err, testCase.wantError)
 				}
 			},
 		)

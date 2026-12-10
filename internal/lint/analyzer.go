@@ -253,7 +253,9 @@ func StaticcheckBinary(
 	return "", nil
 }
 
-func staticcheckSelectedOutput(outputPath func() (string, error)) (string, error) {
+func staticcheckSelectedOutput(
+	outputPath func() (string, error),
+) (string, error) {
 	spec := os.Getenv(StaticcheckInstallEnv)
 	if spec != "" && os.Getenv(StaticcheckBuildRepoEnv) == "" {
 		return ManagedPackagePath(spec)

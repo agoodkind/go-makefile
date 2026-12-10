@@ -1,17 +1,19 @@
-package selfupdate
+package selfupdate_test
 
 import (
 	"bytes"
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/selfupdate"
 )
 
 func TestRenderLaunchdPlistIncludesProgramArguments(t *testing.T) {
-	rendered, err := RenderLaunchdPlist(LaunchdServiceOptions{
+	rendered, err := selfupdate.RenderLaunchdPlist(selfupdate.LaunchdServiceOptions{
 		Label:       "io.goodkind.go-mk.selfupdate",
 		ProgramPath: "/usr/local/bin/go-mk",
 		Arguments:   []string{"selfupdate", "watch"},
@@ -36,20 +38,20 @@ func TestRenderLaunchdPlistIncludesProgramArguments(t *testing.T) {
 }
 
 func TestInstallLaunchdServiceSkipsRestartWhenPlistUnchangedAndLoaded(t *testing.T) {
-	restoreServiceSeams(t)
+	commandLog := recordServiceCommands(t, "launchctl")
 	tempDir := t.TempDir()
 	plistPath := filepath.Join(tempDir, "io.goodkind.demo.plist")
 	logPath := filepath.Join(tempDir, "demo.log")
-	options := LaunchdServiceOptions{
+	options := selfupdate.LaunchdServiceOptions{
 		Label:       "io.goodkind.demo",
 		ProgramPath: "/usr/local/bin/demo",
 		PlistPath:   plistPath,
 		LogPath:     logPath,
 		RunAtLoad:   true,
 		KeepAlive:   true,
-		Environment: []EnvironmentPair{{Name: "GK_MODE", Value: "test"}},
+		Environment: []selfupdate.EnvironmentPair{{Name: "GK_MODE", Value: "test"}},
 	}
-	rendered, err := RenderLaunchdPlist(options)
+	rendered, err := selfupdate.RenderLaunchdPlist(options)
 	if err != nil {
 		t.Fatalf("RenderLaunchdPlist() error: %v", err)
 	}
@@ -58,28 +60,16 @@ func TestInstallLaunchdServiceSkipsRestartWhenPlistUnchangedAndLoaded(t *testing
 		t.Fatalf("write plist: %v", err)
 	}
 
-	calls := []string{}
-	serviceRunProcess = func(name string, args []string) error {
-		calls = append(calls, name+" "+strings.Join(args, " "))
-		if name == "launchctl" &&
-			slices.Equal(args, []string{"print", "gui/501/io.goodkind.demo"}) {
-			return nil
-		}
-
-		return errors.New("unexpected process")
-	}
-	serviceCurrentUserID = func() string {
-		return "501"
-	}
 	var stdout bytes.Buffer
 	options.Stdout = &stdout
 
-	err = InstallLaunchdService(options)
+	err = selfupdate.InstallLaunchdService(options)
 	if err != nil {
 		t.Fatalf("InstallLaunchdService() error: %v", err)
 	}
 
-	wantCalls := []string{"launchctl print gui/501/io.goodkind.demo"}
+	calls := readServiceCommands(t, commandLog)
+	wantCalls := []string{fmt.Sprintf("launchctl print gui/%d/io.goodkind.demo", os.Getuid())}
 	if !slices.Equal(calls, wantCalls) {
 		t.Fatalf("calls = %v, want %v", calls, wantCalls)
 	}
@@ -90,10 +80,10 @@ func TestInstallLaunchdServiceSkipsRestartWhenPlistUnchangedAndLoaded(t *testing
 }
 
 func TestInstallSystemdUserServiceRestartsWhenUnitChanged(t *testing.T) {
-	restoreServiceSeams(t)
+	commandLog := recordServiceCommands(t, "systemctl")
 	tempDir := t.TempDir()
 	unitPath := filepath.Join(tempDir, "demo.service")
-	options := SystemdUserServiceOptions{
+	options := selfupdate.SystemdUserServiceOptions{
 		Unit:          "demo.service",
 		ProgramPath:   "/usr/local/bin/demo",
 		Arguments:     []string{"serve"},
@@ -102,21 +92,17 @@ func TestInstallSystemdUserServiceRestartsWhenUnitChanged(t *testing.T) {
 		Documentation: "https://example.invalid/demo",
 		Restart:       "always",
 		RestartSec:    "5",
-		Environment:   []EnvironmentPair{{Name: "GK_MODE", Value: "test"}},
-	}
-	calls := []string{}
-	serviceRunProcess = func(name string, args []string) error {
-		calls = append(calls, name+" "+strings.Join(args, " "))
-		return nil
+		Environment:   []selfupdate.EnvironmentPair{{Name: "GK_MODE", Value: "test"}},
 	}
 	var stdout bytes.Buffer
 	options.Stdout = &stdout
 
-	err := InstallSystemdUserService(options)
+	err := selfupdate.InstallSystemdUserService(options)
 	if err != nil {
 		t.Fatalf("InstallSystemdUserService() error: %v", err)
 	}
 
+	calls := readServiceCommands(t, commandLog)
 	wantCalls := []string{
 		"systemctl --user daemon-reload",
 		"systemctl --user enable demo.service",
@@ -153,12 +139,12 @@ func TestInstallSystemdUserServiceRestartsWhenUnitChanged(t *testing.T) {
 }
 
 func TestParseEnvironmentPairs(t *testing.T) {
-	pairs, err := ParseEnvironmentPairs([]string{"GK_MODE=test", "EMPTY="})
+	pairs, err := selfupdate.ParseEnvironmentPairs([]string{"GK_MODE=test", "EMPTY="})
 	if err != nil {
 		t.Fatalf("ParseEnvironmentPairs() error: %v", err)
 	}
 
-	wantPairs := []EnvironmentPair{
+	wantPairs := []selfupdate.EnvironmentPair{
 		{Name: "GK_MODE", Value: "test"},
 		{Name: "EMPTY", Value: ""},
 	}
@@ -167,12 +153,31 @@ func TestParseEnvironmentPairs(t *testing.T) {
 	}
 }
 
-func restoreServiceSeams(t *testing.T) {
+func recordServiceCommands(t *testing.T, command string) string {
 	t.Helper()
-	originalRunProcess := serviceRunProcess
-	originalCurrentUserID := serviceCurrentUserID
-	t.Cleanup(func() {
-		serviceRunProcess = originalRunProcess
-		serviceCurrentUserID = originalCurrentUserID
-	})
+	dir := t.TempDir()
+	probe, err := os.ReadFile(filepath.Join("testdata", "record-service.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, command), probe, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	logPath := filepath.Join(dir, "commands")
+	t.Setenv("SELFUPDATE_TEST_SERVICE_LOG", logPath)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	return logPath
+}
+
+func readServiceCommands(t *testing.T, logPath string) []string {
+	t.Helper()
+	log, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return strings.Split(strings.TrimSuffix(string(log), "\n"), "\n")
 }

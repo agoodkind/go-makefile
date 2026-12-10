@@ -33,7 +33,10 @@ type prefixCase struct {
 	want []string
 }
 
-func mapLines(lines []string, transform func(string) string) []string {
+func mapLines(
+	lines []string,
+	transform func(string) string,
+) []string {
 	result := make([]string, len(lines))
 	for index, line := range lines {
 		result[index] = transform(line)

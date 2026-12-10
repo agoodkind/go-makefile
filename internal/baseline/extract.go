@@ -1,13 +1,14 @@
 package baseline
 
 import (
+	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 )
 
-// baselineFinding extracts the finding portion of a baseline line, stripping the
-// metadata marker. Blank and comment lines yield "". Path normalization here is
-// the leading-"../" strip only; a baseline row has no pwd or cwd prefix.
+// baselineFinding removes baseline metadata and leading parent paths.
+// It returns an empty string for blank lines and comments.
 func baselineFinding(line, label string) string {
 	if skipInput(line) {
 		return ""
@@ -15,8 +16,8 @@ func baselineFinding(line, label string) string {
 
 	finding := line
 	marker := "\t# " + label + ":"
-	if markerIndex := strings.Index(line, marker); markerIndex >= 0 {
-		finding = line[:markerIndex]
+	if before, _, ok := strings.Cut(line, marker); ok {
+		finding = before
 	}
 
 	return stripDotDot(finding)
@@ -32,16 +33,17 @@ func compileFilter(pattern string) (*regexp.Regexp, error) {
 
 	compiled, err := regexp.Compile(pattern)
 	if err != nil {
-		return nil, err
+		slog.Error("compile baseline filter", slog.String("pattern", pattern), slog.Any("err", err))
+
+		return nil, fmt.Errorf("compile baseline filter %q: %w", pattern, err)
 	}
 
 	return compiled, nil
 }
 
-// baselineKeySet reproduces go_mk_baseline_findings followed by go_mk_keyize_file
-// for one baseline: extract findings, drop excluded rows (grep -Ev), keep scoped
-// rows (grep -E), then reduce to the deduplicated key set. The returned set is
-// what the statistics compare before and after a rewrite.
+// baselineKeySet extracts findings, applies the exclusion and scope
+// filters, and deduplicates the remaining keys. The statistics compare this
+// set before and after a rewrite.
 func baselineKeySet(
 	baselineLines []string,
 	label string,
@@ -80,10 +82,8 @@ func baselineKeySet(
 	return keys, nil
 }
 
-// findingKeyList returns the key for every raw finding line, preserving
-// duplicates and order, mirroring keyize without the sort -u dedup. Callers that
-// need a set deduplicate themselves; callers that count covered findings keep
-// the per-line view.
+// findingKeyList returns one key per raw finding. The list preserves
+// order and duplicates.
 func findingKeyList(findingsLines []string) []string {
 	keys := make([]string, 0, len(findingsLines))
 	for _, line := range findingsLines {

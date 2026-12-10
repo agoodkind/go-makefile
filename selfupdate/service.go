@@ -2,7 +2,9 @@ package selfupdate
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -12,6 +14,20 @@ import (
 	"strconv"
 	"strings"
 )
+
+var (
+	errServiceNewline            = errors.New("must not contain newlines")
+	errInvalidServiceEnvironment = errors.New("environment entries must be KEY=VALUE")
+	errMissingLaunchdLabel       = errors.New("launchd-service: label is required")
+	errMissingLaunchdProgram     = errors.New("launchd-service: program path is required")
+	errMissingLaunchdPlist       = errors.New("launchd-service: plist path is required")
+	errMissingLaunchdLog         = errors.New("launchd-service: log path is required")
+	errMissingSystemdUnit        = errors.New("systemd-user-service: unit is required")
+	errMissingSystemdProgram     = errors.New("systemd-user-service: program path is required")
+	errMissingSystemdUnitPath    = errors.New("systemd-user-service: unit path is required")
+)
+
+const systemctlUserFlag = "--user"
 
 // EnvironmentPair is one KEY=VALUE entry for a launchd plist or systemd unit.
 type EnvironmentPair struct {
@@ -54,14 +70,18 @@ var (
 	}
 )
 
-// ParseEnvironmentPairs parses KEY=VALUE strings into service environment pairs.
+// ParseEnvironmentPairs parses service environment settings.
+//
+// Each entry needs a key and a value separated by an equals sign.
+//
+//	environment, err := ParseEnvironmentPairs([]string{"LOG_LEVEL=info"})
 func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 	pairs := make([]EnvironmentPair, 0, len(entries))
 	for _, entry := range entries {
 		key, value, ok := strings.Cut(entry, "=")
 		key = strings.TrimSpace(key)
 		if !ok || key == "" {
-			return nil, fmt.Errorf("environment entries must be KEY=VALUE")
+			return nil, errInvalidServiceEnvironment
 		}
 
 		pairs = append(pairs, EnvironmentPair{Name: key, Value: value})
@@ -70,7 +90,11 @@ func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 	return pairs, nil
 }
 
-// InstallLaunchdService renders, installs, and loads a launchd user service.
+// InstallLaunchdService installs a launchd user service.
+//
+// It renders the property list and loads the service with launchctl.
+//
+//	err := InstallLaunchdService(options)
 func InstallLaunchdService(options LaunchdServiceOptions) error {
 	slog.Info(
 		"install launchd service",
@@ -88,20 +112,28 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 
 	stdout := serviceStdout(options.Stdout)
 	if err := os.MkdirAll(filepath.Dir(options.PlistPath), 0o755); err != nil {
-		return err
+		slog.Warn("launchd plist directory creation failed", "path", options.PlistPath, "err", err)
+
+		return fmt.Errorf("create launchd plist directory: %w", err)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(options.LogPath), 0o755); err != nil {
-		return err
+		slog.Warn("launchd log directory creation failed", "path", options.LogPath, "err", err)
+
+		return fmt.Errorf("create launchd log directory: %w", err)
 	}
 
 	logFile, err := os.OpenFile(options.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return err
+		slog.Warn("launchd log open failed", "path", options.LogPath, "err", err)
+
+		return fmt.Errorf("open launchd log: %w", err)
 	}
 
 	if err := logFile.Close(); err != nil {
-		return err
+		slog.Warn("launchd log close failed", "path", options.LogPath, "err", err)
+
+		return fmt.Errorf("close launchd log: %w", err)
 	}
 
 	tempPath, cleanup, err := writeServiceTempFile(options.PlistPath, rendered)
@@ -127,7 +159,9 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 	}
 
 	if err := os.Rename(tempPath, options.PlistPath); err != nil {
-		return err
+		slog.Warn("launchd plist replacement failed", "path", options.PlistPath, "err", err)
+
+		return fmt.Errorf("install launchd plist: %w", err)
 	}
 
 	_ = serviceRunProcess("launchctl", []string{"bootout", domain, options.PlistPath})
@@ -144,7 +178,11 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 	return nil
 }
 
-// InstallSystemdUserService renders, installs, enables, and restarts a user unit.
+// InstallSystemdUserService installs a systemd user unit.
+//
+// It renders the unit and invokes systemctl to enable or restart the service.
+//
+//	err := InstallSystemdUserService(options)
 func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 	slog.Info(
 		"install systemd user service",
@@ -162,7 +200,9 @@ func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 
 	stdout := serviceStdout(options.Stdout)
 	if err := os.MkdirAll(filepath.Dir(options.UnitPath), 0o755); err != nil {
-		return err
+		slog.Warn("systemd unit directory creation failed", "path", options.UnitPath, "err", err)
+
+		return fmt.Errorf("create systemd unit directory: %w", err)
 	}
 
 	tempPath, cleanup, err := writeServiceTempFile(options.UnitPath, rendered)
@@ -182,23 +222,28 @@ func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 	}
 
 	if err := os.Rename(tempPath, options.UnitPath); err != nil {
-		return err
-	}
+		slog.Warn("systemd unit replacement failed", "path", options.UnitPath, "err", err)
 
-	if err := serviceRunProcess("systemctl", []string{"--user", "daemon-reload"}); err != nil {
-		return err
+		return fmt.Errorf("install systemd unit: %w", err)
 	}
 
 	if err := serviceRunProcess(
 		"systemctl",
-		[]string{"--user", "enable", options.Unit},
+		[]string{systemctlUserFlag, "daemon-reload"},
 	); err != nil {
 		return err
 	}
 
 	if err := serviceRunProcess(
 		"systemctl",
-		[]string{"--user", "restart", options.Unit},
+		[]string{systemctlUserFlag, "enable", options.Unit},
+	); err != nil {
+		return err
+	}
+
+	if err := serviceRunProcess(
+		"systemctl",
+		[]string{systemctlUserFlag, "restart", options.Unit},
 	); err != nil {
 		return err
 	}
@@ -209,7 +254,12 @@ func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 	return nil
 }
 
-// RenderLaunchdPlist renders the launchd plist installed by InstallLaunchdService.
+// RenderLaunchdPlist renders a launchd property list.
+//
+// It represents the executable, arguments, and environment supplied by the
+// caller.
+//
+//	plist, err := RenderLaunchdPlist(options)
 func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err
@@ -248,7 +298,12 @@ func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 	return builder.String(), nil
 }
 
-// RenderSystemdUserUnit renders the unit installed by InstallSystemdUserService.
+// RenderSystemdUserUnit renders a systemd user unit.
+//
+// It represents the executable, arguments, and environment supplied by the
+// caller.
+//
+//	unit, err := RenderSystemdUserUnit(options)
 func RenderSystemdUserUnit(options SystemdUserServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err
@@ -266,7 +321,10 @@ func RenderSystemdUserUnit(options SystemdUserServiceOptions) (string, error) {
 		{"restart-sec", options.RestartSec},
 	} {
 		if strings.ContainsAny(field.value, "\r\n") {
-			return "", fmt.Errorf("systemd-user-service: %s must not contain newlines", field.name)
+			err := fmt.Errorf("systemd-user-service: %s %w", field.name, errServiceNewline)
+			slog.Warn("systemd unit field rejected", "field", field.name, "err", err)
+
+			return "", err
 		}
 	}
 
@@ -301,19 +359,19 @@ func RenderSystemdUserUnit(options SystemdUserServiceOptions) (string, error) {
 
 func validateLaunchdServiceOptions(options LaunchdServiceOptions) error {
 	if strings.TrimSpace(options.Label) == "" {
-		return fmt.Errorf("launchd-service: label is required")
+		return errMissingLaunchdLabel
 	}
 
 	if strings.TrimSpace(options.ProgramPath) == "" {
-		return fmt.Errorf("launchd-service: program path is required")
+		return errMissingLaunchdProgram
 	}
 
 	if strings.TrimSpace(options.PlistPath) == "" {
-		return fmt.Errorf("launchd-service: plist path is required")
+		return errMissingLaunchdPlist
 	}
 
 	if strings.TrimSpace(options.LogPath) == "" {
-		return fmt.Errorf("launchd-service: log path is required")
+		return errMissingLaunchdLog
 	}
 
 	return validateEnvironmentPairs(options.Environment)
@@ -321,15 +379,15 @@ func validateLaunchdServiceOptions(options LaunchdServiceOptions) error {
 
 func validateSystemdUserServiceOptions(options SystemdUserServiceOptions) error {
 	if strings.TrimSpace(options.Unit) == "" {
-		return fmt.Errorf("systemd-user-service: unit is required")
+		return errMissingSystemdUnit
 	}
 
 	if strings.TrimSpace(options.ProgramPath) == "" {
-		return fmt.Errorf("systemd-user-service: program path is required")
+		return errMissingSystemdProgram
 	}
 
 	if strings.TrimSpace(options.UnitPath) == "" {
-		return fmt.Errorf("systemd-user-service: unit path is required")
+		return errMissingSystemdUnitPath
 	}
 
 	return validateEnvironmentPairs(options.Environment)
@@ -338,7 +396,7 @@ func validateSystemdUserServiceOptions(options SystemdUserServiceOptions) error 
 func validateEnvironmentPairs(pairs []EnvironmentPair) error {
 	for _, pair := range pairs {
 		if strings.TrimSpace(pair.Name) == "" || strings.Contains(pair.Name, "=") {
-			return fmt.Errorf("environment entries must be KEY=VALUE")
+			return errInvalidServiceEnvironment
 		}
 	}
 
@@ -347,11 +405,13 @@ func validateEnvironmentPairs(pairs []EnvironmentPair) error {
 
 func launchdServiceLoaded(domain string, label string) bool {
 	err := serviceRunProcess("launchctl", []string{"print", domain + "/" + label})
+
 	return err == nil
 }
 
 func systemdUserServiceActive(unit string) bool {
-	err := serviceRunProcess("systemctl", []string{"--user", "is-active", unit})
+	err := serviceRunProcess("systemctl", []string{systemctlUserFlag, "is-active", unit})
+
 	return err == nil
 }
 
@@ -359,7 +419,9 @@ func writeServiceTempFile(path string, content string) (string, func(), error) {
 	slog.Info("install service write temp file", slog.String("path", path))
 	temporary, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
-		return "", func() {}, err
+		slog.Warn("service temp file creation failed", "path", path, "err", err)
+
+		return "", func() {}, fmt.Errorf("create service temp file: %w", err)
 	}
 
 	temporaryPath := temporary.Name()
@@ -370,17 +432,25 @@ func writeServiceTempFile(path string, content string) (string, func(), error) {
 		_ = temporary.Close()
 		cleanup()
 
-		return "", func() {}, err
+		slog.Warn("service temp file write failed", "path", temporaryPath, "err", err)
+
+		return "", func() {}, fmt.Errorf("write service temp file: %w", err)
 	}
 
 	if err := temporary.Close(); err != nil {
 		cleanup()
-		return "", func() {}, err
+
+		slog.Warn("service temp file close failed", "path", temporaryPath, "err", err)
+
+		return "", func() {}, fmt.Errorf("close service temp file: %w", err)
 	}
 
 	if err := os.Chmod(temporaryPath, 0o644); err != nil {
 		cleanup()
-		return "", func() {}, err
+
+		slog.Warn("service temp file chmod failed", "path", temporaryPath, "err", err)
+
+		return "", func() {}, fmt.Errorf("set service temp file permissions: %w", err)
 	}
 
 	return temporaryPath, cleanup, nil
@@ -417,6 +487,7 @@ func writePlistKeyBool(builder *strings.Builder, key string, value bool) {
 	builder.WriteString("    <key>" + xmlEscape(key) + "</key>\n")
 	if value {
 		builder.WriteString("    <true/>\n")
+
 		return
 	}
 
@@ -465,7 +536,7 @@ func systemdQuoteCommandPart(value string) string {
 
 func runServiceProcess(name string, args []string) error {
 	slog.Info("install service run process", slog.String("name", name), slog.Any("args", args))
-	command := exec.Command(name, args...)
+	command := exec.CommandContext(context.Background(), name, args...)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		slog.Warn(
@@ -475,6 +546,7 @@ func runServiceProcess(name string, args []string) error {
 			slog.String("output", strings.TrimSpace(string(output))),
 			slog.Any("err", err),
 		)
+
 		return fmt.Errorf(
 			"%s %s failed: %w: %s",
 			name,

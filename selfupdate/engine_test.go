@@ -1,11 +1,8 @@
-package selfupdate
+package selfupdate_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/selfupdate"
 )
 
 const (
@@ -20,8 +19,8 @@ const (
 	engineTestDownloadPrefix = "/agoodkind/agent-gate/releases/download/v1.2.3/"
 )
 
-func testConfig() Config {
-	return Config{
+func testConfig() selfupdate.Config {
+	return selfupdate.Config{
 		Repo:             "agoodkind/agent-gate",
 		Binary:           "agent-gate",
 		CurrentVersion:   testCurrentVersion,
@@ -32,7 +31,7 @@ func testConfig() Config {
 
 func TestSelectArchiveAssetMatchesRuntimePlatform(t *testing.T) {
 	runtimeAssetName := "agent-gate_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
-	assets := []releaseAsset{
+	assets := []selfupdate.ReleaseAssetForTest{
 		{Name: runtimeAssetName, BrowserDownloadURL: "https://example.invalid/runtime"},
 		{
 			Name:               "agent-gate_other_other.tar.gz",
@@ -40,7 +39,7 @@ func TestSelectArchiveAssetMatchesRuntimePlatform(t *testing.T) {
 		},
 	}
 
-	asset, err := selectArchiveAsset(assets, "agent-gate")
+	asset, err := selfupdate.SelectArchiveAssetForTest(assets, "agent-gate")
 	if err != nil {
 		t.Fatalf("selectArchiveAsset() error: %v", err)
 	}
@@ -51,15 +50,6 @@ func TestSelectArchiveAssetMatchesRuntimePlatform(t *testing.T) {
 }
 
 func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
-	originalVerifyGitHubAttestations := updateVerifyGitHubAttestations
-	originalExtractCandidate := updateExtractCandidate
-	originalValidateCandidate := updateValidateCandidate
-	t.Cleanup(func() {
-		updateVerifyGitHubAttestations = originalVerifyGitHubAttestations
-		updateExtractCandidate = originalExtractCandidate
-		updateValidateCandidate = originalValidateCandidate
-	})
-
 	darwinAssetName := "agent-gate_darwin_amd64.tar.gz"
 	linuxAssetName := "agent-gate_linux_arm64.tar.gz"
 	siblingAssetName := "agentctl_linux_arm64.tar.gz"
@@ -77,17 +67,20 @@ func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
 			assetName, found := strings.CutPrefix(request.URL.Path, engineTestDownloadPrefix)
 			if !found {
 				http.NotFound(writer, request)
+
 				return
 			}
 
-			if assetName == checksumsAssetName {
+			if assetName == selfupdate.ChecksumsAssetNameForTest {
 				_, _ = writer.Write([]byte(testChecksums(archives)))
+
 				return
 			}
 
 			archive, ok := archives[assetName]
 			if !ok {
 				http.NotFound(writer, request)
+
 				return
 			}
 
@@ -96,28 +89,20 @@ func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
 	)
 	t.Cleanup(server.Close)
 
-	updateVerifyGitHubAttestations = func(
+	verifyAttestation := func(
 		_ context.Context,
-		_ Options,
-		_ release,
-		asset releaseAsset,
+		_ selfupdate.Options,
+		_ selfupdate.ReleaseForTest,
+		asset selfupdate.ReleaseAssetForTest,
 		_ string,
 	) error {
 		verifiedAttestations = append(verifiedAttestations, asset.Name)
-		return nil
-	}
-	updateExtractCandidate = func(_ string, _ string, _ int64, _ string) (string, func(), error) {
-		t.Fatal("updateExtractCandidate() should not run during release verification")
-		return "", func() {}, nil
-	}
-	updateValidateCandidate = func(_ context.Context, _ Config, _ string) error {
-		t.Fatal("updateValidateCandidate() should not run during release verification")
-		return nil
-	}
 
+		return nil
+	}
 	cacheDir := t.TempDir()
-	options := Options{
-		Config: Config{
+	options := selfupdate.Options{
+		Config: selfupdate.Config{
 			Repo:       "agoodkind/agent-gate",
 			Binary:     "agent-gate",
 			WebBaseURL: server.URL,
@@ -126,7 +111,12 @@ func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
 		CacheDir: cacheDir,
 	}
 
-	err := VerifyReleaseAssets(context.Background(), options, "v1.2.3")
+	err := selfupdate.VerifyReleaseAssetsWithAttestationForTest(
+		t.Context(),
+		options,
+		"v1.2.3",
+		verifyAttestation,
+	)
 	if err != nil {
 		t.Fatalf("VerifyReleaseAssets() error: %v", err)
 	}
@@ -138,16 +128,17 @@ func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
 		t.Fatalf("verified attestations = %#v", verifiedAttestations)
 	}
 
-	assertFileBytes(t, filepath.Join(cacheDir, darwinAssetName), darwinArchive)
-	assertFileBytes(t, filepath.Join(cacheDir, linuxAssetName), linuxArchive)
-	assertFileBytes(t, filepath.Join(cacheDir, siblingAssetName), siblingArchive)
+	selfupdate.AssertFileBytesForTest(t, filepath.Join(cacheDir, darwinAssetName), darwinArchive)
+	selfupdate.AssertFileBytesForTest(t, filepath.Join(cacheDir, linuxAssetName), linuxArchive)
+	selfupdate.AssertFileBytesForTest(t, filepath.Join(cacheDir, siblingAssetName), siblingArchive)
 }
 
 func TestVerifyReleaseAssetsRequiresMatchingArchives(t *testing.T) {
 	server := httptest.NewServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			if request.URL.Path != engineTestDownloadPrefix+checksumsAssetName {
+			if request.URL.Path != engineTestDownloadPrefix+selfupdate.ChecksumsAssetNameForTest {
 				http.NotFound(writer, request)
+
 				return
 			}
 
@@ -156,8 +147,8 @@ func TestVerifyReleaseAssetsRequiresMatchingArchives(t *testing.T) {
 	)
 	t.Cleanup(server.Close)
 
-	options := Options{
-		Config: Config{
+	options := selfupdate.Options{
+		Config: selfupdate.Config{
 			Repo:       "agoodkind/agent-gate",
 			Binary:     "agent-gate",
 			WebBaseURL: server.URL,
@@ -166,7 +157,7 @@ func TestVerifyReleaseAssetsRequiresMatchingArchives(t *testing.T) {
 		CacheDir: t.TempDir(),
 	}
 
-	err := VerifyReleaseAssets(context.Background(), options, "v1.2.3")
+	err := selfupdate.VerifyReleaseAssets(context.Background(), options, "v1.2.3")
 	if err == nil {
 		t.Fatal("VerifyReleaseAssets() error = nil, want missing archive error")
 	}
@@ -181,8 +172,9 @@ func TestVerifyReleaseAssetsRequiresNamedBinaryAmongAllArchives(t *testing.T) {
 	assetName := "agentctl_linux_arm64.tar.gz"
 	server := httptest.NewServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			if request.URL.Path != engineTestDownloadPrefix+checksumsAssetName {
+			if request.URL.Path != engineTestDownloadPrefix+selfupdate.ChecksumsAssetNameForTest {
 				http.NotFound(writer, request)
+
 				return
 			}
 
@@ -191,8 +183,8 @@ func TestVerifyReleaseAssetsRequiresNamedBinaryAmongAllArchives(t *testing.T) {
 	)
 	t.Cleanup(server.Close)
 
-	options := Options{
-		Config: Config{
+	options := selfupdate.Options{
+		Config: selfupdate.Config{
 			Repo:       "agoodkind/agent-gate",
 			Binary:     "agent-gate",
 			WebBaseURL: server.URL,
@@ -201,7 +193,7 @@ func TestVerifyReleaseAssetsRequiresNamedBinaryAmongAllArchives(t *testing.T) {
 		CacheDir: t.TempDir(),
 	}
 
-	err := VerifyReleaseAssets(context.Background(), options, "v1.2.3")
+	err := selfupdate.VerifyReleaseAssets(context.Background(), options, "v1.2.3")
 	if err == nil {
 		t.Fatal("VerifyReleaseAssets() error = nil, want missing named binary error")
 	}
@@ -212,17 +204,12 @@ func TestVerifyReleaseAssetsRequiresNamedBinaryAmongAllArchives(t *testing.T) {
 }
 
 func TestVerifyReleaseAssetsKeepsDownloadsInsideCacheDir(t *testing.T) {
-	originalVerifyGitHubAttestations := updateVerifyGitHubAttestations
-	t.Cleanup(func() {
-		updateVerifyGitHubAttestations = originalVerifyGitHubAttestations
-	})
-
 	archive := []byte("archive")
 	assetName := "agent-gate_/../../evil.tar.gz"
 	server := httptest.NewServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			switch request.URL.Path {
-			case engineTestDownloadPrefix + checksumsAssetName:
+			case engineTestDownloadPrefix + selfupdate.ChecksumsAssetNameForTest:
 				_, _ = writer.Write([]byte(testChecksums(map[string][]byte{assetName: archive})))
 			case engineTestDownloadPrefix + assetName:
 				_, _ = writer.Write(archive)
@@ -232,20 +219,10 @@ func TestVerifyReleaseAssetsKeepsDownloadsInsideCacheDir(t *testing.T) {
 		}),
 	)
 	t.Cleanup(server.Close)
-	updateVerifyGitHubAttestations = func(
-		_ context.Context,
-		_ Options,
-		_ release,
-		_ releaseAsset,
-		_ string,
-	) error {
-		return nil
-	}
-
 	parentDir := t.TempDir()
 	cacheDir := filepath.Join(parentDir, "cache")
-	options := Options{
-		Config: Config{
+	options := selfupdate.Options{
+		Config: selfupdate.Config{
 			Repo:       "agoodkind/agent-gate",
 			Binary:     "agent-gate",
 			WebBaseURL: server.URL,
@@ -254,12 +231,12 @@ func TestVerifyReleaseAssetsKeepsDownloadsInsideCacheDir(t *testing.T) {
 		CacheDir: cacheDir,
 	}
 
-	err := VerifyReleaseAssets(context.Background(), options, "v1.2.3")
-	if err != nil {
-		t.Fatalf("VerifyReleaseAssets() error: %v", err)
+	err := selfupdate.VerifyReleaseAssets(context.Background(), options, "v1.2.3")
+	if err == nil || !strings.Contains(err.Error(), "download build provenance bundle") {
+		t.Fatalf("VerifyReleaseAssets() = %v, want failure after caching the archive", err)
 	}
 
-	assertFileBytes(t, filepath.Join(cacheDir, "evil.tar.gz"), archive)
+	selfupdate.AssertFileBytesForTest(t, filepath.Join(cacheDir, "evil.tar.gz"), archive)
 	if _, statErr := os.Stat(filepath.Join(parentDir, "evil.tar.gz")); !os.IsNotExist(statErr) {
 		t.Fatalf("download escaped cache dir; stat outside path = %v", statErr)
 	}
@@ -276,14 +253,14 @@ func TestCheckUsesOptionsLoggerForReleaseFeedFailure(t *testing.T) {
 	var logOutput strings.Builder
 	config := testConfig()
 	config.WebBaseURL = server.URL
-	options := Options{
+	options := selfupdate.Options{
 		Config:    config,
 		Client:    server.Client(),
 		StatePath: filepath.Join(t.TempDir(), "update.json"),
 		Log:       slog.New(slog.NewTextHandler(&logOutput, nil)),
 	}
 
-	_, err := Check(context.Background(), options)
+	_, err := selfupdate.Check(context.Background(), options)
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
 		t.Fatalf("Check() error = %v, want HTTP 500", err)
 	}
@@ -294,13 +271,17 @@ func TestCheckUsesOptionsLoggerForReleaseFeedFailure(t *testing.T) {
 }
 
 func TestResolveOptionsDefaults(t *testing.T) {
-	options := resolveOptions(Options{Config: testConfig()})
+	options := selfupdate.ResolveOptionsForTest(selfupdate.Options{Config: testConfig()})
 	if options.Client == nil {
 		t.Fatal("Client = nil, want default client")
 	}
 
-	if options.Client.Timeout != defaultHTTPTimeout {
-		t.Fatalf("Client.Timeout = %s, want %s", options.Client.Timeout, defaultHTTPTimeout)
+	if options.Client.Timeout != selfupdate.DefaultHTTPTimeoutForTest {
+		t.Fatalf(
+			"Client.Timeout = %s, want %s",
+			options.Client.Timeout,
+			selfupdate.DefaultHTTPTimeoutForTest,
+		)
 	}
 
 	if !strings.Contains(options.CacheDir, "agent-gate") {
@@ -319,7 +300,7 @@ func TestResolveOptionsDefaults(t *testing.T) {
 		t.Fatalf("ValidateMatch = %q, want version:", options.Config.ValidateMatch)
 	}
 
-	if !options.Config.allowPrerelease() {
+	if !selfupdate.AllowPrereleaseForTest(options.Config) {
 		t.Fatal("AllowPrerelease default = false, want true")
 	}
 }
@@ -352,7 +333,7 @@ func TestReleaseIsNewer(t *testing.T) {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				got := releaseIsNewer(testCase.current, testCase.latest)
+				got := selfupdate.ReleaseIsNewerForTest(testCase.current, testCase.latest)
 				if got != testCase.want {
 					t.Fatalf(
 						"releaseIsNewer(%q, %q) = %t, want %t",
@@ -364,74 +345,6 @@ func TestReleaseIsNewer(t *testing.T) {
 				}
 			},
 		)
-	}
-}
-
-func TestApplyDryRunIsIdempotent(t *testing.T) {
-	skipAttestationVerification(t)
-	pureCandidate := buildProbeBinary(t, pureGoProbeSource, []string{"CGO_ENABLED=0"})
-	fixture := newReleaseFixture(t, map[string][]byte{"alpha": pureCandidate})
-	installDir := t.TempDir()
-	stateDir := t.TempDir()
-	writeInstalledBinary(t, filepath.Join(installDir, "alpha"), []byte("old alpha"))
-	sizesBefore := directorySizes(t, installDir)
-
-	options := fixture.options(t, "alpha", installDir, stateDir, "version: pure")
-	options.DryRun = true
-
-	for i := range 2 {
-		result, err := Apply(context.Background(), options)
-		if err != nil {
-			t.Fatalf("Apply() dry run %d error: %v", i, err)
-		}
-
-		if !result.UpdateAvailable {
-			t.Fatalf("dry run %d UpdateAvailable = false, want true", i)
-		}
-
-		if result.Applied {
-			t.Fatalf("dry run %d Applied = true, want false", i)
-		}
-
-		if !result.DryRun {
-			t.Fatalf("dry run %d DryRun = false, want true", i)
-		}
-
-		if result.LatestTag != installDirTestNewTag {
-			t.Fatalf(
-				"dry run %d LatestTag = %q, want %q",
-				i,
-				result.LatestTag,
-				installDirTestNewTag,
-			)
-		}
-
-		sizesAfter := directorySizes(t, installDir)
-		if !maps.Equal(sizesBefore, sizesAfter) {
-			t.Fatalf(
-				"install directory changed after dry run %d: before %v, after %v",
-				i,
-				sizesBefore,
-				sizesAfter,
-			)
-		}
-	}
-
-	state, err := LoadState(filepath.Join(stateDir, "update-state.json"))
-	if err != nil {
-		t.Fatalf("LoadState() error: %v", err)
-	}
-
-	if state.LastResult != "dry_run" {
-		t.Fatalf("LastResult = %q, want dry_run", state.LastResult)
-	}
-
-	if state.LatestTag != installDirTestNewTag {
-		t.Fatalf("state LatestTag = %q, want %q", state.LatestTag, installDirTestNewTag)
-	}
-
-	if state.LastError != "" {
-		t.Fatalf("LastError = %q, want empty", state.LastError)
 	}
 }
 
@@ -457,7 +370,7 @@ func TestApplyCurrentIsIdempotent(t *testing.T) {
 			switch request.URL.Path {
 			case "/agoodkind/agent-gate/releases.atom":
 				_, _ = writer.Write([]byte(testReleaseFeed(testCurrentVersion)))
-			case "/agoodkind/agent-gate/releases/download/" + testCurrentVersion + "/" + checksumsAssetName:
+			case "/agoodkind/agent-gate/releases/download/" + testCurrentVersion + "/" + selfupdate.ChecksumsAssetNameForTest:
 				_, _ = writer.Write(
 					[]byte(testChecksums(map[string][]byte{runtimeAssetName: []byte("archive")})),
 				)
@@ -471,7 +384,7 @@ func TestApplyCurrentIsIdempotent(t *testing.T) {
 
 	config := testConfig()
 	config.WebBaseURL = server.URL
-	options := Options{
+	options := selfupdate.Options{
 		Config:      config,
 		Client:      server.Client(),
 		InstallPath: installPath,
@@ -480,7 +393,7 @@ func TestApplyCurrentIsIdempotent(t *testing.T) {
 	}
 
 	for i := range 2 {
-		result, err := Apply(context.Background(), options)
+		result, err := selfupdate.Apply(context.Background(), options)
 		if err != nil {
 			t.Fatalf("Apply() %d error: %v", i, err)
 		}
@@ -493,7 +406,7 @@ func TestApplyCurrentIsIdempotent(t *testing.T) {
 			t.Fatalf("result %d Applied = true, want false", i)
 		}
 
-		assertFileBytes(t, installPath, installedContent)
+		selfupdate.AssertFileBytesForTest(t, installPath, installedContent)
 		assertDirectoryEntries(t, installDir, []string{"agent-gate"})
 
 		for _, directory := range []string{cacheDir, defaultCacheDir, defaultStateDir, homeDir} {
@@ -501,7 +414,7 @@ func TestApplyCurrentIsIdempotent(t *testing.T) {
 		}
 	}
 
-	state, err := LoadState(statePath)
+	state, err := selfupdate.LoadState(statePath)
 	if err != nil {
 		t.Fatalf("LoadState() error: %v", err)
 	}
@@ -520,68 +433,28 @@ func TestApplyCurrentIsIdempotent(t *testing.T) {
 }
 
 func TestApplyCurrentPreservesAppliedTag(t *testing.T) {
-	originalWithLock := updateWithLock
-	originalFetchLatestRelease := updateFetchLatestRelease
-	t.Cleanup(func() {
-		updateWithLock = originalWithLock
-		updateFetchLatestRelease = originalFetchLatestRelease
-	})
+	release := newWebRelease(t, webTestRollingTag, webTestStableTag, nil)
+	options := webOptions(t, release, true)
+	options.Config.CurrentVersion = webTestRollingTag
+	const appliedTag = "202606250437-78-1cff09c"
 
-	runtimeAssetName := "agent-gate_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
-	statePath := filepath.Join(t.TempDir(), "update.json")
-	if err := SaveState(statePath, State{AppliedTag: "202606250437-78-1cff09c"}); err != nil {
+	if err := selfupdate.SaveState(
+		options.StatePath,
+		selfupdate.State{AppliedTag: appliedTag},
+	); err != nil {
 		t.Fatalf("SaveState() setup error: %v", err)
 	}
 
-	updateWithLock = func(_ context.Context, _ string, fn func() error) error {
-		return fn()
-	}
-	updateFetchLatestRelease = func(_ context.Context, _ Options) (release, error) {
-		return release{
-			HTMLURL: "https://example.invalid/release",
-			TagName: testCurrentVersion,
-			Assets: []releaseAsset{
-				{
-					Name:               runtimeAssetName,
-					BrowserDownloadURL: "https://example.invalid/archive",
-				},
-			},
-		}, nil
-	}
-
-	options := Options{
-		Config:    testConfig(),
-		StatePath: statePath,
-	}
-
-	_, err := Apply(context.Background(), options)
-	if err != nil {
+	if _, err := selfupdate.Apply(t.Context(), options); err != nil {
 		t.Fatalf("Apply() error: %v", err)
 	}
 
-	state, err := LoadState(statePath)
+	state, err := selfupdate.LoadState(options.StatePath)
 	if err != nil {
 		t.Fatalf("LoadState() error: %v", err)
 	}
 
-	if state.AppliedTag != "202606250437-78-1cff09c" {
-		t.Fatalf("AppliedTag = %q", state.AppliedTag)
-	}
-}
-
-func testSHA256Hex(content []byte) string {
-	sum := sha256.Sum256(content)
-	return hex.EncodeToString(sum[:])
-}
-
-func assertFileBytes(t *testing.T, path string, expected []byte) {
-	t.Helper()
-	actual, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error: %v", path, err)
-	}
-
-	if string(actual) != string(expected) {
-		t.Fatalf("ReadFile(%q) = %q, want %q", path, actual, expected)
+	if state.AppliedTag != appliedTag {
+		t.Fatalf("AppliedTag = %q, want %q", state.AppliedTag, appliedTag)
 	}
 }

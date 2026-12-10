@@ -1,6 +1,7 @@
 package notice
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -17,26 +18,27 @@ var errMissingGitOperation = errors.New("notice history requires a Git operation
 //
 // Historical source preparation starts with:
 //
-//	HistoryGit(directory, []string{"checkout", "--detach", revision})
-func HistoryGit(directory string, args []string) error {
+//	HistoryGit(ctx, directory, []string{"checkout", "--detach", revision})
+func HistoryGit(ctx context.Context, directory string, args []string) error {
 	if len(args) == 0 {
 		return errMissingGitOperation
 	}
 
-	slog.Info("notice history git", slog.String("operation", args[0]))
-	command := exec.Command("git", args...)
+	slog.InfoContext(ctx, "notice history git", slog.String("operation", args[0]))
+	command := exec.CommandContext(ctx, "git", args...)
 	command.Dir = directory
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	if err := command.Run(); err != nil {
 		wrapped := fmt.Errorf("notice history git %s: %w", args[0], err)
-		slog.Error("notice history git failed", slog.Any("err", wrapped))
+		slog.ErrorContext(ctx, "notice history git failed", slog.Any("err", wrapped))
 
 		return wrapped
 	}
 
 	if args[0] == "checkout" {
 		return HistoryGit(
+			ctx,
 			directory,
 			[]string{"submodule", "update", "--init", "--recursive", "--checkout"},
 		)

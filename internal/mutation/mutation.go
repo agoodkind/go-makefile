@@ -8,6 +8,7 @@ package mutation
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -39,8 +40,9 @@ type reportMutation struct {
 
 // PackageReport is the report of one package directory.
 type PackageReport struct {
-	Package string `json:"package"`
 	Report
+
+	Package string `json:"package"`
 }
 
 // Summary totals the reports of one run.
@@ -54,12 +56,17 @@ type Summary struct {
 	Total      int             `json:"mutants_total"`
 }
 
-// ParseReport decodes one gremlins JSON report and counts the timed-out mutants
-// from the per-file mutant list.
+// ParseReport decodes one gremlins JSON report.
+//
+// It counts timed-out mutants using the per-file lists in the report.
+//
+//	report, err := ParseReport(data)
 func ParseReport(data []byte) (Report, error) {
 	var report Report
 	if err := json.Unmarshal(data, &report); err != nil {
-		return Report{}, err
+		slog.Error("decode mutation report", slog.Any("err", err))
+
+		return Report{}, fmt.Errorf("decode mutation report: %w", err)
 	}
 
 	if len(report.Files) == 0 {
@@ -68,7 +75,9 @@ func ParseReport(data []byte) (Report, error) {
 
 	var files []reportFile
 	if err := json.Unmarshal(report.Files, &files); err != nil {
-		return Report{}, err
+		slog.Error("decode mutation report files", slog.Any("err", err))
+
+		return Report{}, fmt.Errorf("decode mutation report files: %w", err)
 	}
 
 	report.MutantsTimedOut = 0
@@ -84,9 +93,21 @@ func ParseReport(data []byte) (Report, error) {
 	return report, nil
 }
 
-// Summarize totals the package reports in order.
+// Summarize combines mutation results across packages.
+//
+// It preserves report order and totals the package counts.
+//
+//	summary := Summarize(reports)
 func Summarize(reports []PackageReport) Summary {
-	summary := Summary{Packages: reports}
+	summary := Summary{
+		Packages:   reports,
+		Killed:     0,
+		Lived:      0,
+		NotCovered: 0,
+		NotViable:  0,
+		TimedOut:   0,
+		Total:      0,
+	}
 	for _, report := range reports {
 		summary.Killed += report.MutantsKilled
 		summary.Lived += report.MutantsLived
@@ -99,9 +120,12 @@ func Summarize(reports []PackageReport) Summary {
 	return summary
 }
 
-// Score returns the percentage of covered mutants that the tests killed:
-// killed / (killed + lived). The second result is false when the run has no
-// covered mutant, and the score is then undefined.
+// Score reports the percentage of covered mutants the tests killed.
+//
+// It returns false for the validity result when the run has zero covered
+// mutants.
+//
+//	score, valid := summary.Score()
 func (summary Summary) Score() (float64, bool) {
 	return score(summary.Killed, summary.Lived)
 }
@@ -115,9 +139,12 @@ func score(killed, lived int) (float64, bool) {
 	return float64(killed) / float64(covered) * percentScale, true
 }
 
-// MeetsMinimum reports whether the run satisfies the minimum score. A minimum of
-// zero or less is always met. A run with an undefined score fails a positive
-// minimum.
+// MeetsMinimum checks the requested mutation score threshold.
+//
+// A zero or negative threshold always passes. A positive threshold requires a
+// defined score.
+//
+//	passed := summary.MeetsMinimum(80)
 func (summary Summary) MeetsMinimum(minimum float64) bool {
 	if minimum <= 0 {
 		return true
@@ -128,8 +155,12 @@ func (summary Summary) MeetsMinimum(minimum float64) bool {
 	return defined && value >= minimum
 }
 
-// RenderMarkdown renders the summary as a Markdown table with one row per
-// package, a total row, and the minimum score verdict.
+// RenderMarkdown formats the mutation summary for display.
+//
+// The table includes one row per package, a total row, and the threshold
+// result.
+//
+//	text := RenderMarkdown(summary, 80)
 func RenderMarkdown(summary Summary, minimum float64) string {
 	var builder strings.Builder
 	builder.WriteString("## Mutation test summary\n\n")

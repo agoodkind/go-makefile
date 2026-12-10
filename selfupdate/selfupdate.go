@@ -1,9 +1,9 @@
-// Package selfupdate implements release discovery, verification, and installation.
+// Package selfupdate discovers, verifies, and installs releases.
 package selfupdate
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	darwinOS                = "darwin"
 	defaultHTTPTimeout      = 2 * time.Minute
 	defaultUpdateInterval   = 24 * time.Hour
 	defaultGitHubWebBaseURL = "https://github.com"
@@ -27,17 +28,22 @@ const (
 )
 
 var (
+	errUpdateRepoRequired       = errors.New("update repo is required")
+	errUpdateBinaryRequired     = errors.New("update binary is required")
+	errCurrentVersionRequired   = errors.New("current version is required")
+	errCurrentCommitRequired    = errors.New("current commit is required")
+	errCurrentBuildHashRequired = errors.New("current build hash is required")
+)
+
+var (
 	timeNow                        = time.Now
 	updateWithLock                 = WithLock
 	updateFetchLatestRelease       = fetchLatestRelease
 	updateDownloadFile             = downloadFile
 	updateVerifyChecksum           = verifyChecksum
-	updateVerifyGitHubAttestations = verifyGitHubAttestations
 	updateExtractCandidate         = extractCandidate
 	updateValidateCandidate        = validateCandidate
 	updateVerifyCandidateSignature = verifyCandidateSignature
-	updateRemoveBackup             = os.Remove
-	updateInstallCandidate         = installCandidate
 )
 
 // Config describes the target repository and current binary identity.
@@ -92,6 +98,8 @@ type Options struct {
 	RequiredAssets []string
 	// ChecksumsAsset overrides the default checksums.txt release asset name.
 	ChecksumsAsset string
+	// ExpectedCommit binds build provenance verification to one commit digest.
+	ExpectedCommit string
 }
 
 // CheckResult describes the current and latest release view.
@@ -112,6 +120,7 @@ type CheckResult struct {
 // ApplyResult describes one attempted apply operation.
 type ApplyResult struct {
 	CheckResult
+
 	Applied bool
 	DryRun  bool
 	// LaunchCheckSkipped is true when a dry run staged a candidate without
@@ -121,7 +130,11 @@ type ApplyResult struct {
 	LaunchCheckSkipped bool
 }
 
-// Check records the latest allowed release and whether an update is available.
+// Check reports whether an update is available.
+//
+// It records the latest allowed release in the updater state.
+//
+//	result, err := Check(ctx, options)
 func Check(ctx context.Context, options Options) (CheckResult, error) {
 	resolvedOptions := resolveOptions(options)
 	cfg := resolvedOptions.Config
@@ -132,12 +145,14 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 	latest, err := updateFetchLatestRelease(ctx, resolvedOptions)
 	if err != nil {
 		recordCheckError(resolvedOptions, err)
+
 		return CheckResult{}, err
 	}
 
 	asset, err := selectArchiveAsset(latest.Assets, cfg.Binary)
 	if err != nil {
 		recordCheckError(resolvedOptions, err)
+
 		return CheckResult{}, err
 	}
 
@@ -170,9 +185,18 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 	return result, nil
 }
 
-// Apply stages, verifies, and installs the latest allowed release.
+// Apply installs the latest allowed release.
+//
+// It stages and verifies a candidate before replacing the installed binary.
+//
+//	result, err := Apply(ctx, options)
 func Apply(ctx context.Context, options Options) (ApplyResult, error) {
 	results, err := ApplyAll(ctx, []Options{options})
+
+	return firstApplyResult(results, err)
+}
+
+func firstApplyResult(results []ApplyResult, err error) (ApplyResult, error) {
 	if len(results) == 0 {
 		return ApplyResult{}, err
 	}
@@ -270,23 +294,23 @@ func (cfg Config) withDefaults() Config {
 
 func (cfg Config) validate() error {
 	if strings.TrimSpace(cfg.Repo) == "" {
-		return fmt.Errorf("update repo is required")
+		return errUpdateRepoRequired
 	}
 
 	if strings.TrimSpace(cfg.Binary) == "" {
-		return fmt.Errorf("update binary is required")
+		return errUpdateBinaryRequired
 	}
 
 	if strings.TrimSpace(cfg.CurrentVersion) == "" {
-		return fmt.Errorf("current version is required")
+		return errCurrentVersionRequired
 	}
 
 	if strings.TrimSpace(cfg.CurrentCommit) == "" {
-		return fmt.Errorf("current commit is required")
+		return errCurrentCommitRequired
 	}
 
 	if strings.TrimSpace(cfg.CurrentBuildHash) == "" {
-		return fmt.Errorf("current build hash is required")
+		return errCurrentBuildHashRequired
 	}
 
 	return nil

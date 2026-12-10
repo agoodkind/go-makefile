@@ -16,8 +16,19 @@ import (
 	"time"
 )
 
+var (
+	errUnexpectedHTTPStatus = errors.New("HTTP")
+	errDownloadTooLarge     = errors.New("exceeds")
+	errChecksumUnavailable  = errors.New("checksum unavailable")
+	errChecksumMismatch     = errors.New("checksum mismatch")
+	errChecksumEntryMissing = errors.New("checksum entry not found")
+)
+
 // downloadAttempts bounds the attempts for one download, the first included.
-const downloadAttempts = 3
+const (
+	downloadAttempts   = 3
+	checksumFieldCount = 2
+)
 
 // downloadRetryDelay is the wait before the second attempt. Each later wait
 // doubles it.
@@ -97,7 +108,7 @@ func downloadFile(
 	}
 }
 
-// readErrorRecorder records the first error other than io.EOF that its reader
+// readErrorRecorder records the first error other than [io.EOF] that its reader
 // returns.
 type readErrorRecorder struct {
 	reader io.Reader
@@ -106,11 +117,19 @@ type readErrorRecorder struct {
 
 func (recorder *readErrorRecorder) Read(buffer []byte) (int, error) {
 	count, err := recorder.reader.Read(buffer)
-	if err != nil && !errors.Is(err, io.EOF) && recorder.err == nil {
+	if err == nil {
+		return count, nil
+	}
+
+	if err == io.EOF {
+		return count, io.EOF
+	}
+
+	if !errors.Is(err, io.EOF) && recorder.err == nil {
 		recorder.err = err
 	}
 
-	return count, err
+	return count, fmt.Errorf("read response body: %w", err)
 }
 
 // downloadFileOnce makes one download attempt. The boolean reports whether
@@ -126,18 +145,20 @@ func downloadFileOnce(
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		slog.WarnContext(ctx, "update download request build failed", "url", url, "err", err)
+
 		return false, fmt.Errorf("build download request: %w", err)
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
 		slog.WarnContext(ctx, "update download request failed", "url", url, "err", err)
+
 		return ctx.Err() == nil, fmt.Errorf("download %s: %w", url, err)
 	}
 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		err := fmt.Errorf("download %s: HTTP %d", url, resp.StatusCode)
+		err := fmt.Errorf("download %s: %w %d", url, errUnexpectedHTTPStatus, resp.StatusCode)
 		slog.WarnContext(
 			ctx,
 			"update download status failed",
@@ -153,7 +174,7 @@ func downloadFileOnce(
 	}
 
 	if resp.ContentLength > maxBytes {
-		err := fmt.Errorf("download %s exceeds %d bytes", url, maxBytes)
+		err := fmt.Errorf("download %s %w %d bytes", url, errDownloadTooLarge, maxBytes)
 		slog.WarnContext(
 			ctx,
 			"update download size rejected",
@@ -168,14 +189,25 @@ func downloadFileOnce(
 		return false, err
 	}
 
+	return saveDownload(ctx, resp.Body, url, path, maxBytes)
+}
+
+func saveDownload(
+	ctx context.Context,
+	responseBody io.Reader,
+	url string,
+	path string,
+	maxBytes int64,
+) (bool, error) {
 	out, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		slog.WarnContext(ctx, "update download temp open failed", "path", path, "err", err)
+
 		return false, fmt.Errorf("open download temp: %w", err)
 	}
 
 	tmpPath := out.Name()
-	body := &readErrorRecorder{reader: io.LimitReader(resp.Body, maxBytes+1)}
+	body := &readErrorRecorder{reader: io.LimitReader(responseBody, maxBytes+1), err: nil}
 	written, copyErr := io.Copy(out, body)
 	closeErr := out.Close()
 	if copyErr != nil {
@@ -184,7 +216,7 @@ func downloadFileOnce(
 		// A response body read error is a network error. A temp file write
 		// error is a local file error and is not retried.
 		if body.err != nil {
-			return ctx.Err() == nil, fmt.Errorf("read download %s: %w", url, copyErr)
+			return ctx.Err() == nil, fmt.Errorf("read download %s: %w", url, body.err)
 		}
 
 		return false, fmt.Errorf("write download temp: %w", copyErr)
@@ -192,7 +224,7 @@ func downloadFileOnce(
 
 	if written > maxBytes {
 		_ = os.Remove(tmpPath)
-		err := fmt.Errorf("download %s exceeds %d bytes", url, maxBytes)
+		err := fmt.Errorf("download %s %w %d bytes", url, errDownloadTooLarge, maxBytes)
 		slog.WarnContext(
 			ctx,
 			"update download size exceeded",
@@ -233,7 +265,17 @@ func verifyChecksum(
 ) error {
 	checksums, ok := findAsset(latest.Assets, checksumsAssetNameFor(options))
 	if !ok {
-		return fmt.Errorf("checksum unavailable for %s", asset.Name)
+		err := fmt.Errorf("%w for %s", errChecksumUnavailable, asset.Name)
+		slog.WarnContext(
+			ctx,
+			"update release checksum unavailable",
+			"asset",
+			asset.Name,
+			"err",
+			err,
+		)
+
+		return err
 	}
 
 	// Cache the checksum file by repository and release tag. Multiple binaries
@@ -259,7 +301,16 @@ func verifyChecksum(
 	}
 
 	if !strings.EqualFold(want, got) {
-		return fmt.Errorf("checksum mismatch for %s: expected %s, got %s", asset.Name, want, got)
+		err := fmt.Errorf(
+			"%w for %s: expected %s, got %s",
+			errChecksumMismatch,
+			asset.Name,
+			want,
+			got,
+		)
+		slog.WarnContext(ctx, "update release checksum mismatch", "asset", asset.Name, "err", err)
+
+		return err
 	}
 
 	return nil
@@ -271,6 +322,7 @@ func verifyChecksum(
 // character-replacement scheme would (for example org/repo vs org-repo).
 func checksumsCacheKey(repo string, tag string) string {
 	digest := sha256.Sum256([]byte(repo + "@" + tag))
+
 	return hex.EncodeToString(digest[:8])
 }
 
@@ -283,12 +335,13 @@ func checksumFromFile(path string, name string) (string, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		slog.Warn("update checksums read failed", "path", path, "err", err)
+
 		return "", fmt.Errorf("read checksums: %w", err)
 	}
 
 	for line := range strings.SplitSeq(string(content), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) != checksumFieldCount {
 			continue
 		}
 
@@ -297,7 +350,7 @@ func checksumFromFile(path string, name string) (string, error) {
 		}
 	}
 
-	err = fmt.Errorf("checksum entry not found for %s", name)
+	err = fmt.Errorf("%w for %s", errChecksumEntryMissing, name)
 	slog.Warn("update checksums entry missing", "path", path, "name", name, "err", err)
 
 	return "", err
@@ -308,6 +361,7 @@ func sha256File(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		slog.Warn("update checksum input open failed", "path", path, "err", err)
+
 		return "", fmt.Errorf("open checksum input: %w", err)
 	}
 
@@ -315,6 +369,7 @@ func sha256File(path string) (string, error) {
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
 		slog.Warn("update checksum input hash failed", "path", path, "err", err)
+
 		return "", fmt.Errorf("hash checksum input: %w", err)
 	}
 

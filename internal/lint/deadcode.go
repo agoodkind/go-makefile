@@ -23,7 +23,7 @@ const (
 
 // CheckDeadcode runs the analyzer and returns the baseline gate verdict.
 //
-// Preparation and capture errors stop the check before it evaluates the baseline.
+// Preparation and capture must succeed before the baseline check.
 //
 //	status := CheckDeadcode(dir, prepared, ensure, env, install, capture, read, evaluate, errorStatus)
 func CheckDeadcode(

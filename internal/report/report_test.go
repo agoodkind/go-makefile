@@ -1,19 +1,21 @@
 // Package report tests the single clean-report renderer: the aligned status
 // table, the per-failure detail blocks, and the verdict line.
-package report
+package report_test
 
 import (
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/report"
 )
 
 func TestRenderCleanRun(t *testing.T) {
-	got := Render(Report{
+	got := report.Render(report.Report{
 		Title: "go-mk build-check",
-		Steps: []StepResult{
-			{Name: "vet", Status: StatusOK},
-			{Name: "lint-golangci", Status: StatusOK},
-			{Name: "staticcheck-extra", Status: StatusOK},
+		Steps: []report.StepResult{
+			{Name: "vet", Status: report.StatusOK},
+			{Name: "lint-golangci", Status: report.StatusOK},
+			{Name: "staticcheck-extra", Status: report.StatusOK},
 		},
 	})
 	want := "go-mk build-check\n\n" +
@@ -28,13 +30,13 @@ func TestRenderCleanRun(t *testing.T) {
 }
 
 func TestRenderFailedRunShowsFindingsOnce(t *testing.T) {
-	got := Render(Report{
+	got := report.Render(report.Report{
 		Title: "go-mk build-check",
-		Steps: []StepResult{
-			{Name: "lint-golangci", Status: StatusOK},
+		Steps: []report.StepResult{
+			{Name: "lint-golangci", Status: report.StatusOK},
 			{
 				Name:   "lint-gocyclo",
-				Status: StatusFailed,
+				Status: report.StatusFailed,
 				Note:   "1 new finding",
 				Findings: []string{
 					"  internal/foo/bar.go:42:1",
@@ -42,7 +44,7 @@ func TestRenderFailedRunShowsFindingsOnce(t *testing.T) {
 				},
 				Remediation: "run the baseline refresh and re-run the gate.",
 			},
-			{Name: "govulncheck", Status: StatusOK},
+			{Name: "govulncheck", Status: report.StatusOK},
 		},
 	})
 
@@ -75,10 +77,10 @@ func TestRenderFailedRunShowsFindingsOnce(t *testing.T) {
 }
 
 func TestRenderPluralVerdict(t *testing.T) {
-	got := Render(Report{
-		Steps: []StepResult{
-			{Name: "a", Status: StatusFailed},
-			{Name: "b", Status: StatusFailed},
+	got := report.Render(report.Report{
+		Steps: []report.StepResult{
+			{Name: "a", Status: report.StatusFailed},
+			{Name: "b", Status: report.StatusFailed},
 		},
 	})
 	if !strings.HasSuffix(got, "  2 checks failed: a, b\n") {
@@ -87,12 +89,12 @@ func TestRenderPluralVerdict(t *testing.T) {
 }
 
 func TestRenderAdvisoryShowsFindingsWithoutFailingVerdict(t *testing.T) {
-	got := Render(Report{
+	got := report.Render(report.Report{
 		Title: "go-mk build-check",
-		Steps: []StepResult{
+		Steps: []report.StepResult{
 			{
 				Name:     "govulncheck",
-				Status:   StatusAdvisory,
+				Status:   report.StatusAdvisory,
 				Findings: []string{"GO-2026-1234 affects example/package"},
 			},
 		},

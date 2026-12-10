@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -13,20 +14,20 @@ const (
 	// InvalidAdvisoryMessage labels an advisory configuration error at startup.
 	InvalidAdvisoryMessage = "Invalid advisory policy"
 
-	analyzerPrefix        = " ("
-	analyzerSuffix        = ")"
-	analyzerArrayRequired = "advisory check requires an analyzer array for %q"
-	analyzerNameRequired  = "advisory analyzer requires a name for %q"
-	policyObjectRequired  = "advisory policy requires a JSON object"
-	checkNameRequired     = "advisory check requires a name"
+	analyzerPrefix       = " ("
+	analyzerSuffix       = ")"
+	policyObjectRequired = "advisory policy requires a JSON object"
+	checkNameRequired    = "advisory check requires a name"
 )
 
 //go:embed advisory.json
 var advisoryJSON string
 
 var (
-	errPolicyObject = errors.New(policyObjectRequired)
-	errCheckName    = errors.New(checkNameRequired)
+	errAnalyzerArray = errors.New("advisory check requires an analyzer array")
+	errAnalyzerName  = errors.New("advisory analyzer requires a name")
+	errPolicyObject  = errors.New(policyObjectRequired)
+	errCheckName     = errors.New(checkNameRequired)
 
 	advisory, advisoryError = decodeAdvisory(advisoryJSON)
 )
@@ -73,7 +74,9 @@ func AdvisoryFinding(check, finding string) bool {
 func decodeAdvisory(data string) (map[string][]string, error) {
 	var policy map[string][]string
 	if err := json.Unmarshal([]byte(data), &policy); err != nil {
-		return nil, err
+		slog.Error("decode advisory policy", slog.Any("err", err))
+
+		return nil, fmt.Errorf("decode advisory policy: %w", err)
 	}
 
 	if policy == nil {
@@ -86,12 +89,24 @@ func decodeAdvisory(data string) (map[string][]string, error) {
 		}
 
 		if analyzers == nil {
-			return nil, fmt.Errorf(analyzerArrayRequired, check)
+			slog.Error(
+				"invalid advisory check",
+				slog.String("check", check),
+				slog.Any("err", errAnalyzerArray),
+			)
+
+			return nil, fmt.Errorf("%w for %q", errAnalyzerArray, check)
 		}
 
 		for _, analyzer := range analyzers {
 			if strings.TrimSpace(analyzer) == "" {
-				return nil, fmt.Errorf(analyzerNameRequired, check)
+				slog.Error(
+					"invalid advisory analyzer",
+					slog.String("check", check),
+					slog.Any("err", errAnalyzerName),
+				)
+
+				return nil, fmt.Errorf("%w for %q", errAnalyzerName, check)
 			}
 		}
 	}

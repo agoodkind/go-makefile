@@ -1,6 +1,10 @@
-package gate
+package gate_test
 
-import "testing"
+import (
+	"testing"
+
+	"goodkind.io/go-makefile/internal/gate"
+)
 
 func TestConfirmAccepted(t *testing.T) {
 	cases := []struct {
@@ -21,7 +25,7 @@ func TestConfirmAccepted(t *testing.T) {
 		t.Run(
 			testCase.value,
 			func(t *testing.T) {
-				if got := ConfirmAccepted(testCase.value); got != testCase.want {
+				if got := gate.ConfirmAccepted(testCase.value); got != testCase.want {
 					t.Fatalf(
 						"ConfirmAccepted(%q) = %v, want %v",
 						testCase.value,
@@ -53,7 +57,10 @@ func TestTokensMatch(t *testing.T) {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				if got := TokensMatch(testCase.expected, testCase.actual); got != testCase.want {
+				if got := gate.TokensMatch(
+					testCase.expected,
+					testCase.actual,
+				); got != testCase.want {
 					t.Fatalf(
 						"TokensMatch(%q, %q) = %v, want %v",
 						testCase.expected,

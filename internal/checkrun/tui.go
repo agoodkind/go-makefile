@@ -149,7 +149,11 @@ func (m *checkModel) firstPendingIndex() int {
 // cannot drive the terminal (no usable TTY), the run still completes and the
 // report is printed through report.Render, so the output is never lost and the
 // checks are never run twice.
-func runChecksTUI(title string, checks []Check, stdout func(string)) int {
+func runChecksTUI(
+	title string,
+	checks []Check,
+	stdout func(string),
+) int {
 	width := NameWidth(checks)
 	model := newCheckModel(title, width, checks)
 	// Standard input/output: Bubble Tea must read the terminal so it consumes the

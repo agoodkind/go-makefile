@@ -1,13 +1,24 @@
 package releaseconfig
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 )
 
-const unsupportedCgoPlatform = "darwin/amd64"
+const (
+	unsupportedCgoPlatform = "darwin/amd64"
+	cgoUnsupportedWarning  = "go-mk: " + unsupportedCgoPlatform +
+		" is unsupported; publishing without the cgo its build graph requires, " +
+		"so these binaries may not work there: "
+)
+
+var (
+	errMalformedCGOPlatform = errors.New("cgo-stub: malformed platform")
+	errReleaseCGORequired   = errors.New("CGO_ENABLED=0 but the build graph requires cgo")
+)
 
 // CGOEnabledValue returns the release build's CGO_ENABLED setting.
 //
@@ -26,7 +37,7 @@ func CGOEnabledValue() string {
 
 // CGOEnabled reports whether a release build enables CGO for the binary.
 //
-// The binary can require CGO even when the release build environment disables it.
+// A binary can require CGO independently of the build environment.
 //
 // For example:
 //
@@ -53,7 +64,13 @@ func (cfg Config) CheckCGO(
 	for _, platform := range cfg.Platforms {
 		goos, goarch, ok := strings.Cut(platform, "/")
 		if !ok {
-			return fmt.Errorf("cgo-stub: malformed platform %q (want os/arch)", platform)
+			slog.Error(
+				"check release CGO platform",
+				slog.String("platform", platform),
+				slog.Any("err", errMalformedCGOPlatform),
+			)
+
+			return fmt.Errorf("%w %q (want os/arch)", errMalformedCGOPlatform, platform)
 		}
 
 		for _, binary := range cfg.ReleaseBinaries() {
@@ -82,6 +99,7 @@ func (cfg Config) CheckCGO(
 			)
 			if platform == unsupportedCgoPlatform {
 				tolerated = append(tolerated, finding)
+
 				continue
 			}
 
@@ -97,22 +115,22 @@ func (cfg Config) CheckCGO(
 			slog.String("platform", unsupportedCgoPlatform),
 			slog.Int("findings", len(tolerated)),
 		)
-		writeWarning(
-			"go-mk: " + unsupportedCgoPlatform + " is unsupported; publishing without the cgo its build graph requires, so these binaries may not work there: " +
-				strings.Join(tolerated, "; ") + "\n",
-		)
+		writeWarning(cgoUnsupportedWarning + strings.Join(tolerated, "; ") + "\n")
 	}
 
 	if len(findings) == 0 {
 		return nil
 	}
 
+	slog.Error("check release CGO dependencies", slog.Any("err", errReleaseCGORequired))
+
 	return fmt.Errorf(
-		"CGO_ENABLED=0 but the build graph requires cgo: %s. "+
+		"%w: %s. "+
 			"Building these with cgo disabled ships a stubbed or non-functional binary. "+
 			"Enable cgo for the binary (a RELEASE_BINS cgo=1 option), for the platform (CGO_ENABLED=1), "+
 			"or for the whole release (pass cgo: true to the release workflow), "+
-			"or list a package in GO_MK_CGO_OPTIONAL when its pure-Go fallback is intended.",
+			"or list a package in GO_MK_CGO_OPTIONAL when its pure-Go fallback is intended",
+		errReleaseCGORequired,
 		strings.Join(findings, "; "),
 	)
 }

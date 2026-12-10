@@ -50,20 +50,12 @@ type GateResult struct {
 	SuppressFixedCount bool
 }
 
-// Evaluate reproduces the set logic of go_mk_run_baseline_diff_gate as a pure
-// function. It first applies the exclude filter (dropping every line the
-// exclude regexp matches, mirroring grep -Ev) and then the scope filter
-// (keeping only lines the scope regexp matches, mirroring grep -E) to both the
-// current findings and the baseline findings, treating a nil regexp as the
-// shell's empty-pattern pass-through. It keyizes both filtered sides through
-// findings.Key and computes the new keys (present in current, absent from
-// baseline) and the gone count (present in baseline, absent from current) with
-// comm -23 and comm -13 semantics over sorted, unique key sets. The new keys
-// are mapped back to the current finding lines that produced them, preserving
-// input order, so a line that only shifted position keeps its baseline key and
-// is not reported. Evaluate performs no printing and no file I/O.
+// Evaluate compares current findings with a baseline.
 //
-// ---- Evaluate ----
+// It applies the exclusion and scope filters to both sets. It compares
+// normalized finding keys and preserves the order of new findings.
+//
+//	result := Evaluate(name, current, baseline, exclude, scope, remediation)
 func Evaluate(
 	gateName string,
 	currentFindings []string,
@@ -82,11 +74,12 @@ func Evaluate(
 	goneCount := countGoneKeys(currentKeys, baselineKeys)
 
 	return GateResult{
-		Gate:        gateName,
-		Passed:      findingsPass(gateName, newFindings),
-		NewFindings: newFindings,
-		GoneCount:   goneCount,
-		Remediation: remediation,
+		Gate:               gateName,
+		Passed:             findingsPass(gateName, newFindings),
+		NewFindings:        newFindings,
+		GoneCount:          goneCount,
+		Remediation:        remediation,
+		SuppressFixedCount: false,
 	}
 }
 
@@ -121,10 +114,8 @@ func applyFilters(lines []string, excludeRegexp, scopeRegexp *regexp.Regexp) []s
 	return kept
 }
 
-// keySet keyizes each line through findings.Key with empty pwd and cwd, since
-// the gate runs over findings the capture layer already normalized, and returns
-// the unique keys. This mirrors go_mk_keyize_file, which pipes the lines through
-// awk action=key and then sort -u.
+// keySet deduplicates findings using their normalized keys. The capture
+// layer has already removed checkout path prefixes.
 func keySet(lines []string) map[string]struct{} {
 	keys := make(map[string]struct{}, len(lines))
 	for _, line := range lines {
@@ -179,16 +170,12 @@ func countGoneKeys(currentKeys, baselineKeys map[string]struct{}) int {
 	return len(gone)
 }
 
-// Render returns the gate's user-facing lines, reproducing the printf strings
-// of go_mk_run_baseline_diff_gate byte-for-byte and obeying the neutral-output
-// contract. On a failure it emits "<gate>: FAILED", "  New findings: N", a
-// blank line, "Findings:", each new finding through findings.Print, a blank
-// line, and the indented remediation. On a pass it emits "<gate>: OK",
-// "  New findings: 0", and, when GoneCount is positive, "  Saved findings now
-// fixed: N". Each element of the returned slice is one output line without a
-// trailing newline; the command layer joins them with newlines when printing.
+// Render formats a finding comparison for display.
 //
-// ---- Render ----
+// It reports new findings and remediation when the gate fails. It reports the
+// count of fixed findings on a pass when applicable.
+//
+//	lines := Render(result)
 func Render(result GateResult) []string {
 	if !result.Passed {
 		return renderFindings(result, failedStatusLabel)
@@ -201,9 +188,15 @@ func Render(result GateResult) []string {
 	return renderPassed(result)
 }
 
-// renderFindings prints the status and findings with one slice element per line.
+const (
+	linesPerFinding       = 2
+	findingReportFraming  = 5
+	passingReportCapacity = 3
+)
+
+// renderFindings returns one slice element per display line.
 func renderFindings(result GateResult, status string) []string {
-	lines := make([]string, 0, len(result.NewFindings)*2+5)
+	lines := make([]string, 0, len(result.NewFindings)*linesPerFinding+findingReportFraming)
 	lines = append(lines, result.Gate+": "+status)
 	lines = append(lines, "  New findings: "+strconv.Itoa(len(result.NewFindings)))
 	lines = append(lines, "")
@@ -223,7 +216,7 @@ func renderFindings(result GateResult, status string) []string {
 // renderPassed builds the OK block, appending the saved-findings-now-fixed line
 // only when GoneCount is positive, matching the shell guard gone_count > 0.
 func renderPassed(result GateResult) []string {
-	lines := make([]string, 0, 3)
+	lines := make([]string, 0, passingReportCapacity)
 	lines = append(lines, result.Gate+": OK")
 	lines = append(lines, "  New findings: 0")
 	if result.GoneCount > 0 && !result.SuppressFixedCount {
@@ -246,10 +239,10 @@ func printedLines(finding string) []string {
 // splitLines splits text on '\n' and drops a single trailing empty element so a
 // string ending in a newline does not yield a spurious blank line.
 func splitLines(text string) []string {
-	out := make([]string, 0, 2)
+	out := make([]string, 0, linesPerFinding)
 	start := 0
 
-	for index := 0; index < len(text); index++ {
+	for index := range len(text) {
 		if text[index] == '\n' {
 			out = append(out, text[start:index])
 			start = index + 1

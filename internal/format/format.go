@@ -166,6 +166,7 @@ func selectionPatch(files []string) (string, error) {
 	closeErr := file.Close()
 	if err := errors.Join(writeErr, closeErr); err != nil {
 		removePatch(file.Name())
+
 		return "", err
 	}
 
@@ -177,6 +178,7 @@ func removePatch(path string) {
 	root, err := os.OpenRoot(directory)
 	if err != nil {
 		slog.Error("open formatting patch directory", slog.Any("err", err))
+
 		return
 	}
 

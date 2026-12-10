@@ -1,9 +1,13 @@
-package capture
+package capture_test
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/capture"
 )
 
 func TestResolveConcurrency(t *testing.T) {
@@ -31,7 +35,7 @@ func TestResolveConcurrency(t *testing.T) {
 		t.Run(
 			tc.name,
 			func(t *testing.T) {
-				got := ResolveConcurrency(tc.cpuCount, tc.loadAverage)
+				got := capture.ResolveConcurrency(tc.cpuCount, tc.loadAverage)
 				if got != tc.want {
 					t.Fatalf(
 						"ResolveConcurrency(%d, %v) = %d, want %d",
@@ -79,7 +83,7 @@ func TestLintGOFLAGS(t *testing.T) {
 		t.Run(
 			tc.name,
 			func(t *testing.T) {
-				got := LintGOFLAGS(tc.existing, tc.concurrency)
+				got := capture.LintGOFLAGS(tc.existing, tc.concurrency)
 				if got != tc.want {
 					t.Fatalf(
 						"LintGOFLAGS(%q, %d) = %q, want %q",
@@ -97,7 +101,7 @@ func TestLintGOFLAGS(t *testing.T) {
 func TestRunCapturesCombinedOutputAndStatus(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "capture.out")
 
-	result, err := Run(
+	result, err := capture.Run(
 		"/bin/sh",
 		[]string{"-c", "echo hello; echo oops >&2"},
 		os.Environ(),
@@ -129,7 +133,7 @@ func TestRunCapturesCombinedOutputAndStatus(t *testing.T) {
 func TestRunRecordsNonZeroStatus(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "fail.out")
 
-	result, err := Run("/bin/sh", []string{"-c", "exit 7"}, os.Environ(), outputPath)
+	result, err := capture.Run("/bin/sh", []string{"-c", "exit 7"}, os.Environ(), outputPath)
 	if err != nil {
 		t.Fatalf("Run returned unexpected error for non-zero exit: %v", err)
 	}
@@ -142,8 +146,13 @@ func TestRunRecordsNonZeroStatus(t *testing.T) {
 func TestRunErrorsOnMissingExecutable(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "missing.out")
 
-	_, err := Run("this-binary-does-not-exist-xyz", nil, os.Environ(), outputPath)
-	if err == nil {
-		t.Fatalf("Run expected an error for a missing executable, got nil")
+	result, err := capture.Run("this-binary-does-not-exist-xyz", nil, os.Environ(), outputPath)
+	if !errors.Is(err, exec.ErrNotFound) || result.OutputPath != outputPath {
+		t.Fatalf(
+			"Run returned %+v, %v, want executable lookup error for %q",
+			result,
+			err,
+			outputPath,
+		)
 	}
 }

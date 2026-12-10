@@ -1,4 +1,4 @@
-package selfupdate
+package selfupdate_test
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/selfupdate"
 )
 
 // TestExtractCandidateHonorsCallerLimit proves the unpacked-binary ceiling comes
@@ -14,7 +16,6 @@ import (
 // is what lets a consumer whose binary is larger than the default install at
 // all.
 func TestExtractCandidateHonorsCallerLimit(t *testing.T) {
-	skipAttestationVerification(t)
 	candidate := buildProbeBinary(t, pureGoProbeSource, []string{"CGO_ENABLED=0"})
 	fixture := newReleaseFixture(t, map[string][]byte{"alpha": candidate})
 	installDir := t.TempDir()
@@ -23,28 +24,30 @@ func TestExtractCandidateHonorsCallerLimit(t *testing.T) {
 
 	rejecting := fixture.options(t, "alpha", installDir, t.TempDir(), "version: pure")
 	rejecting.Config.MaxBinaryBytes = int64(len(candidate)) - 1
-	_, err := Apply(context.Background(), rejecting)
+	_, err := applyFixture(context.Background(), rejecting)
 	if err == nil {
 		t.Fatal("Apply() error = nil, want a binary size rejection below the limit")
 	}
+
 	if !strings.Contains(err.Error(), "outside allowed range") {
 		t.Fatalf("Apply() error = %v, want a binary size rejection", err)
 	}
-	assertFileBytes(t, installedPath, []byte("old alpha"))
+
+	selfupdate.AssertFileBytesForTest(t, installedPath, []byte("old alpha"))
 
 	accepting := fixture.options(t, "alpha", installDir, t.TempDir(), "version: pure")
 	accepting.Config.MaxBinaryBytes = int64(len(candidate))
-	if _, err := Apply(context.Background(), accepting); err != nil {
+	if _, err := applyFixture(context.Background(), accepting); err != nil {
 		t.Fatalf("Apply() error under a sufficient limit: %v", err)
 	}
-	assertFileBytes(t, installedPath, candidate)
+
+	selfupdate.AssertFileBytesForTest(t, installedPath, candidate)
 }
 
 // TestDownloadFileHonorsCallerLimit proves the download ceiling is the caller's
 // too, so raising the unpacked limit alone would not be enough for a consumer
 // whose compressed asset is also large.
 func TestDownloadFileHonorsCallerLimit(t *testing.T) {
-	skipAttestationVerification(t)
 	candidate := buildProbeBinary(t, pureGoProbeSource, []string{"CGO_ENABLED=0"})
 	fixture := newReleaseFixture(t, map[string][]byte{"alpha": candidate})
 	archiveName := "alpha_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
@@ -55,19 +58,22 @@ func TestDownloadFileHonorsCallerLimit(t *testing.T) {
 
 	rejecting := fixture.options(t, "alpha", installDir, t.TempDir(), "version: pure")
 	rejecting.Config.MaxDownloadBytes = archiveSize - 1
-	_, err := Apply(context.Background(), rejecting)
+	_, err := applyFixture(context.Background(), rejecting)
 	if err == nil {
 		t.Fatal("Apply() error = nil, want a download size rejection below the limit")
 	}
+
 	if !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("Apply() error = %v, want a download size rejection", err)
 	}
-	assertFileBytes(t, installedPath, []byte("old alpha"))
+
+	selfupdate.AssertFileBytesForTest(t, installedPath, []byte("old alpha"))
 
 	accepting := fixture.options(t, "alpha", installDir, t.TempDir(), "version: pure")
 	accepting.Config.MaxDownloadBytes = archiveSize
-	if _, err := Apply(context.Background(), accepting); err != nil {
+	if _, err := applyFixture(context.Background(), accepting); err != nil {
 		t.Fatalf("Apply() error under a sufficient limit: %v", err)
 	}
-	assertFileBytes(t, installedPath, candidate)
+
+	selfupdate.AssertFileBytesForTest(t, installedPath, candidate)
 }

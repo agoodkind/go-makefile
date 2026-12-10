@@ -1,4 +1,6 @@
-// Package capture ports the lint-concurrency and command-capture helpers from
+// Package capture computes lint concurrency and records command output.
+//
+// It matches the lint-concurrency and command-capture helpers from
 // scripts/go-mk-common.sh into pure-ish Go. ResolveConcurrency and LintGOFLAGS
 // are deterministic and reproduce the shell arithmetic and GOFLAGS tokenization
 // exactly. Run owns the one impure boundary: it spawns an external process and
@@ -13,6 +15,9 @@
 package capture
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -20,23 +25,20 @@ import (
 	"strings"
 )
 
-// ResolveConcurrency reproduces go_mk_resolve_lint_concurrency's awk arithmetic.
-// The shell BEGIN block (scripts/go-mk-common.sh lines 390-404) computes:
+const minimumMulticoreSlots = 2
+
+// ResolveConcurrency estimates available CPU slots.
 //
-//	value = int(processor_count - load_average - 1)
-//	minimum = processor_count < 2 ? 1 : 2
-//	if (value < minimum) { value = minimum }
-//	if (value > processor_count) { value = processor_count }
-//	print value
+// It subtracts the current load and one reserved CPU. It truncates toward
+// zero, uses a minimum of two slots on multicore hosts, and caps the result
+// at the CPU count.
 //
-// awk's int() truncates toward zero, which Go's int(float64) conversion matches
-// for the non-negative load averages this sees. The result is clamped up to a
-// floor (1 for a single CPU, otherwise 2) and down to the CPU count.
+//	slots := ResolveConcurrency(8, 2.5)
 func ResolveConcurrency(cpuCount int, loadAverage float64) int {
 	value := int(float64(cpuCount) - loadAverage - 1.0)
 
-	minimum := 2
-	if cpuCount < 2 {
+	minimum := minimumMulticoreSlots
+	if cpuCount < minimumMulticoreSlots {
 		minimum = 1
 	}
 
@@ -51,14 +53,16 @@ func ResolveConcurrency(cpuCount int, loadAverage float64) int {
 	return value
 }
 
-// LintGOFLAGS reproduces go_mk_lint_goflags: split the existing GOFLAGS on
-// whitespace (matching the shell's unquoted word-splitting), drop any -p=...
-// token, then append -p=<concurrency>. When no tokens survive, the result is
-// just the -p= token, matching the shell's empty-output_flags branch.
+// LintGOFLAGS sets the Go build concurrency flag.
+//
+// It preserves flags other than earlier -p= settings and appends the
+// requested concurrency.
+//
+//	flags := LintGOFLAGS("-mod=vendor -p=2", 4)
 func LintGOFLAGS(existing string, concurrency int) string {
 	var kept []string
 
-	for _, token := range strings.Fields(existing) {
+	for token := range strings.FieldsSeq(existing) {
 		if strings.HasPrefix(token, "-p=") {
 			continue
 		}
@@ -83,12 +87,12 @@ type Result struct {
 	Status     int
 }
 
-// Run executes name with args and env, writing combined stdout+stderr to
-// outputPath, and records the command's exit status in Result.Status. This
-// mirrors go_mk_run_capture: a non-zero exit is captured in the Result, not
-// returned as a Go error. An error is returned only for real failures such as
-// exec-not-found or an output-file write error. A structured slog call is
-// emitted at the boundary to satisfy the missing_boundary_log rule.
+// Run records a command's combined output and exit status.
+//
+// It returns a nonzero process exit in Result.Status. It returns an error if
+// it cannot execute the command or write the output.
+//
+//	result, err := Run(name, args, env, outputPath)
 func Run(name string, args []string, env []string, outputPath string) (Result, error) {
 	slog.Info(
 		"capture.Run executing command",
@@ -110,7 +114,10 @@ func Run(name string, args []string, env []string, outputPath string) (Result, e
 			createErr,
 		)
 
-		return Result{OutputPath: outputPath}, createErr
+		return Result{
+			OutputPath: outputPath,
+			Status:     0,
+		}, fmt.Errorf("create command output: %w", createErr)
 	}
 
 	defer func() {
@@ -125,7 +132,7 @@ func Run(name string, args []string, env []string, outputPath string) (Result, e
 		}
 	}()
 
-	cmd := exec.Command(name, args...)
+	cmd := exec.CommandContext(context.Background(), name, args...)
 	cmd.Env = env
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -135,7 +142,8 @@ func Run(name string, args []string, env []string, outputPath string) (Result, e
 		return Result{OutputPath: outputPath, Status: 0}, nil
 	}
 
-	exitErr, isExit := runErr.(*exec.ExitError)
+	var exitErr *exec.ExitError
+	isExit := errors.As(runErr, &exitErr)
 	if isExit {
 		slog.Info(
 			"capture.Run command exited non-zero",
@@ -160,5 +168,5 @@ func Run(name string, args []string, env []string, outputPath string) (Result, e
 		runErr,
 	)
 
-	return Result{OutputPath: outputPath}, runErr
+	return Result{OutputPath: outputPath, Status: 0}, fmt.Errorf("run %s: %w", name, runErr)
 }

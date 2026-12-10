@@ -14,7 +14,7 @@ import "goodkind.io/go-makefile/internal/lint"
 
 // affirmativeConfirmValues is the set of confirm values the shell case arm
 // accepts (1, y, yes, Y, YES). It is a set rather than a switch so the
-// bare-string-switch analyzer stays satisfied while preserving the exact values.
+// bare-string-switch analyzer accepts the same values.
 var affirmativeConfirmValues = map[string]struct{}{
 	"1":   {},
 	"y":   {},
@@ -23,28 +23,29 @@ var affirmativeConfirmValues = map[string]struct{}{
 	"YES": {},
 }
 
-// ConfirmAccepted reports whether the confirm value is one of the affirmative
-// values the shell case arm accepts, mirroring the go-mk-gate.sh confirm_value
-// case that otherwise exits without writing the stamp.
+// ConfirmAccepted reports whether the input confirms a baseline update.
 //
-// ---- ConfirmAccepted ----
+// It accepts the affirmative values supported by the command.
+//
+//	confirmed := ConfirmAccepted("yes")
 func ConfirmAccepted(confirmValue string) bool {
 	_, ok := affirmativeConfirmValues[confirmValue]
+
 	return ok
 }
 
-// TokensMatch reports whether the expected and actual tokens are equal after
-// slugification, mirroring the go-mk-gate.sh comparison: both are slugified, and
-// a match requires both to be non-empty and identical. An empty expected or
-// actual token never matches, so a failed token command (empty output) cannot
-// open the gate.
+// TokensMatch compares the expected and supplied tokens.
 //
-// ---- TokensMatch ----
+// It normalizes both tokens and requires both normalized values to be
+// nonempty and equal.
+//
+//	matched := TokensMatch(expected, supplied)
 func TokensMatch(expectedRaw, actualRaw string) bool {
 	expected := lint.Slugify(expectedRaw)
 	actual := lint.Slugify(actualRaw)
 	if expected == "" || actual == "" {
 		return false
 	}
+
 	return expected == actual
 }

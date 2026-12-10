@@ -107,7 +107,9 @@ func PrepareTools(
 //
 //	status := Raw(acrossPlatforms, vet, statusFromError, lint, version)
 func Raw(
-	acrossPlatforms func(func() int) int,
+	acrossPlatforms func(
+		func() int,
+	) int,
 	vet func() error,
 	statusFromError func(error) int,
 	lint func() int,

@@ -11,7 +11,7 @@ const (
 
 // RunCLI sets up logging before running the command.
 //
-// Capability probes write machine-readable output and skip normal logging setup.
+// Capability probes write machine-readable output without log setup.
 //
 //	code := RunCLI(capabilityProbe, setupLogging, run)
 func RunCLI(

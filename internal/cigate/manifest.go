@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"runtime"
 	"slices"
@@ -13,6 +14,19 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+var (
+	errQualityGateRequired = errors.New("set GO_MK_CI_QUALITY_GATE to a quality gate target")
+	errCacheManifest       = errors.New(
+		"read go-makefile cache paths: cache manifest exited with status",
+	)
+)
+
+// Run writes the job layout or quality gate outputs for GitHub Actions.
+//
+// The quality gate layout uses the caller's cache manifest operation.
+// Run returns a nonzero status when it cannot write the outputs.
+//
+//	status := Run(cacheManifest, modulePrefix, defaultLintGates, clock.Now)
 func Run(
 	cacheManifest func() int,
 	modulePrefix func() string,
@@ -28,6 +42,7 @@ func Run(
 			now(),
 		); err != nil {
 			fmt.Fprintln(os.Stderr, "go-mk-quality-gate-manifest:", err)
+
 			return 1
 		}
 
@@ -36,6 +51,7 @@ func Run(
 
 	if err := writeJobLayout(layout); err != nil {
 		fmt.Fprintln(os.Stderr, "go-mk-ci-job-layout:", err)
+
 		return 1
 	}
 
@@ -50,7 +66,7 @@ func writeGateManifest(
 ) error {
 	target := os.Getenv("GO_MK_CI_QUALITY_GATE")
 	if target == "" {
-		return fmt.Errorf("set GO_MK_CI_QUALITY_GATE to a quality gate target")
+		return errQualityGateRequired
 	}
 
 	gate, err := gateForTarget(target)
@@ -70,10 +86,13 @@ func writeGateManifest(
 
 	if restoreCgo || restoreLint {
 		if status := cacheManifest(); status != 0 {
-			return fmt.Errorf(
-				"read go-makefile cache paths: cache manifest exited with status %d",
-				status,
+			slog.Error(
+				"read cache manifest",
+				slog.Int("status", status),
+				slog.Any("err", errCacheManifest),
 			)
+
+			return fmt.Errorf("%w %d", errCacheManifest, status)
 		}
 	}
 
@@ -109,7 +128,9 @@ func (gate entry) restoresLintCache(defaultLintGates string) bool {
 func lintCacheKeys(modulePrefix string, now time.Time) (string, string, error) {
 	linter, err := lint.GolangciInstallSpec()
 	if err != nil {
-		return "", "", err
+		slog.Error("read linter install specification", slog.Any("err", err))
+
+		return "", "", fmt.Errorf("read linter install specification: %w", err)
 	}
 
 	dependencies, err := lintDependencyHash()
@@ -126,6 +147,7 @@ func lintCacheKeys(modulePrefix string, now time.Time) (string, string, error) {
 
 func lintDependencyHash() (string, error) {
 	var manifest strings.Builder
+
 	for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum"} {
 		data, err := os.ReadFile(name)
 		if name != "go.mod" && errors.Is(err, os.ErrNotExist) {
@@ -133,7 +155,9 @@ func lintDependencyHash() (string, error) {
 		}
 
 		if err != nil {
-			return "", err
+			slog.Error("read lint dependency file", slog.String("path", name), slog.Any("err", err))
+
+			return "", fmt.Errorf("read lint dependency file: %w", err)
 		}
 
 		fmt.Fprintf(&manifest, "%s %x\n", name, sha256.Sum256(data))

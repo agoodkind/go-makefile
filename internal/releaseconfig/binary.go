@@ -1,9 +1,24 @@
 package releaseconfig
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+)
+
+const (
+	releaseBinaryRequiredFields = 2
+	releaseBinaryOptionalFields = 3
+)
+
+var (
+	errMalformedBinary       = errors.New("release: malformed RELEASE_BINS entry")
+	errPrimaryBinaryRequired = errors.New("release: RELEASE_BINS must include the primary binary")
+	errMalformedBinaryOption = errors.New("release: malformed RELEASE_BINS option")
+	errEmptyBinaryPlatforms  = errors.New("release: empty platforms value in RELEASE_BINS entry")
+	errUnknownBinaryOption   = errors.New("release: unknown RELEASE_BINS option")
 )
 
 // Binary is one binary the release ships. cgo forces CGO_ENABLED=1 for
@@ -36,7 +51,7 @@ func (binary Binary) BuildsFor(platform string) bool {
 
 // BuildEnv returns the build environment for this binary.
 //
-// When the binary requires CGO, BuildEnv replaces the inherited CGO_ENABLED value.
+// For a binary that requires CGO, BuildEnv sets CGO_ENABLED to 1.
 //
 // For example:
 //
@@ -65,30 +80,36 @@ func parseReleaseBinaries(
 ) ([]Binary, error) {
 	fields := strings.Fields(releaseBinsText)
 	if len(fields) == 0 {
-		return []Binary{{Name: binary, MainPkg: mainPkg}}, nil
+		return []Binary{{Name: binary, MainPkg: mainPkg, CGO: false, Platforms: ""}}, nil
 	}
 
 	binaries := make([]Binary, 0, len(fields))
 	for _, field := range fields {
 		parts := strings.Split(field, ":")
-		if len(parts) != 2 && len(parts) != 3 {
-			return nil, fmt.Errorf(
-				"release: malformed RELEASE_BINS entry %q (want name:cmd[:opts])",
-				field,
+		if len(parts) != releaseBinaryRequiredFields && len(parts) != releaseBinaryOptionalFields {
+			slog.Error(
+				"parse release binary",
+				slog.String("entry", field),
+				slog.Any("err", errMalformedBinary),
 			)
+
+			return nil, fmt.Errorf("%w %q (want name:cmd[:opts])", errMalformedBinary, field)
 		}
 
 		name := strings.TrimSpace(parts[0])
 		mainPackage := strings.TrimSpace(parts[1])
 		if name == "" || mainPackage == "" {
-			return nil, fmt.Errorf(
-				"release: malformed RELEASE_BINS entry %q (want name:cmd[:opts])",
-				field,
+			slog.Error(
+				"parse release binary",
+				slog.String("entry", field),
+				slog.Any("err", errMalformedBinary),
 			)
+
+			return nil, fmt.Errorf("%w %q (want name:cmd[:opts])", errMalformedBinary, field)
 		}
 
-		entry := Binary{Name: name, MainPkg: mainPackage}
-		if len(parts) == 3 {
+		entry := Binary{Name: name, MainPkg: mainPackage, CGO: false, Platforms: ""}
+		if len(parts) == releaseBinaryOptionalFields {
 			parsed, err := parseReleaseBinaryOptions(entry, field, parts[2])
 			if err != nil {
 				return nil, err
@@ -110,12 +131,19 @@ func parseReleaseBinaries(
 	for index, candidate := range binaries {
 		if candidate.Name == binary {
 			primaryIndex = index
+
 			break
 		}
 	}
 
 	if primaryIndex < 0 {
-		return nil, fmt.Errorf("release: RELEASE_BINS must include the primary binary %q", binary)
+		slog.Error(
+			"select primary release binary",
+			slog.String("binary", binary),
+			slog.Any("err", errPrimaryBinaryRequired),
+		)
+
+		return nil, fmt.Errorf("%w %q", errPrimaryBinaryRequired, binary)
 	}
 
 	if primaryIndex > 0 {
@@ -150,9 +178,9 @@ func parseReleaseBinaryOptions(
 	field string,
 	optionsText string,
 ) (Binary, error) {
-	platforms := make([]string, 0, 2)
+	var platforms []string
 
-	for _, option := range strings.Split(optionsText, ",") {
+	for option := range strings.SplitSeq(optionsText, ",") {
 		option = strings.TrimSpace(option)
 		if option == "" {
 			continue
@@ -160,8 +188,15 @@ func parseReleaseBinaryOptions(
 
 		key, value, ok := strings.Cut(option, "=")
 		if !ok {
+			slog.Error(
+				"parse release binary option",
+				slog.String("entry", field),
+				slog.Any("err", errMalformedBinaryOption),
+			)
+
 			return Binary{}, fmt.Errorf(
-				"release: malformed RELEASE_BINS option %q in entry %q (want key=value)",
+				"%w %q in entry %q (want key=value)",
+				errMalformedBinaryOption,
 				option,
 				field,
 			)
@@ -174,16 +209,26 @@ func parseReleaseBinaryOptions(
 			entry.CGO = envTruthy(value)
 		case releaseBinaryOptionPlatforms:
 			if value == "" {
-				return Binary{}, fmt.Errorf(
-					"release: empty platforms value in RELEASE_BINS entry %q",
-					field,
+				slog.Error(
+					"parse release binary platforms",
+					slog.String("entry", field),
+					slog.Any("err", errEmptyBinaryPlatforms),
 				)
+
+				return Binary{}, fmt.Errorf("%w %q", errEmptyBinaryPlatforms, field)
 			}
 
 			platforms = append(platforms, value)
 		default:
+			slog.Error(
+				"parse release binary option",
+				slog.String("entry", field),
+				slog.Any("err", errUnknownBinaryOption),
+			)
+
 			return Binary{}, fmt.Errorf(
-				"release: unknown RELEASE_BINS option %q in entry %q (want cgo or platforms)",
+				"%w %q in entry %q (want cgo or platforms)",
+				errUnknownBinaryOption,
 				key,
 				field,
 			)

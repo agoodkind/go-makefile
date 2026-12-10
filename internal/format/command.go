@@ -24,7 +24,9 @@ type Command struct {
 // The command layer supplies its existing discovery operation:
 //
 //	command, err := Select(moduleGoFiles)
-func Select(listFiles func([]string) ([]string, error)) (Command, error) {
+func Select(
+	listFiles func([]string) ([]string, error),
+) (Command, error) {
 	files := strings.Fields(os.Getenv("GOLANGCI_FMT_FILES"))
 	if len(files) == 0 {
 		targets := strings.Fields(os.Getenv("GOLANGCI_LINT_TARGETS"))

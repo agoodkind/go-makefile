@@ -107,6 +107,7 @@ func (release *webRelease) serveAsset(
 	case webTestAssetName + ".sigstore.json":
 		if release.bundle == nil {
 			http.NotFound(writer, request)
+
 			return
 		}
 

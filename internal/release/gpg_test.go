@@ -40,8 +40,8 @@ func TestSignChecksumsGPGRequiresKey(t *testing.T) {
 		releaseconfig.Config{RequireGPGSign: true},
 		filepath.Join(t.TempDir(), "checksums.txt"),
 	)
-	if err == nil {
-		t.Fatal("SignChecksumsGPG() error = nil, want missing key error")
+	if err == nil || !strings.Contains(err.Error(), "GPG_PRIVATE_KEY is unset") {
+		t.Fatalf("SignChecksumsGPG() error = %v, want missing GPG_PRIVATE_KEY error", err)
 	}
 }
 

@@ -15,6 +15,7 @@ const (
 
 	updateDisabledPollInterval = time.Minute
 	updateInitialDelay         = time.Minute
+	updateJitterDivisor        = 10
 )
 
 // SchedulerHooks supplies hot-reloadable scheduler behavior.
@@ -26,7 +27,12 @@ type SchedulerHooks struct {
 	Log             *slog.Logger
 }
 
-// RunScheduler runs the daemon-owned update loop until ctx is canceled.
+// RunScheduler runs the daemon update loop.
+//
+// It uses the supplied hooks to check for and apply updates until the caller
+// cancels ctx.
+//
+//	RunScheduler(ctx, hooks)
 func RunScheduler(ctx context.Context, hooks SchedulerHooks) {
 	log := hooks.Log
 	if log == nil {
@@ -49,25 +55,27 @@ func runSchedulerLoop(ctx context.Context, hooks SchedulerHooks, log *slog.Logge
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+
 			return
 		case <-timer.C:
 		}
 
-		stop := func() (stop bool) {
+		stop := func() bool {
 			defer func() {
 				if recovered := recover(); recovered != nil {
 					log.ErrorContext(ctx, "scheduled update panic", "err", recovered)
-					stop = false
 				}
 			}()
 			if err := runScheduledUpdate(ctx, hooks, log); err != nil {
 				log.WarnContext(ctx, "scheduled update failed", "err", err)
+
 				return false
 			}
 
 			state, err := LoadState(resolveOptions(schedulerOptions(hooks)).StatePath)
 			if err == nil && state.LastResult == "applied" {
 				schedulerStopForRelaunch(hooks)
+
 				return true
 			}
 
@@ -108,6 +116,7 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 		_, err := Check(ctx, options)
 		if err != nil {
 			log.WarnContext(ctx, "scheduled update check failed", "err", err)
+
 			return fmt.Errorf("scheduled update check: %w", err)
 		}
 
@@ -125,6 +134,7 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 			_, err := Check(ctx, options)
 			if err != nil {
 				log.WarnContext(ctx, "scheduled update fallback check failed", "err", err)
+
 				return fmt.Errorf("scheduled update fallback check: %w", err)
 			}
 
@@ -134,6 +144,7 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 		_, err := Apply(ctx, options)
 		if err != nil {
 			log.WarnContext(ctx, "scheduled update apply failed", "err", err)
+
 			return fmt.Errorf("scheduled update apply: %w", err)
 		}
 
@@ -145,6 +156,7 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 			"mode",
 			schedulerMode(hooks),
 		)
+
 		return nil
 	}
 }
@@ -154,7 +166,7 @@ func jitterDuration(base time.Duration) time.Duration {
 		return base
 	}
 
-	maxJitter := int64(base / 10)
+	maxJitter := int64(base / updateJitterDivisor)
 	if maxJitter <= 0 {
 		return base
 	}
@@ -182,7 +194,9 @@ func schedulerMode(hooks SchedulerHooks) string {
 
 func schedulerOptions(hooks SchedulerHooks) Options {
 	if hooks.Options == nil {
-		return Options{}
+		var options Options
+
+		return options
 	}
 
 	return hooks.Options()

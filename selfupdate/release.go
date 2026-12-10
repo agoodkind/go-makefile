@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,6 +23,17 @@ const (
 	maxReleaseMetadataSize = 16 << 20
 	releaseFeedIDMarker    = ":Repository/"
 	releaseTagPathMarker   = "/releases/tag/"
+	releaseTimestampLength = len("200601021504")
+)
+
+var (
+	errEmptyReleaseFeed             = errors.New("no non-draft releases found")
+	errMalformedReleaseFeedEntry    = errors.New("release feed entry")
+	errNoStableRelease              = errors.New("no stable release found")
+	errRequiredReleaseAssetsMissing = errors.New("lacks required assets")
+	errNoMatchingReleaseAssets      = errors.New("no release assets matched")
+	errReleaseAssetNotFound         = errors.New("not found")
+	errReleaseTagRequired           = errors.New("release tag is required")
 )
 
 type release struct {
@@ -65,17 +77,19 @@ func fetchNewestFeedTag(ctx context.Context, options Options) (string, error) {
 	body, err := fetchReleaseMetadata(ctx, options, feedURL)
 	if err != nil {
 		log.WarnContext(ctx, "update release feed query failed", "repo", repo, "err", err)
+
 		return "", fmt.Errorf("query release feed: %w", err)
 	}
 
 	var feed releaseFeed
 	if err := xml.Unmarshal(body, &feed); err != nil {
 		log.WarnContext(ctx, "update release feed decode failed", "repo", repo, "err", err)
+
 		return "", fmt.Errorf("decode release feed: %w", err)
 	}
 
 	if len(feed.Entries) == 0 {
-		noReleaseErr := fmt.Errorf("no non-draft releases found for %s", repo)
+		noReleaseErr := fmt.Errorf("%w for %s", errEmptyReleaseFeed, repo)
 		log.WarnContext(ctx, "update release feed had no entry", "repo", repo, "err", noReleaseErr)
 
 		return "", noReleaseErr
@@ -84,7 +98,11 @@ func fetchNewestFeedTag(ctx context.Context, options Options) (string, error) {
 	newest := feed.Entries[0]
 	for _, entry := range feed.Entries {
 		if entry.Updated.IsZero() {
-			return "", fmt.Errorf("release feed entry %q is missing its update time", entry.ID)
+			return "", fmt.Errorf(
+				"%w %q is missing its update time",
+				errMalformedReleaseFeedEntry,
+				entry.ID,
+			)
 		}
 
 		if entry.Updated.After(newest.Updated) {
@@ -94,12 +112,16 @@ func fetchNewestFeedTag(ctx context.Context, options Options) (string, error) {
 
 	_, entryPath, found := strings.Cut(newest.ID, releaseFeedIDMarker)
 	if !found {
-		return "", fmt.Errorf("release feed entry id %q has no repository path", newest.ID)
+		return "", fmt.Errorf(
+			"%w id %q has no repository path",
+			errMalformedReleaseFeedEntry,
+			newest.ID,
+		)
 	}
 
 	_, tag, found := strings.Cut(entryPath, "/")
 	if !found || tag == "" {
-		return "", fmt.Errorf("release feed entry id %q has no tag", newest.ID)
+		return "", fmt.Errorf("%w id %q has no tag", errMalformedReleaseFeedEntry, newest.ID)
 	}
 
 	return tag, nil
@@ -114,6 +136,7 @@ func fetchLatestStableTag(ctx context.Context, options Options) (string, error) 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
 	if err != nil {
 		log.WarnContext(ctx, "update latest release request build failed", "repo", repo, "err", err)
+
 		return "", fmt.Errorf("build latest release request: %w", err)
 	}
 
@@ -124,13 +147,18 @@ func fetchLatestStableTag(ctx context.Context, options Options) (string, error) 
 	resp, err := client.Do(req)
 	if err != nil {
 		log.WarnContext(ctx, "update latest release request failed", "repo", repo, "err", err)
+
 		return "", fmt.Errorf("query latest release: %w", err)
 	}
 
 	defer func() { _ = resp.Body.Close() }()
 	location, err := resp.Location()
 	if err != nil {
-		statusErr := fmt.Errorf("query latest release: HTTP %d without a redirect", resp.StatusCode)
+		statusErr := fmt.Errorf(
+			"query latest release: %w %d without a redirect",
+			errUnexpectedHTTPStatus,
+			resp.StatusCode,
+		)
 		log.WarnContext(
 			ctx,
 			"update latest release status failed",
@@ -147,7 +175,7 @@ func fetchLatestStableTag(ctx context.Context, options Options) (string, error) 
 
 	_, tag, found := strings.Cut(location.Path, releaseTagPathMarker)
 	if !found || tag == "" {
-		noReleaseErr := fmt.Errorf("no stable release found for %s", repo)
+		noReleaseErr := fmt.Errorf("%w for %s", errNoStableRelease, repo)
 		log.WarnContext(
 			ctx,
 			"update latest release redirect had no tag",
@@ -196,7 +224,7 @@ func fetchReleaseMetadata(ctx context.Context, options Options, requestURL strin
 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		err := fmt.Errorf("request %s: HTTP %d", requestURL, resp.StatusCode)
+		err := fmt.Errorf("request %s: %w %d", requestURL, errUnexpectedHTTPStatus, resp.StatusCode)
 		options.Log.WarnContext(
 			ctx,
 			"update release metadata status failed",
@@ -228,10 +256,22 @@ func fetchReleaseMetadata(ctx context.Context, options Options, requestURL strin
 	return body, nil
 }
 
-// VerifyReleaseAssets downloads every archive asset of the release tagged tag
-// and verifies its checksum and GitHub attestations. It also requires the named
-// binary to be present so a misconfigured caller fails loudly.
+// VerifyReleaseAssets verifies archive assets for a release tag.
+//
+// It verifies the archive checksums and GitHub attestations, and requires an
+// archive for the configured binary.
+//
+//	err := VerifyReleaseAssets(ctx, options, tag)
 func VerifyReleaseAssets(ctx context.Context, options Options, tag string) error {
+	return verifyReleaseAssets(ctx, options, tag, verifyGitHubAttestations)
+}
+
+func verifyReleaseAssets(
+	ctx context.Context,
+	options Options,
+	tag string,
+	verifyAttestation releaseAttestationVerifier,
+) error {
 	resolvedOptions := resolveOptions(options)
 	if err := validateReleaseVerificationInput(resolvedOptions.Config, tag); err != nil {
 		return err
@@ -245,12 +285,18 @@ func VerifyReleaseAssets(ctx context.Context, options Options, tag string) error
 	if missing := missingRequiredAssets(latest.Assets, resolvedOptions.RequiredAssets); len(
 		missing,
 	) > 0 {
-		return fmt.Errorf("release %s lacks required assets: %s", tag, strings.Join(missing, ", "))
+		return fmt.Errorf(
+			"release %s %w: %s",
+			tag,
+			errRequiredReleaseAssetsMissing,
+			strings.Join(missing, ", "),
+		)
 	}
 
 	if !releaseHasNamedBinaryAssets(latest.Assets, resolvedOptions.Config.Binary) {
 		return fmt.Errorf(
-			"no release assets matched %s_*.tar.gz or %s_*.zip in %s",
+			"%w %s_*.tar.gz or %s_*.zip in %s",
+			errNoMatchingReleaseAssets,
 			resolvedOptions.Config.Binary,
 			resolvedOptions.Config.Binary,
 			tag,
@@ -287,13 +333,7 @@ func VerifyReleaseAssets(ctx context.Context, options Options, tag string) error
 			return err
 		}
 
-		if err := updateVerifyGitHubAttestations(
-			ctx,
-			resolvedOptions,
-			latest,
-			asset,
-			archivePath,
-		); err != nil {
+		if err := verifyAttestation(ctx, resolvedOptions, latest, asset, archivePath); err != nil {
 			return err
 		}
 
@@ -321,15 +361,15 @@ func logVerifiedReleaseAsset(
 
 func validateReleaseVerificationInput(cfg Config, tag string) error {
 	if strings.TrimSpace(cfg.Repo) == "" {
-		return fmt.Errorf("update repo is required")
+		return errUpdateRepoRequired
 	}
 
 	if strings.TrimSpace(cfg.Binary) == "" {
-		return fmt.Errorf("update binary is required")
+		return errUpdateBinaryRequired
 	}
 
 	if strings.TrimSpace(tag) == "" {
-		return fmt.Errorf("release tag is required")
+		return errReleaseTagRequired
 	}
 
 	return nil
@@ -371,7 +411,7 @@ func fetchReleaseByTag(ctx context.Context, options Options, tag string) (releas
 
 	for line := range strings.SplitSeq(string(body), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) != checksumFieldCount {
 			continue
 		}
 
@@ -450,7 +490,10 @@ func selectArchiveAsset(assets []releaseAsset, binary string) (releaseAsset, err
 		}
 	}
 
-	return releaseAsset{}, fmt.Errorf("release asset %q not found", name)
+	err := fmt.Errorf("release asset %q %w", name, errReleaseAssetNotFound)
+	slog.Warn("update release archive unavailable", "asset", name, "err", err)
+
+	return releaseAsset{}, err
 }
 
 func findAsset(assets []releaseAsset, name string) (releaseAsset, bool) {
@@ -503,11 +546,11 @@ func releaseIsNewer(currentVersion string, latestTag string) bool {
 }
 
 func versionTimestampPrefix(value string) string {
-	if len(value) < 12 {
+	if len(value) < releaseTimestampLength {
 		return ""
 	}
 
-	prefix := value[:12]
+	prefix := value[:releaseTimestampLength]
 	for _, char := range prefix {
 		if char < '0' || char > '9' {
 			return ""
