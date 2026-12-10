@@ -176,6 +176,7 @@ func fetchReleaseMetadata(ctx context.Context, options Options, requestURL strin
 			"err",
 			err,
 		)
+
 		return nil, fmt.Errorf("build request for %s: %w", requestURL, err)
 	}
 
@@ -189,6 +190,7 @@ func fetchReleaseMetadata(ctx context.Context, options Options, requestURL strin
 			"err",
 			err,
 		)
+
 		return nil, fmt.Errorf("request %s: %w", requestURL, err)
 	}
 
@@ -219,6 +221,7 @@ func fetchReleaseMetadata(ctx context.Context, options Options, requestURL strin
 			"err",
 			err,
 		)
+
 		return nil, fmt.Errorf("read %s: %w", requestURL, err)
 	}
 
@@ -247,7 +250,8 @@ func VerifyReleaseAssets(ctx context.Context, options Options, tag string) error
 
 	if !releaseHasNamedBinaryAssets(latest.Assets, resolvedOptions.Config.Binary) {
 		return fmt.Errorf(
-			"no release assets matched %s_*.tar.gz in %s",
+			"no release assets matched %s_*.tar.gz or %s_*.zip in %s",
+			resolvedOptions.Config.Binary,
 			resolvedOptions.Config.Binary,
 			tag,
 		)
@@ -263,6 +267,7 @@ func VerifyReleaseAssets(ctx context.Context, options Options, tag string) error
 			"err",
 			err,
 		)
+
 		return fmt.Errorf("create release verification cache dir: %w", err)
 	}
 
@@ -330,9 +335,22 @@ func validateReleaseVerificationInput(cfg Config, tag string) error {
 	return nil
 }
 
+func checksumsAssetNameFor(options Options) string {
+	if trimmed := strings.TrimSpace(options.ChecksumsAsset); trimmed != "" {
+		return trimmed
+	}
+
+	return checksumsAssetName
+}
+
+func isReleaseArchiveAsset(name string) bool {
+	return strings.HasSuffix(name, ".tar.gz") || strings.HasSuffix(name, ".zip")
+}
+
 func fetchReleaseByTag(ctx context.Context, options Options, tag string) (release, error) {
 	cfg := options.Config
-	checksumsURL := releaseAssetURL(cfg, tag, checksumsAssetName)
+	checksumsName := checksumsAssetNameFor(options)
+	checksumsURL := releaseAssetURL(cfg, tag, checksumsName)
 	body, err := fetchReleaseMetadata(ctx, options, checksumsURL)
 	if err != nil {
 		options.Log.WarnContext(
@@ -345,10 +363,11 @@ func fetchReleaseByTag(ctx context.Context, options Options, tag string) (releas
 			"err",
 			err,
 		)
+
 		return release{}, fmt.Errorf("query tagged release: %w", err)
 	}
 
-	assets := []releaseAsset{{Name: checksumsAssetName, BrowserDownloadURL: checksumsURL}}
+	assets := []releaseAsset{{Name: checksumsName, BrowserDownloadURL: checksumsURL}}
 
 	for line := range strings.SplitSeq(string(body), "\n") {
 		fields := strings.Fields(line)
@@ -379,7 +398,7 @@ func releaseVerificationAssets(assets []releaseAsset) []releaseAsset {
 	matches := []releaseAsset{}
 
 	for _, asset := range assets {
-		if !strings.HasSuffix(asset.Name, ".tar.gz") {
+		if !isReleaseArchiveAsset(asset.Name) {
 			continue
 		}
 
@@ -414,7 +433,7 @@ func releaseHasNamedBinaryAssets(assets []releaseAsset, binary string) bool {
 			continue
 		}
 
-		if strings.HasSuffix(asset.Name, ".tar.gz") {
+		if isReleaseArchiveAsset(asset.Name) {
 			return true
 		}
 	}

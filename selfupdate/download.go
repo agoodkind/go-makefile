@@ -231,7 +231,7 @@ func verifyChecksum(
 	asset releaseAsset,
 	archivePath string,
 ) error {
-	checksums, ok := findAsset(latest.Assets, checksumsAssetName)
+	checksums, ok := findAsset(latest.Assets, checksumsAssetNameFor(options))
 	if !ok {
 		return fmt.Errorf("checksum unavailable for %s", asset.Name)
 	}

@@ -39,17 +39,21 @@ func (cfg Config) ReleaseBinaries() []Binary {
 //	widget_linux_arm64.tar.gz
 func (cfg Config) AssetNames() string {
 	var lines strings.Builder
+
 	for _, binary := range cfg.ReleaseBinaries() {
 		for _, platform := range cfg.Platforms {
 			if !binary.BuildsFor(platform) {
 				continue
 			}
+
 			osName, arch, ok := strings.Cut(platform, "/")
 			if !ok {
 				continue
 			}
-			fmt.Fprintf(&lines, "%s_%s_%s.tar.gz\n", binary.Name, osName, arch)
+
+			fmt.Fprintf(&lines, "%s\n", cfg.ArchiveFileName(binary.Name, osName, arch))
 		}
 	}
+
 	return lines.String()
 }

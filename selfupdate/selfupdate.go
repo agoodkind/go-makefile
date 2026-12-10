@@ -61,7 +61,7 @@ type Config struct {
 	WebBaseURL    string
 	WebBaseURLEnv string
 	ValidateArgs  []string
-	ValidateMatch     string
+	ValidateMatch string
 	// ValidateEnv lists KEY=VALUE entries added to the environment of the
 	// candidate validation command.
 	ValidateEnv []string
@@ -90,6 +90,8 @@ type Options struct {
 	Log         *slog.Logger
 	// VerifyReleaseAssets rejects releases missing these assets before any download.
 	RequiredAssets []string
+	// ChecksumsAsset overrides the default checksums.txt release asset name.
+	ChecksumsAsset string
 }
 
 // CheckResult describes the current and latest release view.
@@ -126,16 +128,19 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 	if err := cfg.validate(); err != nil {
 		return CheckResult{}, err
 	}
+
 	latest, err := updateFetchLatestRelease(ctx, resolvedOptions)
 	if err != nil {
 		recordCheckError(resolvedOptions, err)
 		return CheckResult{}, err
 	}
+
 	asset, err := selectArchiveAsset(latest.Assets, cfg.Binary)
 	if err != nil {
 		recordCheckError(resolvedOptions, err)
 		return CheckResult{}, err
 	}
+
 	result := CheckResult{
 		CurrentVersion:   cfg.CurrentVersion,
 		CurrentCommit:    cfg.CurrentCommit,
@@ -157,9 +162,11 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 	if previousState, loadErr := LoadState(resolvedOptions.StatePath); loadErr == nil {
 		state.AppliedTag = previousState.AppliedTag
 	}
+
 	if err := SaveState(resolvedOptions.StatePath, state); err != nil {
 		return result, err
 	}
+
 	return result, nil
 }
 
@@ -169,6 +176,7 @@ func Apply(ctx context.Context, options Options) (ApplyResult, error) {
 	if len(results) == 0 {
 		return ApplyResult{}, err
 	}
+
 	return results[0], err
 }
 
@@ -177,20 +185,25 @@ func resolveOptions(options Options) Options {
 	if options.Client == nil {
 		options.Client = &http.Client{Timeout: defaultHTTPTimeout}
 	}
+
 	if options.CacheDir == "" {
 		options.CacheDir = DefaultCacheDir(options.Config.Binary)
 	}
+
 	if options.StatePath == "" {
 		options.StatePath = DefaultStatePath(options.Config.Binary)
 	}
+
 	if options.InstallPath == "" {
 		if exe, err := os.Executable(); err == nil {
 			options.InstallPath = exe
 		}
 	}
+
 	if options.Log == nil {
 		options.Log = slog.Default()
 	}
+
 	return options
 }
 
@@ -199,6 +212,7 @@ func saveApplyState(options Options, result ApplyResult, status string, errorMes
 	if previousState, loadErr := LoadState(options.StatePath); loadErr == nil {
 		state.AppliedTag = previousState.AppliedTag
 	}
+
 	state.LastCheckAt = timeNow()
 	state.LatestTag = result.LatestTag
 	state.InstalledVersion = result.CurrentVersion
@@ -210,6 +224,7 @@ func saveApplyState(options Options, result ApplyResult, status string, errorMes
 	if result.Applied {
 		state.AppliedTag = result.LatestTag
 	}
+
 	return SaveState(options.StatePath, state)
 }
 
@@ -217,11 +232,13 @@ func recordCheckError(options Options, err error) {
 	if err == nil {
 		return
 	}
+
 	state, loadErr := LoadState(options.StatePath)
 	if loadErr != nil {
 		var emptyState State
 		state = emptyState
 	}
+
 	state.LastCheckAt = timeNow()
 	state.LastResult = "error"
 	state.LastError = err.Error()
@@ -235,15 +252,19 @@ func (cfg Config) withDefaults() Config {
 	if len(cfg.ValidateArgs) == 0 {
 		cfg.ValidateArgs = []string{"version"}
 	}
+
 	if cfg.ValidateMatch == "" {
 		cfg.ValidateMatch = "version:"
 	}
+
 	if cfg.MaxDownloadBytes <= 0 {
 		cfg.MaxDownloadBytes = defaultMaxDownloadBytes
 	}
+
 	if cfg.MaxBinaryBytes <= 0 {
 		cfg.MaxBinaryBytes = defaultMaxBinaryBytes
 	}
+
 	return cfg
 }
 
@@ -251,18 +272,23 @@ func (cfg Config) validate() error {
 	if strings.TrimSpace(cfg.Repo) == "" {
 		return fmt.Errorf("update repo is required")
 	}
+
 	if strings.TrimSpace(cfg.Binary) == "" {
 		return fmt.Errorf("update binary is required")
 	}
+
 	if strings.TrimSpace(cfg.CurrentVersion) == "" {
 		return fmt.Errorf("current version is required")
 	}
+
 	if strings.TrimSpace(cfg.CurrentCommit) == "" {
 		return fmt.Errorf("current commit is required")
 	}
+
 	if strings.TrimSpace(cfg.CurrentBuildHash) == "" {
 		return fmt.Errorf("current build hash is required")
 	}
+
 	return nil
 }
 
@@ -270,6 +296,7 @@ func (cfg Config) allowPrerelease() bool {
 	if cfg.AllowPrerelease == nil {
 		return true
 	}
+
 	return *cfg.AllowPrerelease
 }
 
@@ -277,6 +304,7 @@ func (cfg Config) interval() time.Duration {
 	if cfg.Interval <= 0 {
 		return defaultUpdateInterval
 	}
+
 	return cfg.Interval
 }
 
@@ -286,6 +314,7 @@ func (cfg Config) signerWorkflowPattern() *regexp.Regexp {
 	if cfg.SignerWorkflowURI == "" {
 		return goMakefileWorkflow
 	}
+
 	return regexp.MustCompile("^" + regexp.QuoteMeta(cfg.SignerWorkflowURI) + "$")
 }
 
@@ -293,6 +322,7 @@ func (cfg Config) validateArgs() []string {
 	if len(cfg.ValidateArgs) == 0 {
 		return []string{"version"}
 	}
+
 	return cfg.ValidateArgs
 }
 
@@ -300,6 +330,7 @@ func (cfg Config) validateMatch() string {
 	if cfg.ValidateMatch == "" {
 		return "version:"
 	}
+
 	return cfg.ValidateMatch
 }
 

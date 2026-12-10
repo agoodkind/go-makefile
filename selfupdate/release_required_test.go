@@ -2,6 +2,8 @@ package selfupdate_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -102,5 +104,66 @@ func TestVerifyReleaseAssetsReportsRequiredAssetsBeforeTheBinaryCheck(t *testing
 		if !strings.Contains(err.Error(), name) {
 			t.Fatalf("VerifyReleaseAssets() error = %v, want it to list %s", err, name)
 		}
+	}
+}
+
+func TestVerifyReleaseAssetsSupportsZipAndCustomChecksums(t *testing.T) {
+	linuxPayload := []byte("linux-zip-bytes")
+	darwinPayload := []byte("darwin-zip-bytes")
+	linuxSum := sha256.Sum256(linuxPayload)
+	darwinSum := sha256.Sum256(darwinPayload)
+
+	checksums := strings.Join(
+		[]string{
+			hex.EncodeToString(linuxSum[:]) + "  widget_0.1.11_linux_amd64.zip",
+			hex.EncodeToString(darwinSum[:]) + "  widget_0.1.11_darwin_arm64.zip",
+			"",
+		},
+		"\n",
+	)
+
+	files := map[string][]byte{
+		"/acme/widget/releases/download/v0.1.11/widget_0.1.11_SHA256SUMS":       []byte(checksums),
+		"/acme/widget/releases/download/v0.1.11/widget_0.1.11_linux_amd64.zip":  linuxPayload,
+		"/acme/widget/releases/download/v0.1.11/widget_0.1.11_darwin_arm64.zip": darwinPayload,
+	}
+
+	server := httptest.NewServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+			payload, ok := files[request.URL.Path]
+			if !ok {
+				http.NotFound(writer, request)
+
+				return
+			}
+
+			_, _ = writer.Write(payload)
+		}),
+	)
+	t.Cleanup(server.Close)
+
+	options := selfupdate.Options{
+		Config: selfupdate.Config{
+			Repo:       "acme/widget",
+			Binary:     "widget",
+			WebBaseURL: server.URL,
+		},
+		Client:         server.Client(),
+		CacheDir:       t.TempDir(),
+		ChecksumsAsset: "widget_0.1.11_SHA256SUMS",
+		RequiredAssets: []string{
+			"widget_0.1.11_linux_amd64.zip",
+			"widget_0.1.11_darwin_arm64.zip",
+		},
+	}
+
+	err := selfupdate.VerifyReleaseAssets(context.Background(), options, "v0.1.11")
+	if err == nil {
+		t.Fatal("VerifyReleaseAssets() error = nil, want provenance bundle error")
+	}
+
+	wantErr := "download build provenance bundle widget_0.1.11_linux_amd64.zip.sigstore.json"
+	if !strings.Contains(err.Error(), wantErr) {
+		t.Fatalf("VerifyReleaseAssets() error = %v, want %q", err, wantErr)
 	}
 }
