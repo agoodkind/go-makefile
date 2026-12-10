@@ -186,4 +186,19 @@ func TestRegistryConfigLoading(t *testing.T) {
 	if cfg.Registry.DownloadBaseURL != wantBase {
 		t.Fatalf("Registry.DownloadBaseURL = %q, want %q", cfg.Registry.DownloadBaseURL, wantBase)
 	}
+
+	if cfg.Registry.Source != "acme/widget" {
+		t.Fatalf("Registry.Source = %q, want acme/widget", cfg.Registry.Source)
+	}
+
+	if cfg.Registry.SourceURL != "https://github.com/acme/widget" {
+		t.Fatalf(
+			"Registry.SourceURL = %q, want https://github.com/acme/widget",
+			cfg.Registry.SourceURL,
+		)
+	}
+
+	if cfg.Registry.TrustSignature != "" {
+		t.Fatalf("Registry.TrustSignature = %q, want empty", cfg.Registry.TrustSignature)
+	}
 }

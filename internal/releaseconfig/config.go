@@ -166,14 +166,24 @@ func resolveReleaseTag(
 }
 
 func loadRegistryConfig(tag string) RegistryConfig {
+	repo := strings.TrimSpace(os.Getenv("GITHUB_REPOSITORY"))
+
 	downloadBaseURL := strings.TrimRight(
 		strings.TrimSpace(os.Getenv("RELEASE_DOWNLOAD_BASE_URL")),
 		"/",
 	)
-	if downloadBaseURL == "" {
-		if repo := strings.TrimSpace(os.Getenv("GITHUB_REPOSITORY")); repo != "" && tag != "" {
-			downloadBaseURL = fmt.Sprintf("https://github.com/%s/releases/download/%s", repo, tag)
-		}
+	if downloadBaseURL == "" && repo != "" && tag != "" {
+		downloadBaseURL = fmt.Sprintf("https://github.com/%s/releases/download/%s", repo, tag)
+	}
+
+	source := strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_SOURCE"))
+	if source == "" {
+		source = repo
+	}
+
+	sourceURL := strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_SOURCE_URL"))
+	if sourceURL == "" && repo != "" {
+		sourceURL = "https://github.com/" + repo
 	}
 
 	return RegistryConfig{
@@ -187,5 +197,8 @@ func loadRegistryConfig(tag string) RegistryConfig {
 		Protocols:          strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_PROTOCOLS")),
 		Token:              strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_TOKEN")),
 		DownloadBaseURL:    downloadBaseURL,
+		Source:             source,
+		SourceURL:          sourceURL,
+		TrustSignature:     strings.TrimSpace(os.Getenv("RELEASE_REGISTRY_TRUST_SIGNATURE")),
 	}
 }

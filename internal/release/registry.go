@@ -83,6 +83,9 @@ type implementationAttributes struct {
 	Shasum              string `json:"shasum"`
 	KeyID               string `json:"keyId"`
 	ASCIIArmor          string `json:"asciiArmor"`
+	TrustSignature      string `json:"trustSignature"`
+	Source              string `json:"source"`
+	SourceURL           string `json:"sourceUrl"`
 }
 
 type implementationResource struct {
@@ -503,6 +506,9 @@ func registerOneImplementation(
 				Shasum:              sum,
 				KeyID:               gpgSig.KeyID,
 				ASCIIArmor:          gpgSig.ASCIIArmor,
+				TrustSignature:      registry.TrustSignature,
+				Source:              registry.Source,
+				SourceURL:           registry.SourceURL,
 			},
 		},
 	}
