@@ -21,14 +21,17 @@ const (
 	// GocycloInstallEnv selects the gocyclo install specification.
 	GocycloInstallEnv = "GOCYCLO_INSTALL"
 	// DefaultGocycloInstall selects the upstream gocyclo package.
-	DefaultGocycloInstall        = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
-	gocycloThresholdEnv          = "GOCYCLO_OVER"
-	gocycloDefaultThreshold      = "30"
-	gocycloDefaultExcludeEnv     = "GOCYCLO_DEFAULT_EXCLUDE_PATHS"
-	gocycloExcludeEnv            = "GOCYCLO_EXCLUDE_PATHS"
-	gocycloBinary                = "gocyclo"
-	gocycloThresholdFlag         = "-over"
-	gocycloDefaultExcludePattern = `_test\.go:`
+	DefaultGocycloInstall   = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
+	gocycloThresholdEnv     = "GOCYCLO_OVER"
+	gocycloDefaultThreshold = "30"
+	// GocycloDefaultExcludeEnv configures the default gocyclo exclusions.
+	GocycloDefaultExcludeEnv = "GOCYCLO_DEFAULT_EXCLUDE_PATHS"
+	// GocycloExcludeEnv configures consumer gocyclo exclusions.
+	GocycloExcludeEnv    = "GOCYCLO_EXCLUDE_PATHS"
+	gocycloBinary        = "gocyclo"
+	gocycloThresholdFlag = "-over"
+	// DefaultGocycloExcludePattern excludes test files from gocyclo findings.
+	DefaultGocycloExcludePattern = `_test\.go:`
 	deadcodeTargetsEnv           = "DEADCODE_TARGETS"
 	deadcodeDefaultTargets       = "./..."
 )
@@ -56,8 +59,8 @@ func CaptureGocycloFindings(
 ) (int, error) {
 	threshold, _ := strconv.Atoi(lintEnvDefault(gocycloThresholdEnv, gocycloDefaultThreshold))
 	excludePattern := ExcludePattern(
-		lintEnvDefault(gocycloDefaultExcludeEnv, gocycloDefaultExcludePattern),
-		os.Getenv(gocycloExcludeEnv),
+		lintEnvDefault(GocycloDefaultExcludeEnv, DefaultGocycloExcludePattern),
+		os.Getenv(GocycloExcludeEnv),
 	)
 	targets, err := gocycloTargets()
 	if err != nil {
@@ -129,7 +132,7 @@ func CaptureDeadcodeFindings(
 		return err
 	}
 
-	spec := lintEnvDefault(deadcodeInstallEnv, deadcodeDefaultInstall)
+	spec := lintEnvDefault(DeadcodeInstallEnv, DefaultDeadcodeInstall)
 	deadcodePath, err := ManagedToolPath(spec, deadcodeCheck)
 	if err != nil {
 		return err

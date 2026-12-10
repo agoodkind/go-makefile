@@ -26,11 +26,11 @@ const (
 	historyTestGolangciGate          = "golangci"
 	historyTestPathEnv               = "PATH"
 	historyTestMakefileEnv           = "GO_MK_NOTICE_MAKEFILE"
-	historyTestRootEnv               = "_GO_MK_ROOT"
-	historyTestStaticcheckBinEnv     = "STATICCHECK_EXTRA_BIN"
-	historyTestGolangciEnv           = "GOLANGCI_LINT"
-	historyTestStaticcheckInstallEnv = "STATICCHECK_EXTRA_INSTALL"
-	historyTestStaticcheckRepoEnv    = "STATICCHECK_EXTRA_BUILD_REPO"
+	historyTestRootEnv               = lint.ConsumerRootEnv
+	historyTestStaticcheckBinEnv     = lint.StaticcheckBinaryEnv
+	historyTestGolangciEnv           = lint.GolangciBinaryEnv
+	historyTestStaticcheckInstallEnv = lint.StaticcheckInstallEnv
+	historyTestStaticcheckRepoEnv    = lint.StaticcheckBuildRepoEnv
 	historyTestAnalyzerSpec          = "example.com/analyzer/cmd/staticcheck-extra@v1.2.3"
 )
 

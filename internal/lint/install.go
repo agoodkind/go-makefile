@@ -41,9 +41,9 @@ const (
 	goEnvironmentCommand              = "env"
 	goVersionEnv                      = "GOVERSION"
 	goInstallCommand                  = "install"
-	goOSEnvAssignment                 = "GOOS="
-	goArchEnvAssignment               = "GOARCH="
-	goBinEnvAssignment                = "GOBIN="
+	goOSEnvAssignment                 = GoOSEnv + "="
+	goArchEnvAssignment               = GoArchEnv + "="
+	goBinEnvAssignment                = GoBinEnv + "="
 	managedToolKeySeparator           = "\x00"
 	managedInstallStagingPrefix       = ".install."
 	goEnvironmentLookupOperation      = "lint resolve go env"
@@ -257,7 +257,7 @@ func ManagedPackagePathContext(ctx context.Context, spec string) (string, error)
 //	}
 //	cmd := exec.CommandContext(ctx, "make", "lint-golangci")
 //	cmd.Dir = historyDir
-//	cmd.Env = append(os.Environ(), "GOLANGCI_LINT="+binary)
+//	cmd.Env = append(os.Environ(), GolangciBinaryEnv+"="+binary)
 //	return cmd.Run()
 func ManagedGolangciPath(ctx context.Context) (string, error) {
 	spec, err := GolangciInstallSpec()
@@ -301,7 +301,7 @@ func resolveLintCommand(
 //
 //	const raw = ".make/golangci-lint.raw.out"
 //	args := []string{"run", "./internal/lint"}
-//	env := append(os.Environ(), "GOMAXPROCS=2")
+//	env := append(os.Environ(), GoMaxProcsEnv+"=2")
 //	status, err := CaptureTool("golangci-lint", args, env, os.Environ(), executable, raw)
 //	if err != nil {
 //		return err
@@ -338,7 +338,7 @@ func CaptureTool(
 // It resolves the default golangci-lint command to the consumer's executable.
 //
 //	args := []string{"fmt", "cmd/go-mk/lint.go"}
-//	env := append(os.Environ(), "GOMAXPROCS=2")
+//	env := append(os.Environ(), GoMaxProcsEnv+"=2")
 //	if err := RunTool("golangci-lint", args, env, os.Environ(), executable); err != nil {
 //		return fmt.Errorf("format go-mk lint source: %w", err)
 //	}

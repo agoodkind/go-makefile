@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	historicalNoticeRootEnv                 = "_GO_MK_ROOT"
 	golangciNoticeGate                      = "golangci"
 	selectNoticeAnalyzerOperation           = "select current notice analyzer"
 	resolveManagedGolangciOperation         = "resolve managed golangci-lint"
@@ -69,12 +68,12 @@ func (check comparison) inDirectory(
 		defer restoreEnvironment(name, previous, had)
 	}
 
-	previousRoot, hadRoot := os.LookupEnv(historicalNoticeRootEnv)
-	if err := os.Setenv(historicalNoticeRootEnv, directory); err != nil {
+	previousRoot, hadRoot := os.LookupEnv(lint.ConsumerRootEnv)
+	if err := os.Setenv(lint.ConsumerRootEnv, directory); err != nil {
 		return failed(setHistoricalNoticeRootOperation, err)
 	}
 
-	defer restoreEnvironment(historicalNoticeRootEnv, previousRoot, hadRoot)
+	defer restoreEnvironment(lint.ConsumerRootEnv, previousRoot, hadRoot)
 	if err := os.Chdir(directory); err != nil {
 		return failed(enterHistoricalNoticeDirectoryOperation, err)
 	}

@@ -13,13 +13,6 @@ import (
 	"goodkind.io/go-makefile/internal/notice/history"
 )
 
-const (
-	golangciScopePatternEnv    = "GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"
-	staticcheckScopePatternEnv = "STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN"
-	noticeRuleEnv              = "RULE"
-	noticeLinterEnv            = "LINTER"
-)
-
 func (runner *Runner) planGolangci(
 	ctx context.Context,
 	gate string,
@@ -34,9 +27,9 @@ func (runner *Runner) planGolangci(
 	}
 
 	pattern := lint.GolangciScopePattern(
-		os.Getenv(golangciScopePatternEnv),
-		os.Getenv(noticeRuleEnv),
-		os.Getenv(noticeLinterEnv),
+		os.Getenv(lint.GolangciScopePatternEnv),
+		os.Getenv(lint.ScopeRuleEnv),
+		os.Getenv(lint.ScopeLinterEnv),
 	)
 	if pattern == "" {
 		stdout(
@@ -85,7 +78,7 @@ func (runner *Runner) planGolangci(
 	component = baseline.Component{
 		Title:          "golangci-lint",
 		Label:          "golangci-lint",
-		BaselineFile:   envDefault("GOLANGCI_LINT_BASELINE", ".golangci-lint-baseline.txt"),
+		BaselineFile:   envDefault(lint.GolangciBaselineEnv, lint.DefaultGolangciBaseline),
 		FindingsFile:   findingsPath,
 		Mode:           noticeMode(policy),
 		ExcludePattern: exclude,
@@ -108,7 +101,7 @@ func (runner *Runner) planStaticcheck(
 		return component, code
 	}
 
-	pattern := os.Getenv(staticcheckScopePatternEnv)
+	pattern := os.Getenv(lint.StaticcheckScopePatternEnv)
 	if pattern == "" {
 		stdout("auto-baseline: missing scope; set STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN\n")
 
@@ -154,7 +147,7 @@ func (runner *Runner) planStaticcheck(
 	component = baseline.Component{
 		Title:          "staticcheck-extra",
 		Label:          "staticcheck-extra",
-		BaselineFile:   envDefault("STATICCHECK_EXTRA_BASELINE", ".staticcheck-extra-baseline.txt"),
+		BaselineFile:   envDefault(lint.StaticcheckBaselineEnv, lint.DefaultStaticcheckBaseline),
 		FindingsFile:   findingsPath,
 		Mode:           noticeMode(policy),
 		ExcludePattern: exclude,
@@ -223,7 +216,7 @@ func noticeMode(policy history.Policy) string {
 }
 
 func validMode() int {
-	mode := envDefault("BASELINE_UPDATE_MODE", "sync")
+	mode := envDefault(lint.BaselineUpdateModeEnv, "sync")
 	if _, err := baseline.ParseMode(mode); err != nil {
 		stdout("unknown baseline update mode: " + mode + "\n")
 

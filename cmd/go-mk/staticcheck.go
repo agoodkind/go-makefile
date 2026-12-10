@@ -39,11 +39,11 @@ func staticcheckFlagsText() string {
 
 func staticcheckExcludePattern() string {
 	defaultPatterns := lint.StaticcheckDefaultExcludePaths(
-		lintEnvDefault("STATICCHECK_EXTRA_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
+		lintEnvDefault(lint.StaticcheckDefaultExcludeEnv, `_test\.go:`),
 		staticcheckFlagsText(),
 	)
 
-	return lint.ExcludePattern(defaultPatterns, os.Getenv("STATICCHECK_EXTRA_EXCLUDE_PATHS"))
+	return lint.ExcludePattern(defaultPatterns, os.Getenv(lint.StaticcheckExcludeEnv))
 }
 
 // staticcheckOutputPath returns the resolved binary path under the repository
@@ -51,7 +51,7 @@ func staticcheckExcludePattern() string {
 // staticcheck-extra. It is absolute so a dev build with the working directory
 // set to the source repo still writes into the consumer's .make.
 func staticcheckOutputPath() (string, error) {
-	root := os.Getenv("_GO_MK_ROOT")
+	root := os.Getenv(lint.ConsumerRootEnv)
 	if root == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -105,8 +105,8 @@ func staticcheckBuildFromRepo() error {
 		return err
 	}
 
-	repo := os.Getenv("STATICCHECK_EXTRA_BUILD_REPO")
-	pkg := lintEnvDefault("STATICCHECK_EXTRA_BUILD_PKG", "./cmd/staticcheck-extra")
+	repo := os.Getenv(lint.StaticcheckBuildRepoEnv)
+	pkg := lintEnvDefault(lint.StaticcheckBuildPackageEnv, "./cmd/staticcheck-extra")
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return err
 	}
@@ -219,7 +219,7 @@ func staticcheckInstallRelease() error {
 					Config: selfupdate.Config{
 						Repo:          goMkSelfUpdateRepo,
 						Binary:        "staticcheck-extra",
-						WebBaseURLEnv: "STATICCHECK_EXTRA_RELEASE_BASE_URL",
+						WebBaseURLEnv: lint.StaticcheckReleaseBaseURLEnv,
 						ValidateArgs:  append(splitWords(staticcheckFlagsText()), "-flags"),
 						ValidateMatch: "\"Name\"",
 					},

@@ -42,8 +42,8 @@ func golangciCommand(mode string) (string, []string, error) {
 // and extra path environment variables.
 func golangciExcludePattern() string {
 	return lint.ExcludePattern(
-		os.Getenv("GOLANGCI_LINT_DEFAULT_EXCLUDE_PATHS"),
-		os.Getenv("GOLANGCI_LINT_EXCLUDE_PATHS"),
+		os.Getenv(lint.GolangciDefaultExcludeEnv),
+		os.Getenv(lint.GolangciExcludeEnv),
 	)
 }
 
@@ -120,7 +120,7 @@ func runLintGolangci() int {
 	passed, err := runGateAndPrint(
 		"golangci-lint",
 		current,
-		lintEnvDefault("GOLANGCI_LINT_BASELINE", ".golangci-lint-baseline.txt"),
+		lintEnvDefault(lint.GolangciBaselineEnv, lint.DefaultGolangciBaseline),
 		"Fix the new findings before this gate will pass.",
 		golangciExcludePattern(),
 		"",
@@ -154,9 +154,9 @@ func golangciCacheUsable(passed bool, status int, findingCount int, dropped int)
 // scope from LINTER, RULE, or GOLANGCI_LINT_BASELINE_SCOPE_PATTERN.
 func runLintGolangciScope() int {
 	scopePattern := lint.GolangciScopePattern(
-		os.Getenv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"),
-		os.Getenv("RULE"),
-		os.Getenv("LINTER"),
+		os.Getenv(lint.GolangciScopePatternEnv),
+		os.Getenv(lint.ScopeRuleEnv),
+		os.Getenv(lint.ScopeLinterEnv),
 	)
 	if scopePattern == "" {
 		writeStdout(
@@ -188,7 +188,7 @@ func runLintGolangciScope() int {
 	passed, err := runGateAndPrint(
 		"golangci-lint",
 		current,
-		lintEnvDefault("GOLANGCI_LINT_BASELINE", ".golangci-lint-baseline.txt"),
+		lintEnvDefault(lint.GolangciBaselineEnv, lint.DefaultGolangciBaseline),
 		"Fix the new findings before this gate will pass.",
 		golangciExcludePattern(),
 		scopePattern,
@@ -222,7 +222,7 @@ func captureGolangciScope(rawPath, findingsPath string, mode captureMode) error 
 		return err
 	}
 
-	if linterName := os.Getenv("LINTER"); linterName != "" {
+	if linterName := os.Getenv(lint.ScopeLinterEnv); linterName != "" {
 		scoped := []string{args[0], "--enable-only=" + linterName}
 		scoped = append(scoped, args[1:]...)
 		args = scoped
@@ -274,9 +274,9 @@ func captureGolangciScope(rawPath, findingsPath string, mode captureMode) error 
 	}
 
 	scopePattern := lint.GolangciScopePattern(
-		os.Getenv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN"),
-		os.Getenv("RULE"),
-		os.Getenv("LINTER"),
+		os.Getenv(lint.GolangciScopePatternEnv),
+		os.Getenv(lint.ScopeRuleEnv),
+		os.Getenv(lint.ScopeLinterEnv),
 	)
 	scoped := scopeLines(extracted, scopePattern)
 
@@ -348,7 +348,7 @@ func captureGocycloFindings(rawPath, findingsPath string) (int, error) {
 // that unexpanded find expression, the file list is built by walking the tree
 // in Go. A real explicit GOCYCLO_TARGETS is honored by splitting it into words.
 func gocycloTargets() ([]string, error) {
-	targetsText := os.Getenv("GOCYCLO_TARGETS")
+	targetsText := os.Getenv(lint.GocycloTargetsEnv)
 	if targetsText != "" && !isUnexpandedFindExpression(targetsText) {
 		return splitWords(targetsText), nil
 	}
@@ -456,7 +456,7 @@ func runLintGocyclo() int {
 
 	if !checksToolsPrepared {
 		if err := installGoTool(
-			lintEnvDefault("GOCYCLO_INSTALL", "github.com/fzipp/gocyclo/cmd/gocyclo@latest"),
+			lintEnvDefault(lint.GocycloInstallEnv, lint.DefaultGocycloInstall),
 		); err != nil {
 			return statusFromError(err)
 		}
@@ -475,13 +475,13 @@ func runLintGocyclo() int {
 	}
 
 	excludePattern := lint.ExcludePattern(
-		lintEnvDefault("GOCYCLO_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("GOCYCLO_EXCLUDE_PATHS"),
+		lintEnvDefault(lint.GocycloDefaultExcludeEnv, lint.DefaultGocycloExcludePattern),
+		os.Getenv(lint.GocycloExcludeEnv),
 	)
 	passed, err := runGateAndPrint(
 		"gocyclo",
 		current,
-		lintEnvDefault("GOCYCLO_BASELINE", ".gocyclo-baseline.txt"),
+		lintEnvDefault(lint.GocycloBaselineEnv, lint.DefaultGocycloBaseline),
 		"Reduce the reported cyclomatic complexity before this gate will pass.",
 		excludePattern,
 		"",

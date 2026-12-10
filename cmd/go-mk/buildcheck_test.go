@@ -13,18 +13,22 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/checkrun"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 const (
 	govulncheckTestGoCacheEnv            = "GOCACHE"
 	govulncheckTestGoModuleCacheEnv      = "GOMODCACHE"
-	govulncheckTestGoFlagsEnv            = "GOFLAGS"
+	govulncheckTestGoFlagsEnv            = lint.GoFlagsEnv
 	govulncheckTestTelemetryEnv          = "TEST_TELEMETRY_DIR"
 	govulncheckTestHomeEnv               = "HOME"
 	govulncheckTestConfigHomeEnv         = "XDG_CONFIG_HOME"
-	govulncheckTestGoOSEnv               = "GOOS"
-	govulncheckTestGoArchEnv             = "GOARCH"
-	govulncheckTestCGOEnv                = "CGO_ENABLED"
+	govulncheckTestGoOSEnv               = lint.GoOSEnv
+	govulncheckTestGoArchEnv             = lint.GoArchEnv
+	govulncheckTestCGOEnv                = lint.CGOEnabledEnv
 	govulncheckTestGitGlobalConfigEnv    = "GIT_CONFIG_GLOBAL"
 	govulncheckTestGitSystemConfigEnv    = "GIT_CONFIG_SYSTEM"
 	govulncheckTestGitAuthorNameEnv      = "GIT_AUTHOR_NAME"
@@ -32,9 +36,9 @@ const (
 	govulncheckTestGitCommitterNameEnv   = "GIT_COMMITTER_NAME"
 	govulncheckTestGitCommitterEmailEnv  = "GIT_COMMITTER_EMAIL"
 	govulncheckTestLintGatesEnv          = "LINT_GATES"
-	govulncheckTestStaticcheckPackageEnv = "STATICCHECK_EXTRA_BUILD_PKG"
+	govulncheckTestStaticcheckPackageEnv = lint.StaticcheckBuildPackageEnv
 	govulncheckTestDatabaseEnv           = "GOVULNDB"
-	govulncheckTestTargetsEnv            = "GOVULNCHECK_TARGETS"
+	govulncheckTestTargetsEnv            = checkrun.GovulncheckTargetsEnv
 	govulncheckTestGoProxy               = "https://proxy.golang.org"
 	govulncheckTestGoSumDB               = "sum.golang.org"
 	govulncheckTestAdvisory              = "ADVISORY"

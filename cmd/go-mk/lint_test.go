@@ -8,29 +8,33 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/checkrun"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 const (
-	lintTestGoBinEnv              = "GOBIN"
+	lintTestGoBinEnv              = lint.GoBinEnv
 	lintTestGoPathEnv             = "GOPATH"
 	lintTestGoEnvEnv              = "GOENV"
 	lintTestGoWorkEnv             = "GOWORK"
 	lintTestGoProxyEnv            = "GOPROXY"
 	lintTestGoSumDBEnv            = "GOSUMDB"
 	lintTestGoToolchainEnv        = "GOTOOLCHAIN"
-	lintTestGolangciEnv           = "GOLANGCI_LINT"
-	lintTestGolangciCacheEnv      = "GOLANGCI_LINT_CACHE"
+	lintTestGolangciEnv           = lint.GolangciBinaryEnv
+	lintTestGolangciCacheEnv      = lint.GolangciCacheEnv
 	lintTestGolangciInstallEnv    = "GOLANGCI_LINT_INSTALL"
 	lintTestGofumptInstallEnv     = "GOFUMPT_INSTALL"
 	lintTestGoimportsInstallEnv   = "GOIMPORTS_INSTALL"
-	lintTestGocycloInstallEnv     = "GOCYCLO_INSTALL"
-	lintTestDeadcodeInstallEnv    = "DEADCODE_INSTALL"
-	lintTestGovulncheckInstallEnv = "GOVULNCHECK_INSTALL"
-	lintTestStaticcheckInstallEnv = "STATICCHECK_EXTRA_INSTALL"
-	lintTestStaticcheckBinEnv     = "STATICCHECK_EXTRA_BIN"
-	lintTestStaticcheckRepoEnv    = "STATICCHECK_EXTRA_BUILD_REPO"
+	lintTestGocycloInstallEnv     = lint.GocycloInstallEnv
+	lintTestDeadcodeInstallEnv    = lint.DeadcodeInstallEnv
+	lintTestGovulncheckInstallEnv = checkrun.GovulncheckInstallEnv
+	lintTestStaticcheckInstallEnv = lint.StaticcheckInstallEnv
+	lintTestStaticcheckBinEnv     = lint.StaticcheckBinaryEnv
+	lintTestStaticcheckRepoEnv    = lint.StaticcheckBuildRepoEnv
 	lintTestLogEnv                = "GO_MK_LOG"
-	lintTestRootEnv               = "_GO_MK_ROOT"
+	lintTestRootEnv               = lint.ConsumerRootEnv
 	lintTestPathEnv               = "PATH"
 	lintTestDisabled              = "off"
 	lintTestLocalToolchain        = "local"

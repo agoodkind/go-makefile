@@ -227,16 +227,20 @@ func captureCommand(name string, args []string, outputPath string) (int, error) 
 func lintEnv() []string {
 	concurrency := capture.HostConcurrency()
 	env := os.Environ()
-	env = setEnvVar(env, "GOMAXPROCS", strconv.Itoa(concurrency))
-	env = setEnvVar(env, "GOFLAGS", capture.LintGOFLAGS(os.Getenv("GOFLAGS"), concurrency))
+	env = setEnvVar(env, lint.GoMaxProcsEnv, strconv.Itoa(concurrency))
+	env = setEnvVar(
+		env,
+		lint.GoFlagsEnv,
+		capture.LintGOFLAGS(os.Getenv(lint.GoFlagsEnv), concurrency),
+	)
 	// A platform-matrix pass forces GOOS/GOARCH so the gates analyze the build
 	// for that target, overriding the host and any caller-set value. This is
 	// what makes the matrix non-bypassable: an empty or darwin host GOOS is
 	// replaced for each declared platform, so a single gate or an unset GOOS
 	// still runs the full set.
 	if activePlatform.goos != "" {
-		env = setEnvVar(env, "GOOS", activePlatform.goos)
-		env = setEnvVar(env, "GOARCH", activePlatform.goarch)
+		env = setEnvVar(env, lint.GoOSEnv, activePlatform.goos)
+		env = setEnvVar(env, lint.GoArchEnv, activePlatform.goarch)
 		// A pass for any target the host cannot compile natively must not
 		// inherit the host C toolchain. A cgo consumer's CI job exports CC for
 		// its native target, and with CC set Go enables cgo even for a cross
@@ -248,8 +252,8 @@ func lintEnv() []string {
 		// through GO_MK_CC.
 		crossTarget := activePlatform.goos != runtime.GOOS ||
 			activePlatform.goarch != runtime.GOARCH
-		if crossTarget && strings.TrimSpace(os.Getenv("GO_MK_CC")) == "" {
-			env = setEnvVar(env, "CGO_ENABLED", "0")
+		if crossTarget && strings.TrimSpace(os.Getenv(lint.CompilerOverrideEnv)) == "" {
+			env = setEnvVar(env, lint.CGOEnabledEnv, "0")
 		}
 	}
 
@@ -260,9 +264,9 @@ func lintEnv() []string {
 	// are unaffected. golangci-lint requires an absolute cache path, so resolve
 	// it against the working directory; if that resolution fails, leave the
 	// variable unset and let golangci-lint fall back to its default cache.
-	if os.Getenv("GOLANGCI_LINT_CACHE") == "" {
+	if os.Getenv(lint.GolangciCacheEnv) == "" {
 		if cacheDir, absErr := filepath.Abs(golangciCacheDir()); absErr == nil {
-			env = setEnvVar(env, "GOLANGCI_LINT_CACHE", cacheDir)
+			env = setEnvVar(env, lint.GolangciCacheEnv, cacheDir)
 		}
 	}
 
@@ -453,7 +457,7 @@ func outOfTreeNotice(dropped int) string {
 // pwd then cwd prefix; the shell passes pwd=$PWD/ and cwd=$_GO_MK_ROOT/, which
 // are the same directory here, so a single trailing-slashed root suffices.
 func lintRoot() string {
-	root := os.Getenv("_GO_MK_ROOT")
+	root := os.Getenv(lint.ConsumerRootEnv)
 	if root == "" {
 		if wd, err := os.Getwd(); err == nil {
 			root = wd
