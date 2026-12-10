@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 
-	"goodkind.io/go-makefile/internal/findings"
 	formatting "goodkind.io/go-makefile/internal/format"
 	"goodkind.io/go-makefile/internal/lint"
 )
@@ -319,48 +318,25 @@ func runLintFormat() int {
 // filters, and returns the sorted unique findings plus the run status,
 // mirroring capture_gocyclo_findings.
 func captureGocycloFindings(rawPath, findingsPath string) (int, error) {
-	threshold, _ := strconv.Atoi(lintEnvDefault("GOCYCLO_OVER", "30"))
-	excludePattern := lint.ExcludePattern(
-		lintEnvDefault("GOCYCLO_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("GOCYCLO_EXCLUDE_PATHS"),
+	result, err := lint.CaptureGocycloFindings(
+		rawPath,
+		findingsPath,
+		lintEnvDefault,
+		gocycloTargets,
+		captureCommand,
+		readFileLines,
+		lintRoot,
+		filterExcluded,
+		sortedUnique,
+		writeFindingsFile,
 	)
-	targets, err := gocycloTargets()
 	if err != nil {
-		return 0, err
+		slog.Error("capture gocyclo findings", slog.Any("err", err))
+
+		return 0, fmt.Errorf("capture gocyclo findings: %w", err)
 	}
 
-	gopathBin, err := goEnvPath("GOPATH")
-	if err != nil {
-		return 0, err
-	}
-
-	gocycloPath := filepath.Join(gopathBin, "bin", "gocyclo")
-	args := append([]string{"-over", strconv.Itoa(threshold)}, targets...)
-	status, err := captureCommand(gocycloPath, args, rawPath)
-	if err != nil {
-		return 0, err
-	}
-
-	rawLines, err := readFileLines(rawPath)
-	if err != nil {
-		return 0, err
-	}
-
-	transformed := lint.GocycloTransform(rawLines, threshold)
-	root := lintRoot()
-
-	normalized := make([]string, 0, len(transformed))
-	for _, line := range transformed {
-		normalized = append(normalized, findings.NormalizePath(line, root, root))
-	}
-
-	filtered := filterExcluded(normalized, excludePattern)
-	result := sortedUnique(filtered)
-	if writeErr := writeFindingsFile(findingsPath, result); writeErr != nil {
-		return 0, writeErr
-	}
-
-	return status, nil
+	return result, nil
 }
 
 // gocycloTargets resolves the gocyclo target file list. The make default for
@@ -527,31 +503,23 @@ func runLintGocyclo() int {
 // captureDeadcodeFindings runs deadcode, captures its output, and extracts the
 // findings using the location pattern, mirroring capture_deadcode_findings.
 func captureDeadcodeFindings(rawPath, findingsPath string) error {
-	excludePattern := lint.ExcludePattern(
-		lintEnvDefault("DEADCODE_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("DEADCODE_EXCLUDE_PATHS"),
+	err := lint.CaptureDeadcodeFindings(
+		rawPath,
+		findingsPath,
+		goLocationPattern,
+		lintEnvDefault,
+		expandedPackageTargets,
+		captureCommand,
+		extractFindings,
+		writeFindingsFile,
 	)
-	targets, err := expandedPackageTargets(splitWords(lintEnvDefault("DEADCODE_TARGETS", "./...")))
 	if err != nil {
-		return err
+		slog.Error("capture deadcode findings", slog.Any("err", err))
+
+		return fmt.Errorf("capture deadcode findings: %w", err)
 	}
 
-	gopathBin, err := goEnvPath("GOPATH")
-	if err != nil {
-		return err
-	}
-
-	deadcodePath := filepath.Join(gopathBin, "bin", "deadcode")
-	if _, err := captureCommand(deadcodePath, targets, rawPath); err != nil {
-		return err
-	}
-
-	extracted, _, err := extractFindings(rawPath, goLocationPattern.String(), excludePattern)
-	if err != nil {
-		return err
-	}
-
-	return writeFindingsFile(findingsPath, extracted)
+	return nil
 }
 
 func runLintDeadcode() int {

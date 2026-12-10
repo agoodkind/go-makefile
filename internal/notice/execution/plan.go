@@ -47,6 +47,12 @@ func (runner *Runner) planGolangci(
 		return component, failureStatus(err)
 	}
 
+	if policy == history.Upgrade && usesStaticcheckSource() {
+		if code := runner.analyzer(); code != 0 {
+			return component, code
+		}
+	}
+
 	findingsPath := filepath.Join(makeDirectory, "golangci-lint-scope-baseline.out")
 	rawPath := filepath.Join(makeDirectory, "golangci-lint-scope-baseline.raw.out")
 	if err := ctx.Err(); err != nil {
@@ -106,6 +112,12 @@ func (runner *Runner) planStaticcheck(
 		return component, failureStatus(fileFailure("create baseline capture directory", err))
 	}
 
+	if policy == history.Upgrade {
+		if err := runner.tools(); err != nil {
+			return component, failureStatus(err)
+		}
+	}
+
 	if code := runner.analyzer(); code != 0 {
 		return component, code
 	}
@@ -143,6 +155,12 @@ func (runner *Runner) planStaticcheck(
 	}
 
 	return component, 0
+}
+
+func usesStaticcheckSource() bool {
+	return os.Getenv("STATICCHECK_EXTRA_INSTALL") != "" &&
+		os.Getenv("STATICCHECK_EXTRA_BUILD_REPO") == "" &&
+		os.Getenv("STATICCHECK_EXTRA_BIN") == ""
 }
 
 func (runner *Runner) restrict(

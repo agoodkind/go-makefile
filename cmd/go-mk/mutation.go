@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/mutation"
 )
 
@@ -83,14 +85,14 @@ func mutationMinimumScore() (float64, error) {
 }
 
 func mutationBinaryPath(installSpec string) (string, error) {
-	gopath, err := goEnvPath("GOPATH")
+	result, err := lint.ManagedPackagePath(installSpec)
 	if err != nil {
-		return "", err
+		slog.Error("resolve mutation tool", slog.Any("err", err))
+
+		return "", fmt.Errorf("resolve mutation tool: %w", err)
 	}
 
-	binaryName := filepath.Base(strings.SplitN(installSpec, "@", 2)[0])
-
-	return filepath.Join(gopath, "bin", binaryName), nil
+	return result, nil
 }
 
 // The report file decides success: the tool can exit non-zero and still write

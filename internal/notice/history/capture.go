@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 func (check comparison) inDirectory(
@@ -22,11 +24,16 @@ func (check comparison) inDirectory(
 
 	for _, name := range []string{"STATICCHECK_EXTRA_BIN", "GOLANGCI_LINT"} {
 		previous, had := os.LookupEnv(name)
-		if previous == "" {
+		analyzer, err := check.currentAnalyzer(ctx, name, previous)
+		if err != nil {
+			return failed("select current notice analyzer", err)
+		}
+
+		if analyzer == "" {
 			continue
 		}
 
-		resolved, err := exec.LookPath(previous)
+		resolved, err := exec.LookPath(analyzer)
 		if err != nil {
 			return failed("resolve notice analyzer executable", err)
 		}
@@ -65,6 +72,40 @@ func (check comparison) inDirectory(
 	}
 
 	return nil
+}
+
+func (check comparison) currentAnalyzer(
+	ctx context.Context,
+	name string,
+	configured string,
+) (string, error) {
+	if name == "GOLANGCI_LINT" && (configured == "" || configured == "golangci-lint") {
+		if check.gate != "golangci" && check.policy != Upgrade {
+			return "", nil
+		}
+
+		binary, err := lint.ManagedGolangciPath(ctx)
+		if err != nil {
+			return "", failed("resolve managed golangci-lint", err)
+		}
+
+		return binary, nil
+	}
+
+	if name == "STATICCHECK_EXTRA_BIN" && configured == "" &&
+		(check.gate != "golangci" || check.policy == Upgrade) {
+		spec := os.Getenv("STATICCHECK_EXTRA_INSTALL")
+		if spec != "" && os.Getenv("STATICCHECK_EXTRA_BUILD_REPO") == "" {
+			binary, err := lint.ManagedPackagePathContext(ctx, spec)
+			if err != nil {
+				return "", failed("resolve managed staticcheck-extra", err)
+			}
+
+			return binary, nil
+		}
+	}
+
+	return configured, nil
 }
 
 func (check comparison) capturePrepared(ctx context.Context, rawPath, findingsPath string) error {

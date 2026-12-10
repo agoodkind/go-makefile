@@ -6,10 +6,12 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os/exec"
 
 	"goodkind.io/go-makefile/internal/checkrun"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/report"
 	"goodkind.io/go-makefile/internal/vet"
 )
@@ -45,42 +47,39 @@ func runVetStep() (report.StepResult, int) {
 	return vet.Step(vetCommands, toolStep)
 }
 
-type govulncheckConfig struct {
-	install func(string) error
-	goPath  func(string) (string, error)
-	run     func(string, []string) ([]byte, error)
-}
+func installGovulncheck(spec string) (string, error) {
+	result, err := lint.InstallBinary(spec, "govulncheck", hostLintEnv())
+	if err != nil {
+		slog.Error("install govulncheck", slog.Any("err", err))
 
-func defaultGovulncheckConfig() govulncheckConfig {
-	return govulncheckConfig{
-		install: installGoTool,
-		goPath:  goEnvPath,
-		run: func(binary string, args []string) ([]byte, error) {
-			slog.Info("build-check run tool", slog.String("tool", "govulncheck"))
-			command := exec.Command(binary, args...)
-			command.Env = lintEnv()
-
-			return command.CombinedOutput()
-		},
+		return "", fmt.Errorf("install govulncheck: %w", err)
 	}
+
+	return result, nil
 }
 
-func runGovulncheckStepWith(config govulncheckConfig) report.StepResult {
+func runGovulncheck(binary string, args []string) ([]byte, error) {
+	output, err := lint.ToolOutput(binary, args, lintEnv())
+	if err != nil {
+		slog.Error("run govulncheck", slog.Any("err", err))
+
+		return output, fmt.Errorf("run govulncheck: %w", err)
+	}
+
+	return output, nil
+}
+
+func runGovulncheckStep() report.StepResult {
 	return checkrun.ScanVulnerabilities(
 		checkrun.DefaultGovulncheckInstall,
 		lintEnvDefault,
-		config.install,
-		config.goPath,
-		config.run,
+		installGovulncheck,
+		runGovulncheck,
 	)
 }
 
 func runStandaloneGovulncheck() int {
-	return checkrun.PrintStep(
-		checkrun.VulnerabilityTitle,
-		runGovulncheckStepWith(defaultGovulncheckConfig()),
-		writeStdout,
-	)
+	return checkrun.PrintStep(checkrun.VulnerabilityTitle, runGovulncheckStep(), writeStdout)
 }
 
 // toolStep runs a captured tool and turns its outcome into a StepResult plus an

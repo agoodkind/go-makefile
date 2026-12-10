@@ -359,24 +359,9 @@ func runLintFiles() int {
 	return status
 }
 
-// resolveStaticcheckBin resolves the staticcheck-extra binary, mirroring the
-// shell precedence: an explicit STATICCHECK_EXTRA_BIN, otherwise the
-// .make/staticcheck-extra build output when it is executable.
+// resolveStaticcheckBin returns the selected analyzer when it is executable.
 func resolveStaticcheckBin() string {
-	if configured := os.Getenv("STATICCHECK_EXTRA_BIN"); configured != "" {
-		if isExecutable(configured) {
-			return configured
-		}
-
-		return ""
-	}
-
-	candidate := filepath.Join(makeDir, "staticcheck-extra")
-	if isExecutable(candidate) {
-		return candidate
-	}
-
-	return ""
+	return lint.OptionalStaticcheckBinary(staticcheckSelectedBin, executableFile)
 }
 
 // isExecutable reports whether path exists and has any execute bit set,

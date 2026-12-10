@@ -13,8 +13,6 @@ import (
 	"sync"
 	"syscall"
 	"testing"
-
-	"goodkind.io/go-makefile/internal/report"
 )
 
 func TestGovulncheckInstallationFailureIsAdvisory(t *testing.T) {
@@ -28,7 +26,8 @@ func TestGovulncheckInstallationFailureIsAdvisory(t *testing.T) {
 		output,
 		"ADVISORY",
 		"module lookup disabled by GOPROXY=off",
-		"installation failed: exit status 1",
+		"installation failed:",
+		"exit status 1",
 	)
 	if strings.Contains(output, "govulncheck execution failed") {
 		t.Fatalf("installation failure continued to execution:\n%s", output)
@@ -70,8 +69,9 @@ func TestBuildCheckLeavesGovulncheckStandalone(t *testing.T) {
 	if strings.Contains(output, "govulncheck") {
 		t.Fatalf("build-check ran standalone govulncheck:\n%s", output)
 	}
-	if _, err := os.Stat(filepath.Join(env["GOBIN"], "install")); err != nil {
-		t.Fatalf("Go did not install the fixture command: %v", err)
+
+	if _, err := os.Stat(filepath.Join(env["GOBIN"], "install")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("build-check used the user bin for a managed lint tool: %v", err)
 	}
 
 	records := readGoMkLogRecords(t, dir)
@@ -83,98 +83,11 @@ func TestBuildCheckLeavesGovulncheckStandalone(t *testing.T) {
 	}
 }
 
-func TestGovulncheckUsesGOBIN(t *testing.T) {
-	t.Parallel()
-
-	dir, env := govulncheckProject(t)
-	govulncheckCopyBinary(t, env["GOBIN"])
-	output := govulncheckCommand(t, dir, env, "govulncheck")
-	govulncheckRequireFindings(t, output)
-}
-
-func TestGovulncheckFallsBackToGOPATHBin(t *testing.T) {
-	t.Parallel()
-
-	firstPath := filepath.Join("go", "first")
-	secondPath := filepath.Join("go", "second")
-	for _, paths := range [][]string{{firstPath}, {firstPath, secondPath}} {
-		var binary string
-		result := runGovulncheckStepWith(govulncheckConfig{
-			install: func(string) error { return nil },
-			goPath: func(name string) (string, error) {
-				switch name {
-				case "GOBIN":
-					return "", nil
-				case "GOPATH":
-					return strings.Join(paths, string(os.PathListSeparator)), nil
-				default:
-					return "", fmt.Errorf("unexpected Go environment variable %q", name)
-				}
-			},
-			run: func(name string, _ []string) ([]byte, error) {
-				binary = name
-				return nil, nil
-			},
-		})
-		want := filepath.Join(firstPath, "bin", "govulncheck")
-		if result.Status != report.StatusOK || binary != want {
-			t.Fatalf("GOPATH %v ran %q with status %v, want %q", paths, binary, result.Status, want)
-		}
-	}
-}
-
-func TestGovulncheckEmptyGOPATHIsAdvisory(t *testing.T) {
-	result := runGovulncheckStepWith(govulncheckConfig{
-		install: func(string) error {
-			return nil
-		},
-		goPath: func(string) (string, error) {
-			return "", nil
-		},
-		run: func(string, []string) ([]byte, error) {
-			return nil, nil
-		},
-	})
-
-	if result.Status != report.StatusAdvisory {
-		t.Fatalf("status = %v, want advisory", result.Status)
-	}
-
-	if !strings.Contains(strings.Join(result.Findings, "\n"), "GOPATH") {
-		t.Fatalf("findings = %v, want GOPATH lookup error", result.Findings)
-	}
-}
-
-func TestGovulncheckGOBINLookupFailureIsAdvisory(t *testing.T) {
-	result := runGovulncheckStepWith(govulncheckConfig{
-		install: func(string) error {
-			return nil
-		},
-		goPath: func(name string) (string, error) {
-			if name == "GOBIN" {
-				return "", errors.New("GOBIN unavailable")
-			}
-
-			return filepath.Join("custom", "go"), nil
-		},
-		run: func(string, []string) ([]byte, error) {
-			return nil, nil
-		},
-	})
-
-	if result.Status != report.StatusAdvisory {
-		t.Fatalf("status = %v, want advisory", result.Status)
-	}
-
-	if !strings.Contains(strings.Join(result.Findings, "\n"), "GOBIN unavailable") {
-		t.Fatalf("findings = %v, want GOBIN lookup error", result.Findings)
-	}
-}
-
 func TestGovulncheckFindingsAreAdvisory(t *testing.T) {
 	t.Parallel()
 
 	dir, env := govulncheckProject(t)
+	env["GOPROXY"] = "https://proxy.golang.org"
 	govulncheckCopyBinary(t, env["GOBIN"])
 	scanner := exec.Command(
 		filepath.Join(env["GOBIN"], "govulncheck"),
@@ -197,6 +110,7 @@ func TestGovulncheckExecutionFailureIsAdvisory(t *testing.T) {
 	t.Parallel()
 
 	dir, env := govulncheckProject(t)
+	env["GOPROXY"] = "https://proxy.golang.org"
 	govulncheckCopyBinary(t, env["GOBIN"])
 	missing := filepath.Join(dir, "missing-database")
 	env["GOVULNDB"] = (&url.URL{Scheme: "file", Path: missing}).String()
@@ -207,7 +121,8 @@ func TestGovulncheckExecutionFailureIsAdvisory(t *testing.T) {
 		output,
 		"ADVISORY",
 		missing,
-		"govulncheck execution failed: exit status 1",
+		"govulncheck execution failed:",
+		"exit status 1",
 	)
 }
 
@@ -335,8 +250,7 @@ func govulncheckProject(t *testing.T) (string, map[string]string) {
 		"GIT_AUTHOR_EMAIL":    "fixture@example.invalid",
 		"GIT_COMMITTER_NAME":  "Fixture",
 		"GIT_COMMITTER_EMAIL": "fixture@example.invalid",
-		// Installing the fixture project does not overwrite the copied scanner.
-		"GOVULNCHECK_INSTALL": ".",
+		"GOVULNCHECK_INSTALL": "",
 		"GOVULNCHECK_TARGETS": "./...",
 	}
 	env["TEST_TELEMETRY_DIR"] = filepath.Join(dir, "telemetry")
@@ -345,6 +259,7 @@ func govulncheckProject(t *testing.T) (string, map[string]string) {
 	if runtime.GOOS == "darwin" {
 		configDir = filepath.Join(dir, "Library", "Application Support")
 	}
+
 	writeFile(t, filepath.Join(configDir, "go", "telemetry", "mode"), "off\n")
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/probe\n\ngo 1.24\n")
 	writeFile(

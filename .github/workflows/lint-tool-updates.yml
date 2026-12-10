@@ -26,6 +26,7 @@ jobs:
             /go.mk
             /internal/checkrun/vulnerability.go
             /.github/renovate.json
+            /.github/workflows/_ci.yml
       - name: Look up public releases
         run: >-
           docker run --rm
@@ -33,6 +34,7 @@ jobs:
           --mount "type=bind,source=$GITHUB_WORKSPACE/.github/renovate.json,target=/workspace/renovate.json,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/go.mk,target=/workspace/go.mk,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/internal/checkrun/vulnerability.go,target=/workspace/internal/checkrun/vulnerability.go,readonly"
+          --mount "type=bind,source=$GITHUB_WORKSPACE/.github/workflows/_ci.yml,target=/workspace/.github/workflows/_ci.yml,readonly"
           --workdir /workspace
           "$RENOVATE_IMAGE"
           --platform=local --dry-run=lookup --report-type=logging

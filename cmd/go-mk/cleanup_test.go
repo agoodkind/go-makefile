@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/notice/history"
 )
 
 func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
-	for _, scenario := range []string{"preparation", "capture"} {
+	for _, scenario := range []string{"preparation", "capture", "source analyzer"} {
 		t.Run(
 			scenario,
 			func(t *testing.T) {
@@ -42,6 +43,27 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 				t.Setenv("STATICCHECK_EXTRA_BIN", "staticcheck-extra")
 				t.Setenv("GOLANGCI_LINT", "golangci-lint")
 				t.Chdir(consumer)
+				managedGolangci, err := lint.ManagedGolangciPath(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				linkNoticeTestBinary(t, managedGolangci, executable)
+
+				var managedStaticcheck string
+				if scenario == "source analyzer" {
+					const analyzerSpec = "example.com/analyzer/cmd/staticcheck-extra@v1.2.3"
+					t.Setenv("STATICCHECK_EXTRA_BIN", "")
+					t.Setenv("STATICCHECK_EXTRA_INSTALL", analyzerSpec)
+					t.Setenv("STATICCHECK_EXTRA_BUILD_REPO", "")
+					managedStaticcheck, err = lint.ManagedPackagePath(analyzerSpec)
+					if err != nil {
+						t.Fatal(err)
+					}
+
+					linkNoticeTestBinary(t, managedStaticcheck, executable)
+				}
+
 				workingDirectory, err := os.Getwd()
 				if err != nil {
 					t.Fatal(err)
@@ -63,17 +85,46 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 						t.Error("capture ran in the current checkout")
 					}
 
+					if got := os.Getenv("GOLANGCI_LINT"); got != managedGolangci {
+						t.Errorf(
+							"historical golangci-lint = %q, want current consumer's executable %q",
+							got,
+							managedGolangci,
+						)
+					}
+
+					if managedStaticcheck != "" &&
+						os.Getenv("STATICCHECK_EXTRA_BIN") != managedStaticcheck {
+						t.Errorf(
+							"historical staticcheck-extra did not use the current consumer's executable %q",
+							managedStaticcheck,
+						)
+					}
+
 					return captureFailure
 				}
-				err = history.RestrictFindings(
-					t.Context(),
-					filepath.Join(consumer, findings),
-					introduced,
-					"golangci",
-					"",
-					historyGitOutput,
-					capture,
-				)
+				if scenario == "source analyzer" {
+					err = history.RestrictUpgradeFindings(
+						t.Context(),
+						filepath.Join(consumer, findings),
+						"staticcheck-extra",
+						"",
+						historyGitOutput,
+						capture,
+						func() error { return nil },
+					)
+				} else {
+					err = history.RestrictFindings(
+						t.Context(),
+						filepath.Join(consumer, findings),
+						introduced,
+						"golangci",
+						"",
+						historyGitOutput,
+						capture,
+					)
+				}
+
 				if err == nil {
 					t.Fatal("historical preparation/capture failure did not fail restriction")
 				}
@@ -99,9 +150,14 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 					t.Fatalf("historical failure changed the current findings: %q", current)
 				}
 
+				expectedStaticcheck := "staticcheck-extra"
+				if managedStaticcheck != "" {
+					expectedStaticcheck = ""
+				}
+
 				for name, expected := range map[string]string{
 					"_GO_MK_ROOT":           consumer,
-					"STATICCHECK_EXTRA_BIN": "staticcheck-extra",
+					"STATICCHECK_EXTRA_BIN": expectedStaticcheck,
 					"GOLANGCI_LINT":         "golangci-lint",
 				} {
 					if value, exists := os.LookupEnv(name); !exists || value != expected {
@@ -110,6 +166,17 @@ func TestHistoryRestoresDirectoryAndEnvironmentAfterFailures(t *testing.T) {
 				}
 			},
 		)
+	}
+}
+
+func linkNoticeTestBinary(t *testing.T, path string, executable string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(executable, path); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -62,9 +62,10 @@ by one fetched file, `go.mk`.
   trust chain.
 - Do not add Go `tool` directives for managed lint tools (golangci-lint,
   gocyclo, deadcode, govulncheck, gofumpt, goimports, staticcheck-extra),
-  because go.mk installs them. By default, `staticcheck-extra` uses a
-  verified binary from the shared rolling release; `STATICCHECK_EXTRA_INSTALL`
-  selects a source installation. The [lint tool pins](internal/lint/tools.json)
+  because go.mk installs them. Source installs use `.make/lint-bin/` in the
+  consumer checkout. Go reuses its normal compilation cache. By default,
+  `staticcheck-extra` uses a verified binary from the rolling release.
+  Set `STATICCHECK_EXTRA_INSTALL` to build it from source. The [lint tool pins](internal/lint/tools.json)
   set the package versions for golangci-lint, gofumpt, and goimports. Each
   `*_INSTALL` variable overrides its tool's pin. Set `GOLANGCI_LINT` to an
   absolute executable path to use a preinstalled golangci-lint release with

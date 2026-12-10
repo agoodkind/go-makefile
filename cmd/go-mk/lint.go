@@ -11,6 +11,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ import (
 	"goodkind.io/go-makefile/internal/capture"
 	"goodkind.io/go-makefile/internal/findings"
 	"goodkind.io/go-makefile/internal/findings/extract"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/lintgate"
 	"goodkind.io/go-makefile/internal/report"
 )
@@ -199,12 +201,21 @@ func splitWords(text string) []string {
 // returned as a status, not a Go error; a real failure (exec not found, output
 // write error) is returned as an error. The boundary log lives in capture.Run.
 func captureCommand(name string, args []string, outputPath string) (int, error) {
-	result, err := capture.Run(name, args, lintEnv(), outputPath)
+	result, err := lint.CaptureTool(
+		name,
+		args,
+		lintEnv(),
+		hostLintEnv(),
+		executableFile,
+		outputPath,
+	)
 	if err != nil {
-		return 0, err
+		slog.Error("capture lint command", slog.Any("err", err))
+
+		return 0, fmt.Errorf("capture lint command: %w", err)
 	}
 
-	return result.Status, nil
+	return result, nil
 }
 
 // lintEnv builds the environment for a captured lint command, mirroring
@@ -311,13 +322,14 @@ func setEnvVar(env []string, key, value string) []string {
 // go_mk_run_lint_cpu for the fmt/vet/test/govulncheck passes that print
 // directly. The boundary log is emitted here because this runs a process.
 func runLintCPU(name string, args []string) error {
-	slog.Info("lint run cpu command", slog.String("command", name), slog.Int("args", len(args)))
-	cmd := exec.Command(name, args...)
-	cmd.Env = lintEnv()
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	err := lint.RunTool(name, args, lintEnv(), hostLintEnv(), executableFile)
+	if err != nil {
+		slog.Error("run lint command", slog.Any("err", err))
 
-	return cmd.Run()
+		return fmt.Errorf("run lint command: %w", err)
+	}
+
+	return nil
 }
 
 // goEnvPath returns the value of `go env <name>`, used to locate $(go env
@@ -352,20 +364,14 @@ func hostLintEnv() []string {
 // a matrix pass never cross-compiles a tool binary the host then cannot run. The
 // boundary log is emitted because this runs a process.
 func installGoTool(spec string) error {
-	words := splitWords(spec)
-	if len(words) == 0 {
-		writeStdout("go install: empty install spec\n")
-		return errEmptyInstallSpec
+	err := lint.InstallTool(spec, hostLintEnv())
+	if err != nil {
+		slog.Error("install lint tool", slog.Any("err", err))
+
+		return fmt.Errorf("install lint tool: %w", err)
 	}
 
-	slog.Info("lint install go tool", slog.String("spec", spec))
-	args := append([]string{"install"}, words...)
-	cmd := exec.Command("go", args...)
-	cmd.Env = hostLintEnv()
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	return cmd.Run()
+	return nil
 }
 
 // extractFindings reads a raw capture file, keeps lines matching matchPattern,
@@ -678,6 +684,3 @@ func readBaselineFindings(path, label, excludePattern, scopePattern string) ([]s
 
 	return sortedUnique(filtered), nil
 }
-
-// errEmptyInstallSpec mirrors the shell's empty-install-spec guard.
-const errEmptyInstallSpec sentinelError = "empty install spec"

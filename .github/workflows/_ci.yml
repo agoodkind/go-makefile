@@ -29,7 +29,7 @@ on:
         description: golangci-lint version installed before quality gates.
         required: false
         type: string
-        default: v2.14.0
+        default: v2.16.0
       golangci_lint_install_mode:
         description: golangci-lint action installation mode.
         required: false
@@ -603,6 +603,8 @@ jobs:
       - name: Install golangci-lint
         if: needs.prepare.outputs.run == 'true' && (matrix.install_golangci_lint || (inputs.test_uses_golangci_lint && matrix.command == 'make test'))
         uses: golangci/golangci-lint-action@v9
+        env:
+          GOBIN: ${{ runner.temp }}/go-mk-golangci-bin
         with:
           version: ${{ inputs.golangci_lint_version }}
           install-mode: ${{ inputs.golangci_lint_install_mode }}

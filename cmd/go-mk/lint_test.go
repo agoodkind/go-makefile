@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -167,5 +168,124 @@ func TestOutOfTreeNotice(t *testing.T) {
 	want := "ignored 37 finding(s) with out-of-tree paths (stale lint cache; run golangci-lint cache clean to clear)"
 	if got != want {
 		t.Errorf("outOfTreeNotice(37) = %q, want %q", got, want)
+	}
+}
+
+func TestManagedLintToolsUseConsumerBinaries(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	userBin := filepath.Join(root, "user-bin")
+	goPath := filepath.Join(root, "go")
+	tools := map[string]string{
+		"golangci-lint":     "GOLANGCI_LINT_INSTALL",
+		"gofumpt":           "GOFUMPT_INSTALL",
+		"goimports":         "GOIMPORTS_INSTALL",
+		"gocyclo":           "GOCYCLO_INSTALL",
+		"deadcode":          "DEADCODE_INSTALL",
+		"staticcheck-extra": "STATICCHECK_EXTRA_INSTALL",
+		"govulncheck":       "GOVULNCHECK_INSTALL",
+	}
+	const sentinel = "user-owned tool"
+
+	for tool := range tools {
+		writeFile(t, filepath.Join(userBin, tool), sentinel)
+		writeFile(t, filepath.Join(goPath, "bin", tool), sentinel)
+	}
+
+	source, err := os.ReadFile(
+		filepath.Join(repoRootForTest(t), "internal", "lint", "testdata", "lint_tool", "main.go"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"first", "second"} {
+		t.Run(
+			name,
+			func(t *testing.T) {
+				consumer := filepath.Join(root, name)
+				calls := filepath.Join(consumer, "calls")
+				if err := os.MkdirAll(calls, 0o700); err != nil {
+					t.Fatal(err)
+				}
+
+				writeFile(
+					t,
+					filepath.Join(consumer, "go.mod"),
+					"module example.com/"+name+"\n\ngo 1.26\n",
+				)
+
+				for tool := range tools {
+					writeFile(t, filepath.Join(consumer, "tools", tool, "main.go"), string(source))
+				}
+
+				env := map[string]string{
+					"GOBIN":                        userBin,
+					"GOPATH":                       goPath,
+					"GOENV":                        "off",
+					"GOWORK":                       "off",
+					"GOPROXY":                      "off",
+					"GOSUMDB":                      "off",
+					"GOTOOLCHAIN":                  "local",
+					"GOLANGCI_LINT":                "golangci-lint",
+					"STATICCHECK_EXTRA_BIN":        "",
+					"STATICCHECK_EXTRA_BUILD_REPO": "",
+					"STATICCHECK_EXTRA_FLAGS":      "",
+					"STATICCHECK_EXTRA_TEST_FLAGS": "",
+					"GO_MK_LOG":                    "",
+				}
+
+				for tool, name := range tools {
+					env[name] = "./tools/" + tool
+				}
+
+				for _, command := range []string{"build-check", "govulncheck"} {
+					process := exec.CommandContext(t.Context(), builtTestEngine(t), command)
+					process.Dir = consumer
+					process.Env = testProcessEnvironment(env)
+					output, err := process.CombinedOutput()
+
+					for tool := range tools {
+						for _, bin := range []string{userBin, filepath.Join(goPath, "bin")} {
+							data, readErr := os.ReadFile(filepath.Join(bin, tool))
+							if readErr != nil || string(data) != sentinel {
+								t.Errorf(
+									"%s modified the user's %s in %s (read error %v)",
+									command,
+									tool,
+									bin,
+									readErr,
+								)
+							}
+						}
+					}
+
+					if err != nil {
+						t.Fatalf("go-mk %s: %v\n%s", command, err, output)
+					}
+				}
+
+				for _, tool := range []string{
+					"golangci-lint",
+					"gocyclo",
+					"deadcode",
+					"staticcheck-extra",
+					"govulncheck",
+				} {
+					data, err := os.ReadFile(filepath.Join(calls, tool))
+					if err != nil {
+						t.Fatalf("go-mk did not run %s: %v", tool, err)
+					}
+
+					wantRoot := filepath.Join(consumer, ".make") + string(filepath.Separator)
+					if !strings.HasPrefix(string(data), wantRoot) {
+						t.Errorf("%s ran %q, want an executable under %q", tool, data, wantRoot)
+					}
+				}
+			},
+		)
 	}
 }
