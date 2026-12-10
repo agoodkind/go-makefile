@@ -6,9 +6,11 @@ import (
 )
 
 const (
-	deadcodeCheck                 = "deadcode"
-	deadcodeInstallEnv            = "DEADCODE_INSTALL"
-	deadcodeDefaultInstall        = "golang.org/x/tools/cmd/deadcode@latest"
+	deadcodeCheck = "deadcode"
+	// DeadcodeInstallEnv selects the deadcode install specification.
+	DeadcodeInstallEnv = "DEADCODE_INSTALL"
+	// DefaultDeadcodeInstall selects the upstream deadcode package.
+	DefaultDeadcodeInstall        = "golang.org/x/tools/cmd/deadcode@latest"
 	deadcodeRawFile               = "deadcode.raw.out"
 	deadcodeFindingsFile          = "deadcode.out"
 	deadcodeDefaultExcludeEnv     = "DEADCODE_DEFAULT_EXCLUDE_PATHS"
@@ -40,7 +42,7 @@ func CheckDeadcode(
 	}
 
 	if !toolsPrepared {
-		if err := install(envDefault(deadcodeInstallEnv, deadcodeDefaultInstall)); err != nil {
+		if err := install(envDefault(DeadcodeInstallEnv, DefaultDeadcodeInstall)); err != nil {
 			return errorStatus(err)
 		}
 	}

@@ -167,7 +167,7 @@ func runCaptureGolangciBaseline(args []string) error {
 	rawPath := captureArg(args, 0, filepath.Join(makeDir, "golangci-lint-baseline.raw.out"))
 	findingsPath := captureArg(args, 1, filepath.Join(makeDir, "golangci-lint-baseline.out"))
 	runCount := 3
-	if value := os.Getenv("GOLANGCI_LINT_BASELINE_RUNS"); value != "" {
+	if value := os.Getenv(lint.GolangciBaselineRunsEnv); value != "" {
 		if parsed, err := atoiSafe(value); err == nil && parsed > 0 {
 			runCount = parsed
 		}
@@ -224,7 +224,7 @@ func runCaptureGocyclo(args []string) error {
 	}
 
 	if err := installGoTool(
-		lintEnvDefault("GOCYCLO_INSTALL", "github.com/fzipp/gocyclo/cmd/gocyclo@latest"),
+		lintEnvDefault(lint.GocycloInstallEnv, lint.DefaultGocycloInstall),
 	); err != nil {
 		return err
 	}
@@ -244,7 +244,7 @@ func runCaptureDeadcode(args []string) error {
 	}
 
 	if err := installGoTool(
-		lintEnvDefault("DEADCODE_INSTALL", "golang.org/x/tools/cmd/deadcode@latest"),
+		lintEnvDefault(lint.DeadcodeInstallEnv, lint.DefaultDeadcodeInstall),
 	); err != nil {
 		return err
 	}
@@ -271,7 +271,7 @@ func captureArg(args []string, index int, fallback string) string {
 // over the scoped packages, the findings are scoped to the listed files (or
 // staged lines when LINT_LINE_RANGES is set), and each gate is reported.
 func runLintFiles() int {
-	filesText := lintEnvDefault("LINT_FILES", "./...")
+	filesText := lintEnvDefault(lint.LintFilesEnv, "./...")
 	if filesText == "" {
 		writeStdout("lint-files: LINT_FILES is empty\n")
 		return 0
@@ -291,15 +291,15 @@ func runLintFiles() int {
 	_ = staticcheckResolveBin()
 	files := splitWords(filesText)
 	packages := lint.ScopedPackagesFromFiles(files)
-	lineRangesFile := os.Getenv("LINT_LINE_RANGES")
+	lineRangesFile := os.Getenv(lint.LintLineRangesEnv)
 	status := 0
 
 	golangciRaw := filepath.Join(makeDir, "lint-files.golangci.raw.out")
-	golangciFlags := lintEnvDefault("GOLANGCI_LINT_RUN_FLAGS", os.Getenv("GOLANGCI_LINT_FLAGS"))
+	golangciFlags := lintEnvDefault(lint.GolangciRunFlagsEnv, os.Getenv(lint.GolangciFlagsEnv))
 	golangciArgs := append([]string{"run"}, splitWords(golangciFlags)...)
 	golangciArgs = append(golangciArgs, packages...)
 	if _, err := captureCommand(
-		lintEnvDefault("GOLANGCI_LINT", "golangci-lint"),
+		lintEnvDefault(lint.GolangciBinaryEnv, lint.DefaultGolangciBinary),
 		golangciArgs,
 		golangciRaw,
 	); err != nil {
@@ -311,7 +311,7 @@ func runLintFiles() int {
 		golangciRaw,
 		filepath.Join(makeDir, "lint-files.golangci.out"),
 		files,
-		lintEnvDefault("GOLANGCI_LINT_BASELINE", ".golangci-lint-baseline.txt"),
+		lintEnvDefault(lint.GolangciBaselineEnv, lint.DefaultGolangciBaseline),
 		golangciExcludePattern(),
 		lineRangesFile,
 	)
@@ -337,7 +337,7 @@ func runLintFiles() int {
 			staticcheckRaw,
 			filepath.Join(makeDir, "lint-files.staticcheck.out"),
 			files,
-			lintEnvDefault("STATICCHECK_EXTRA_BASELINE", ".staticcheck-extra-baseline.txt"),
+			lintEnvDefault(lint.StaticcheckBaselineEnv, lint.DefaultStaticcheckBaseline),
 			excludePattern,
 			lineRangesFile,
 		)
@@ -352,31 +352,16 @@ func runLintFiles() int {
 		writeStdout("staticcheck-extra: not configured (skipped)\n")
 	}
 
-	if status != 0 && os.Getenv("BASELINE") != "" {
+	if status != 0 && os.Getenv(lint.BaselineEnv) != "" {
 		writeStdout("\nRun with BASELINE=\"\" to see all findings without the baseline gate.\n")
 	}
 
 	return status
 }
 
-// resolveStaticcheckBin resolves the staticcheck-extra binary, mirroring the
-// shell precedence: an explicit STATICCHECK_EXTRA_BIN, otherwise the
-// .make/staticcheck-extra build output when it is executable.
+// resolveStaticcheckBin returns the selected analyzer when it is executable.
 func resolveStaticcheckBin() string {
-	if configured := os.Getenv("STATICCHECK_EXTRA_BIN"); configured != "" {
-		if isExecutable(configured) {
-			return configured
-		}
-
-		return ""
-	}
-
-	candidate := filepath.Join(makeDir, "staticcheck-extra")
-	if isExecutable(candidate) {
-		return candidate
-	}
-
-	return ""
+	return lint.OptionalStaticcheckBinary(staticcheckSelectedBin, executableFile)
 }
 
 // isExecutable reports whether path exists and has any execute bit set,
@@ -431,7 +416,7 @@ func runScopedGate(
 		return true, nil
 	}
 
-	if os.Getenv("BASELINE") == "" {
+	if os.Getenv(lint.BaselineEnv) == "" {
 		writeStdout(gateName + " findings on " + scopeLabel + ":\n")
 
 		for _, line := range filtered {
@@ -515,12 +500,12 @@ func runLintDiff() int {
 		return 0
 	}
 
-	if os.Getenv("BASELINE") == "" {
-		_ = os.Setenv("BASELINE", "1")
+	if os.Getenv(lint.BaselineEnv) == "" {
+		_ = os.Setenv(lint.BaselineEnv, "1")
 	}
 
-	_ = os.Setenv("LINT_FILES", strings.Join(stagedFiles, " "))
-	_ = os.Setenv("LINT_LINE_RANGES", rangesFile)
+	_ = os.Setenv(lint.LintFilesEnv, strings.Join(stagedFiles, " "))
+	_ = os.Setenv(lint.LintLineRangesEnv, rangesFile)
 
 	return runLintFiles()
 }

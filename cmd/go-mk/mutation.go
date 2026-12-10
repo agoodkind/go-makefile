@@ -2,12 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/mutation"
 )
 
@@ -33,11 +36,11 @@ func runMutation() int {
 
 	minimum, err := mutationMinimumScore()
 	if err != nil {
-		writeStdout("mutation: MUTATION_MIN_SCORE must be a number from 0 to 100\n")
+		writeStdout(mutation.MinimumScoreDiagnostic)
 		return 2
 	}
 
-	installSpec := lintEnvDefault("MUTATION_INSTALL", defaultMutationInstall)
+	installSpec := lintEnvDefault(mutation.InstallEnv, defaultMutationInstall)
 	if err := installGoTool(installSpec); err != nil {
 		return statusFromError(err)
 	}
@@ -47,7 +50,7 @@ func runMutation() int {
 		return statusFromError(err)
 	}
 
-	packages := splitWords(lintEnvDefault("MUTATION_PACKAGES", "."))
+	packages := splitWords(lintEnvDefault(mutation.PackagesEnv, "."))
 
 	reports := make([]mutation.PackageReport, 0, len(packages))
 	for index, packageDir := range packages {
@@ -74,7 +77,7 @@ func runMutation() int {
 }
 
 func mutationMinimumScore() (float64, error) {
-	text := strings.TrimSpace(os.Getenv("MUTATION_MIN_SCORE"))
+	text := strings.TrimSpace(os.Getenv(mutation.MinimumScoreEnv))
 	if text == "" {
 		return 0, nil
 	}
@@ -83,14 +86,14 @@ func mutationMinimumScore() (float64, error) {
 }
 
 func mutationBinaryPath(installSpec string) (string, error) {
-	gopath, err := goEnvPath("GOPATH")
+	result, err := lint.ManagedPackagePath(installSpec)
 	if err != nil {
-		return "", err
+		slog.Error(lint.ResolveMutationToolOperation, slog.Any(logsummary.ErrorKey, err))
+
+		return "", fmt.Errorf(lint.ResolveMutationToolErrorFormat, err)
 	}
 
-	binaryName := filepath.Base(strings.SplitN(installSpec, "@", 2)[0])
-
-	return filepath.Join(gopath, "bin", binaryName), nil
+	return result, nil
 }
 
 // The report file decides success: the tool can exit non-zero and still write
@@ -106,9 +109,9 @@ func runMutationPackage(binary, packageDir string, index int) (mutation.Report, 
 	args := []string{
 		"unleash",
 		"--timeout-coefficient",
-		lintEnvDefault("MUTATION_TIMEOUT_COEFFICIENT", defaultMutationTimeoutCoefficient),
+		lintEnvDefault(mutation.TimeoutCoefficientEnv, defaultMutationTimeoutCoefficient),
 	}
-	args = append(args, splitWords(os.Getenv("MUTATION_FLAGS"))...)
+	args = append(args, splitWords(os.Getenv(mutation.FlagsEnv))...)
 	args = append(args, "--output", reportPath, packageDir)
 	if _, err := captureCommand(binary, args, logPath); err != nil {
 		return mutation.Report{}, err
@@ -135,8 +138,8 @@ func printMutationLog(packageDir, logPath string) {
 }
 
 func writeMutationOutputs(summary mutation.Summary, rendered string) error {
-	reportPath := lintEnvDefault("MUTATION_REPORT", defaultMutationReport)
-	summaryPath := lintEnvDefault("MUTATION_SUMMARY", defaultMutationSummary)
+	reportPath := lintEnvDefault(mutation.ReportEnv, defaultMutationReport)
+	summaryPath := lintEnvDefault(mutation.SummaryEnv, defaultMutationSummary)
 	slog.Info(
 		"mutation write outputs",
 		slog.String("report", reportPath),

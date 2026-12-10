@@ -11,6 +11,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -24,7 +25,9 @@ import (
 	"goodkind.io/go-makefile/internal/capture"
 	"goodkind.io/go-makefile/internal/findings"
 	"goodkind.io/go-makefile/internal/findings/extract"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/lintgate"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/report"
 )
 
@@ -199,12 +202,21 @@ func splitWords(text string) []string {
 // returned as a status, not a Go error; a real failure (exec not found, output
 // write error) is returned as an error. The boundary log lives in capture.Run.
 func captureCommand(name string, args []string, outputPath string) (int, error) {
-	result, err := capture.Run(name, args, lintEnv(), outputPath)
+	result, err := lint.CaptureTool(
+		name,
+		args,
+		lintEnv(),
+		hostLintEnv(),
+		executableFile,
+		outputPath,
+	)
 	if err != nil {
-		return 0, err
+		slog.Error(lint.CaptureCommandOperation, slog.Any(logsummary.ErrorKey, err))
+
+		return 0, fmt.Errorf(lint.CaptureCommandErrorFormat, err)
 	}
 
-	return result.Status, nil
+	return result, nil
 }
 
 // lintEnv builds the environment for a captured lint command, mirroring
@@ -215,16 +227,20 @@ func captureCommand(name string, args []string, outputPath string) (int, error) 
 func lintEnv() []string {
 	concurrency := capture.HostConcurrency()
 	env := os.Environ()
-	env = setEnvVar(env, "GOMAXPROCS", strconv.Itoa(concurrency))
-	env = setEnvVar(env, "GOFLAGS", capture.LintGOFLAGS(os.Getenv("GOFLAGS"), concurrency))
+	env = setEnvVar(env, lint.GoMaxProcsEnv, strconv.Itoa(concurrency))
+	env = setEnvVar(
+		env,
+		lint.GoFlagsEnv,
+		capture.LintGOFLAGS(os.Getenv(lint.GoFlagsEnv), concurrency),
+	)
 	// A platform-matrix pass forces GOOS/GOARCH so the gates analyze the build
 	// for that target, overriding the host and any caller-set value. This is
 	// what makes the matrix non-bypassable: an empty or darwin host GOOS is
 	// replaced for each declared platform, so a single gate or an unset GOOS
 	// still runs the full set.
 	if activePlatform.goos != "" {
-		env = setEnvVar(env, "GOOS", activePlatform.goos)
-		env = setEnvVar(env, "GOARCH", activePlatform.goarch)
+		env = setEnvVar(env, lint.GoOSEnv, activePlatform.goos)
+		env = setEnvVar(env, lint.GoArchEnv, activePlatform.goarch)
 		// A pass for any target the host cannot compile natively must not
 		// inherit the host C toolchain. A cgo consumer's CI job exports CC for
 		// its native target, and with CC set Go enables cgo even for a cross
@@ -236,8 +252,8 @@ func lintEnv() []string {
 		// through GO_MK_CC.
 		crossTarget := activePlatform.goos != runtime.GOOS ||
 			activePlatform.goarch != runtime.GOARCH
-		if crossTarget && strings.TrimSpace(os.Getenv("GO_MK_CC")) == "" {
-			env = setEnvVar(env, "CGO_ENABLED", "0")
+		if crossTarget && strings.TrimSpace(os.Getenv(lint.CompilerOverrideEnv)) == "" {
+			env = setEnvVar(env, lint.CGOEnabledEnv, "0")
 		}
 	}
 
@@ -248,9 +264,9 @@ func lintEnv() []string {
 	// are unaffected. golangci-lint requires an absolute cache path, so resolve
 	// it against the working directory; if that resolution fails, leave the
 	// variable unset and let golangci-lint fall back to its default cache.
-	if os.Getenv("GOLANGCI_LINT_CACHE") == "" {
+	if os.Getenv(lint.GolangciCacheEnv) == "" {
 		if cacheDir, absErr := filepath.Abs(golangciCacheDir()); absErr == nil {
-			env = setEnvVar(env, "GOLANGCI_LINT_CACHE", cacheDir)
+			env = setEnvVar(env, lint.GolangciCacheEnv, cacheDir)
 		}
 	}
 
@@ -311,13 +327,14 @@ func setEnvVar(env []string, key, value string) []string {
 // go_mk_run_lint_cpu for the fmt/vet/test/govulncheck passes that print
 // directly. The boundary log is emitted here because this runs a process.
 func runLintCPU(name string, args []string) error {
-	slog.Info("lint run cpu command", slog.String("command", name), slog.Int("args", len(args)))
-	cmd := exec.Command(name, args...)
-	cmd.Env = lintEnv()
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	err := lint.RunTool(name, args, lintEnv(), hostLintEnv(), executableFile)
+	if err != nil {
+		slog.Error(lint.RunCommandOperation, slog.Any(logsummary.ErrorKey, err))
 
-	return cmd.Run()
+		return fmt.Errorf(lint.RunCommandErrorFormat, err)
+	}
+
+	return nil
 }
 
 // goEnvPath returns the value of `go env <name>`, used to locate $(go env
@@ -352,20 +369,14 @@ func hostLintEnv() []string {
 // a matrix pass never cross-compiles a tool binary the host then cannot run. The
 // boundary log is emitted because this runs a process.
 func installGoTool(spec string) error {
-	words := splitWords(spec)
-	if len(words) == 0 {
-		writeStdout("go install: empty install spec\n")
-		return errEmptyInstallSpec
+	err := lint.InstallTool(spec, hostLintEnv())
+	if err != nil {
+		slog.Error(lint.InstallToolOperation, slog.Any(logsummary.ErrorKey, err))
+
+		return fmt.Errorf(lint.InstallToolErrorFormat, err)
 	}
 
-	slog.Info("lint install go tool", slog.String("spec", spec))
-	args := append([]string{"install"}, words...)
-	cmd := exec.Command("go", args...)
-	cmd.Env = hostLintEnv()
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-
-	return cmd.Run()
+	return nil
 }
 
 // extractFindings reads a raw capture file, keeps lines matching matchPattern,
@@ -446,7 +457,7 @@ func outOfTreeNotice(dropped int) string {
 // pwd then cwd prefix; the shell passes pwd=$PWD/ and cwd=$_GO_MK_ROOT/, which
 // are the same directory here, so a single trailing-slashed root suffices.
 func lintRoot() string {
-	root := os.Getenv("_GO_MK_ROOT")
+	root := os.Getenv(lint.ConsumerRootEnv)
 	if root == "" {
 		if wd, err := os.Getwd(); err == nil {
 			root = wd
@@ -678,6 +689,3 @@ func readBaselineFindings(path, label, excludePattern, scopePattern string) ([]s
 
 	return sortedUnique(filtered), nil
 }
-
-// errEmptyInstallSpec mirrors the shell's empty-install-spec guard.
-const errEmptyInstallSpec sentinelError = "empty install spec"

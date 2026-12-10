@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/internal/logsummary"
 	"goodkind.io/go-makefile/internal/staticcheckresult"
 	"goodkind.io/go-makefile/selfupdate"
 )
@@ -38,11 +39,11 @@ func staticcheckFlagsText() string {
 
 func staticcheckExcludePattern() string {
 	defaultPatterns := lint.StaticcheckDefaultExcludePaths(
-		lintEnvDefault("STATICCHECK_EXTRA_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
+		lintEnvDefault(lint.StaticcheckDefaultExcludeEnv, `_test\.go:`),
 		staticcheckFlagsText(),
 	)
 
-	return lint.ExcludePattern(defaultPatterns, os.Getenv("STATICCHECK_EXTRA_EXCLUDE_PATHS"))
+	return lint.ExcludePattern(defaultPatterns, os.Getenv(lint.StaticcheckExcludeEnv))
 }
 
 // staticcheckOutputPath returns the resolved binary path under the repository
@@ -50,7 +51,7 @@ func staticcheckExcludePattern() string {
 // staticcheck-extra. It is absolute so a dev build with the working directory
 // set to the source repo still writes into the consumer's .make.
 func staticcheckOutputPath() (string, error) {
-	root := os.Getenv("_GO_MK_ROOT")
+	root := os.Getenv(lint.ConsumerRootEnv)
 	if root == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -104,8 +105,8 @@ func staticcheckBuildFromRepo() error {
 		return err
 	}
 
-	repo := os.Getenv("STATICCHECK_EXTRA_BUILD_REPO")
-	pkg := lintEnvDefault("STATICCHECK_EXTRA_BUILD_PKG", "./cmd/staticcheck-extra")
+	repo := os.Getenv(lint.StaticcheckBuildRepoEnv)
+	pkg := lintEnvDefault(lint.StaticcheckBuildPackageEnv, "./cmd/staticcheck-extra")
 	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
 		return err
 	}
@@ -122,50 +123,6 @@ func staticcheckBuildFromRepo() error {
 	cmd.Stderr = os.Stderr
 
 	return cmd.Run()
-}
-
-// staticcheckInstallBinary installs the analyzer via go install and symlinks the
-// installed binary to the output path, mirroring staticcheck_install_binary. It
-// runs go install with GONOSUMDB for the analyzer modules and GOBIN set to the
-// GOPATH bin. It runs a process, so it emits a boundary log.
-func staticcheckInstallBinary() error {
-	installSpec := os.Getenv("STATICCHECK_EXTRA_INSTALL")
-	if installSpec == "" {
-		return fmt.Errorf("STATICCHECK_EXTRA_INSTALL is required for a source installation")
-	}
-
-	binaryName := filepath.Base(strings.SplitN(installSpec, "@", 2)[0])
-	gopath, err := goEnvPath("GOPATH")
-	if err != nil {
-		return err
-	}
-
-	goBin := filepath.Join(gopath, "bin")
-	installedPath := filepath.Join(goBin, binaryName)
-	output, err := staticcheckOutputPath()
-	if err != nil {
-		return err
-	}
-
-	slog.Info("staticcheck install binary", slog.String("spec", installSpec))
-	cmd := exec.Command("go", "install", installSpec)
-	env := hostLintEnv()
-	env = setEnvVar(env, "GONOSUMDB", "goodkind.io/go-makefile,goodkind.io/go-makefile/staticcheck")
-	env = setEnvVar(env, "GOBIN", goBin)
-	cmd.Env = env
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
-		return err
-	}
-
-	_ = os.Remove(output)
-
-	return os.Symlink(installedPath, output)
 }
 
 // staticcheckNewerSource reports whether any .go file under repo is newer than
@@ -219,89 +176,24 @@ func staticcheckNewerSource(repo, output string) (bool, error) {
 // staticcheckResolveBin uses an explicit binary or local checkout before
 // installing the analyzer from a source specification or rolling release.
 func staticcheckResolveBin() error {
-	slog.Info("staticcheck resolve binary")
-	configured := os.Getenv("STATICCHECK_EXTRA_BIN")
-	repo := os.Getenv("STATICCHECK_EXTRA_BUILD_REPO")
-	pkg := os.Getenv("STATICCHECK_EXTRA_BUILD_PKG")
-	installSpec := os.Getenv("STATICCHECK_EXTRA_INSTALL")
-	output, err := staticcheckOutputPath()
+	err := lint.ResolveStaticcheck(
+		staticcheckOutputPath,
+		hostLintEnv,
+		executableFile,
+		staticcheckMissingFlags,
+		staticcheckBuildFromRepo,
+		staticcheckNewerSource,
+		staticcheckInstallRelease,
+		writeStdout,
+		errStaticcheckBin,
+	)
 	if err != nil {
-		return err
+		slog.Error(lint.PrepareStaticcheckOperation, slog.Any(logsummary.ErrorKey, err))
+
+		return fmt.Errorf(lint.PrepareStaticcheckErrorFormat, err)
 	}
 
-	if configured != "" {
-		if !isExecutable(configured) {
-			writeStdout("staticcheck-extra: " + configured + " not executable\n")
-			return errStaticcheckBin
-		}
-
-		if staticcheckMissingFlags(configured) {
-			writeStdout("staticcheck-extra: " + configured + " does not support requested flags\n")
-			return errStaticcheckBin
-		}
-
-		return nil
-	}
-
-	if repo != "" {
-		info, statErr := os.Stat(repo)
-		if statErr != nil || !info.IsDir() {
-			writeStdout("staticcheck-extra: build repo " + repo + " not present; skipping\n")
-			return nil
-		}
-
-		if pkg == "" {
-			writeStdout("staticcheck-extra: STATICCHECK_EXTRA_BUILD_PKG not set\n")
-			return errStaticcheckBin
-		}
-
-		stale := !isExecutable(output)
-		if !stale {
-			newer, newerErr := staticcheckNewerSource(repo, output)
-			if newerErr != nil {
-				return newerErr
-			}
-
-			stale = newer
-		}
-
-		if !stale {
-			stale = staticcheckMissingFlags(output)
-		}
-
-		if stale {
-			return staticcheckBuildFromRepo()
-		}
-
-		return nil
-	}
-
-	if installSpec == "" {
-		return staticcheckInstallRelease()
-	}
-
-	if strings.HasSuffix(installSpec, "@latest") {
-		return staticcheckInstallBinary()
-	}
-
-	binaryName := filepath.Base(strings.SplitN(installSpec, "@", 2)[0])
-	gopath, err := goEnvPath("GOPATH")
-	if err != nil {
-		return err
-	}
-
-	installedPath := filepath.Join(gopath, "bin", binaryName)
-	if !isExecutable(installedPath) || staticcheckMissingFlags(installedPath) {
-		return staticcheckInstallBinary()
-	}
-
-	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
-		return err
-	}
-
-	_ = os.Remove(output)
-
-	return os.Symlink(installedPath, output)
+	return nil
 }
 
 func staticcheckInstallRelease() error {
@@ -327,7 +219,7 @@ func staticcheckInstallRelease() error {
 					Config: selfupdate.Config{
 						Repo:          goMkSelfUpdateRepo,
 						Binary:        "staticcheck-extra",
-						WebBaseURLEnv: "STATICCHECK_EXTRA_RELEASE_BASE_URL",
+						WebBaseURLEnv: lint.StaticcheckReleaseBaseURLEnv,
 						ValidateArgs:  append(splitWords(staticcheckFlagsText()), "-flags"),
 						ValidateMatch: "\"Name\"",
 					},
@@ -350,20 +242,14 @@ func staticcheckInstallRelease() error {
 // staticcheck_selected_bin: an explicit STATICCHECK_EXTRA_BIN, otherwise the
 // build output when it is executable, otherwise the empty string.
 func staticcheckSelectedBin() (string, error) {
-	if configured := os.Getenv("STATICCHECK_EXTRA_BIN"); configured != "" {
-		return configured, nil
-	}
-
-	output, err := staticcheckOutputPath()
+	result, err := lint.StaticcheckBinary(staticcheckOutputPath, executableFile)
 	if err != nil {
-		return "", err
+		slog.Error(lint.SelectStaticcheckOperation, slog.Any(logsummary.ErrorKey, err))
+
+		return "", fmt.Errorf(lint.SelectStaticcheckErrorFormat, err)
 	}
 
-	if isExecutable(output) {
-		return output, nil
-	}
-
-	return "", nil
+	return result, nil
 }
 
 // staticcheckCaptureFindings writes observed lint diagnostics after path
