@@ -26,29 +26,3 @@ updates:
     open-pull-requests-limit: 5
     reviewers:
       - agoodkind
-  - package-ecosystem: docker
-    directory: /images/darwin-cross
-    schedule:
-      interval: cron
-      cronjob: "0 6 * * *"
-      timezone: America/Los_Angeles
-    groups:
-      docker-images:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 3
-    reviewers:
-      - agoodkind
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: cron
-      cronjob: "0 6 * * *"
-      timezone: America/Los_Angeles
-    groups:
-      actions:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 3
-    reviewers:
-      - agoodkind
