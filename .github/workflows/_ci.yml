@@ -145,7 +145,7 @@ jobs:
       job_matrix: ${{ steps.job-layout.outputs.matrix }}
       platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: false
           fetch-depth: ${{ inputs.prepare_fetch_depth }}
@@ -160,7 +160,7 @@ jobs:
           else
             echo "comparison commit fetch failed; running all gates" >&2
           fi
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: ${{ inputs.go_version_file }}
           cache-dependency-path: |
@@ -253,7 +253,7 @@ jobs:
       - name: Restore generated outputs
         id: generated-cache-restore
         if: steps.decide.outputs.run == 'true' && steps.go-mk-cache.outputs.generated_cache_enabled == 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: go-mk-generated-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.generated_cache_key }}
@@ -263,7 +263,7 @@ jobs:
         run: make go-mk-generate
       - name: Save generated outputs
         if: steps.decide.outputs.run == 'true' && steps.go-mk-cache.outputs.generated_cache_enabled == 'true' && steps.generated-cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: ${{ steps.generated-cache-restore.outputs.cache-primary-key }}
@@ -306,7 +306,7 @@ jobs:
           echo "Compile matrix did not succeed (result: ${{ needs.compile.result }})." >&2
           exit 1
       - if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: ${{ inputs.submodules }}
       - name: Install apt packages
@@ -315,7 +315,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ${{ inputs.apt_packages }}
       - if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true'
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: ${{ inputs.go_version_file }}
           cache-dependency-path: |
@@ -331,7 +331,7 @@ jobs:
       - name: Restore ccache
         id: ccache-restore
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ~/.ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working_directory }}-${{ hashFiles(inputs.go_version_file, format('{0}/go.sum', inputs.working_directory), format('{0}/go.work', inputs.working_directory), format('{0}/go.work.sum', inputs.working_directory)) }}
@@ -365,7 +365,7 @@ jobs:
       - name: Restore generated outputs
         id: generated-cache-restore
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && steps.go-mk-cache.outputs.generated_cache_enabled == 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: go-mk-generated-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.generated_cache_key }}
@@ -387,13 +387,13 @@ jobs:
         run: ccache --show-stats || true
       - name: Save generated outputs
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && steps.go-mk-cache.outputs.generated_cache_enabled == 'true' && steps.generated-cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: ${{ steps.generated-cache-restore.outputs.cache-primary-key }}
       - name: Save ccache
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && runner.os == 'Linux' && inputs.apt_packages != '' && steps.ccache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: ~/.ccache
           key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
@@ -456,7 +456,7 @@ jobs:
           echo "Prepare did not succeed (result: ${{ needs.prepare.result }})." >&2
           exit 1
       - if: needs.prepare.outputs.run == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           submodules: ${{ inputs.submodules }}
       - name: Install apt packages
@@ -465,7 +465,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ${{ inputs.apt_packages }}
       - if: needs.prepare.outputs.run == 'true'
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         id: setup-go
         with:
           go-version-file: ${{ inputs.go_version_file }}
@@ -481,7 +481,7 @@ jobs:
           sudo apt-get install -y ccache
       - name: Restore ccache
         if: needs.prepare.outputs.run == 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ~/.ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working_directory }}-${{ hashFiles(inputs.go_version_file, format('{0}/go.sum', inputs.working_directory), format('{0}/go.work', inputs.working_directory), format('{0}/go.work.sum', inputs.working_directory)) }}
@@ -515,7 +515,7 @@ jobs:
       - name: Restore generated outputs
         id: generated-cache-restore
         if: needs.prepare.outputs.run == 'true' && steps.go-mk-cache.outputs.generated_cache_enabled == 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: go-mk-generated-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.generated_cache_key }}
@@ -534,7 +534,7 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
       - name: Restore cgo deps
         if: needs.prepare.outputs.run == 'true' && steps.go-mk-cgo-cache.outputs.cgo_cache_enabled == 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ steps.go-mk-cgo-cache.outputs.cgo_cache_paths }}
           key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cgo-cache.outputs.cgo_cache_key }}
@@ -545,7 +545,7 @@ jobs:
         run: printf 'week=%s\nimage=%s\n' "$(date -u +%G-%V)" "${ImageOS:-}" >> "$GITHUB_OUTPUT"
       - name: Cache compiled Go packages
         if: needs.prepare.outputs.run == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         env:
           GO_BUILD_KEY: >-
             ${{ format('go-mk-build-v1-{0}-{1}-{2}-{3}-{4}-{5}',
@@ -578,7 +578,7 @@ jobs:
       - name: Restore Go tool packages
         id: go-tool-cache-restore
         if: needs.prepare.outputs.run == 'true' && inputs.go_tool_packages != ''
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ steps.go-tool-cache-key.outputs.bin }}
           key: go-mk-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-tool-cache-key.outputs.go }}-${{ steps.go-tool-cache-key.outputs.packages }}-${{ steps.go-tool-cache-key.outputs.week }}
@@ -590,7 +590,7 @@ jobs:
           done
       - name: Save Go tool packages
         if: needs.prepare.outputs.run == 'true' && inputs.go_tool_packages != '' && strategy.job-index == 0 && steps.go-tool-cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: ${{ steps.go-tool-cache-key.outputs.bin }}
           key: ${{ steps.go-tool-cache-restore.outputs.cache-primary-key }}
@@ -602,7 +602,7 @@ jobs:
         run: ${{ inputs.pre_make_commands }}
       - name: Install golangci-lint
         if: needs.prepare.outputs.run == 'true' && (matrix.install_golangci_lint || (inputs.test_uses_golangci_lint && matrix.command == 'make test'))
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
           version: ${{ inputs.golangci_lint_version }}
           install-mode: ${{ inputs.golangci_lint_install_mode }}
@@ -618,7 +618,7 @@ jobs:
       - name: Restore golangci-lint cache
         id: golangci-cache-restore
         if: needs.prepare.outputs.run == 'true' && matrix.lint_cache_slug != ''
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ steps.go-mk-cache-prep.outputs.lint_cache_paths }}
           key: go-mk-golangci-${{ runner.os }}-${{ runner.arch }}-${{ inputs.working_directory }}-${{ matrix.lint_cache_slug }}-${{ inputs.golangci_lint_version }}-${{ hashFiles(inputs.go_version_file, format('{0}/go.sum', inputs.working_directory), format('{0}/go.work', inputs.working_directory), format('{0}/go.work.sum', inputs.working_directory)) }}-${{ steps.go-build-generation.outputs.week }}
@@ -664,7 +664,7 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
       - name: Save golangci-lint cache
         if: always() && needs.prepare.outputs.run == 'true' && matrix.lint_cache_slug != '' && steps.golangci-cache-save-decision.outputs.save == 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@v6.1.0
         with:
           path: ${{ steps.go-mk-cache-prep.outputs.lint_cache_paths }}
           key: ${{ steps.golangci-cache-restore.outputs.cache-primary-key }}

@@ -28,7 +28,7 @@ runs:
       if: >-
         steps.manifest.outputs.restore_cgo == 'true' &&
         steps.manifest.outputs.cgo_cache_enabled == 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ steps.manifest.outputs.cgo_cache_paths }}
         key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.manifest.outputs.cgo_cache_key }}
@@ -36,7 +36,7 @@ runs:
     - name: Restore golangci-lint analysis
       id: lint-cache
       if: steps.manifest.outputs.lint_cache_key != ''
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ steps.manifest.outputs.lint_cache_paths }}
         key: ${{ steps.manifest.outputs.lint_cache_key }}
@@ -68,7 +68,7 @@ runs:
     - name: Save golangci-lint analysis
       if: >-
         !cancelled() && steps.lint-save.outputs.save == 'true'
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@v6.1.0
       with:
         path: ${{ steps.manifest.outputs.lint_cache_paths }}
         key: ${{ steps.lint-cache.outputs.cache-primary-key }}

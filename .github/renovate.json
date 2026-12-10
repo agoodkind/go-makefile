@@ -4,7 +4,9 @@
     "custom.regex"
   ],
   "includePaths": [
-    "internal/lint/tools.json"
+    "internal/lint/tools.json",
+    "go.mk",
+    "cmd/go-mk/lint_scoped.go"
   ],
   "dependencyDashboard": {
     "enabled": false
@@ -18,6 +20,17 @@
       ],
       "matchStrings": [
         "\"install\"\\s*:\\s*\"(?<depName>[^\"@\\s]+?)(?:/cmd/[^\"@\\s]+)?@(?<currentValue>v[^\"@\\s]+)\""
+      ],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "go.mk",
+        "cmd/go-mk/lint_scoped.go"
+      ],
+      "matchStrings": [
+        "(?<depName>golang\\.org/x/vuln)/cmd/govulncheck@(?<currentValue>v\\d+\\.\\d+\\.\\d+)"
       ],
       "datasourceTemplate": "go"
     }

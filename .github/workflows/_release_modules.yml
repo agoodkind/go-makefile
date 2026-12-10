@@ -62,7 +62,7 @@ jobs:
       publish_directory: ${{ steps.publish.outputs.directory }}
       modules: ${{ steps.platforms.outputs.modules }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
@@ -70,7 +70,7 @@ jobs:
         env:
           PUBLISH_DIRECTORY: ${{ fromJSON(inputs.modules)[0].working_directory }}
         run: echo "directory=${PUBLISH_DIRECTORY}" >> "${GITHUB_OUTPUT}"
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: ${{ steps.publish.outputs.directory }}/go.mod
           cache-dependency-path: |
@@ -147,18 +147,18 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
       # _package.yml uploads each module archive as release-<module>-<goos>-<goarch>.
       # This pattern collects the archives of every module.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           path: ${{ needs.tag.outputs.publish_directory }}/dist
           pattern: release-*
           merge-multiple: true
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: ${{ needs.tag.outputs.publish_directory }}/go.mod
           cache-dependency-path: |
@@ -184,12 +184,12 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: ${{ needs.tag.outputs.publish_directory }}/go.mod
       - name: Verify release assets

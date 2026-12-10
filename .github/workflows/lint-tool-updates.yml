@@ -9,41 +9,45 @@ permissions:
   contents: read
 
 env:
-  RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
+  RENOVATE_IMAGE: ghcr.io/renovatebot/renovate:45.25.3@sha256:46f9ee693b7dddb57e3587998ad9897b0101a494787a0a5d5bfc6e305e91bd18
 
 jobs:
   releases:
     name: Check lint tool releases
-    if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_APP_ID == ''
+    if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_CLIENT_ID == ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /internal/lint/tools.json
+            /go.mk
+            /cmd/go-mk/lint_scoped.go
             /.github/renovate.json
       - name: Look up public releases
         run: >-
           docker run --rm
           --mount "type=bind,source=$GITHUB_WORKSPACE/internal/lint/tools.json,target=/workspace/internal/lint/tools.json,readonly"
           --mount "type=bind,source=$GITHUB_WORKSPACE/.github/renovate.json,target=/workspace/renovate.json,readonly"
+          --mount "type=bind,source=$GITHUB_WORKSPACE/go.mk,target=/workspace/go.mk,readonly"
+          --mount "type=bind,source=$GITHUB_WORKSPACE/cmd/go-mk/lint_scoped.go,target=/workspace/cmd/go-mk/lint_scoped.go,readonly"
           --workdir /workspace
           "$RENOVATE_IMAGE"
           --platform=local --dry-run=lookup --report-type=logging
 
   propose:
     name: Open lint tool update pull requests
-    if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_APP_ID != ''
+    if: github.ref_name == github.event.repository.default_branch && vars.LINT_TOOL_UPDATER_CLIENT_ID != ''
     environment: lint-tool-updates
     runs-on: ubuntu-latest
     steps:
       - name: Create a lint tool updater token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@v3.4.0
         with:
-          app-id: ${{ vars.LINT_TOOL_UPDATER_APP_ID }}
+          client-id: ${{ vars.LINT_TOOL_UPDATER_CLIENT_ID }}
           private-key: ${{ secrets.LINT_TOOL_UPDATER_PRIVATE_KEY }}
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
