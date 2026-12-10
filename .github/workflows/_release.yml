@@ -104,11 +104,11 @@ jobs:
       module_suffix: ${{ steps.module.outputs.suffix }}
       platforms: ${{ steps.platforms.outputs.platforms }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.working_directory }}/go.mod
           cache-dependency-path: |
@@ -198,19 +198,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
       # The pattern is scoped by module_suffix (see the tag job) so a
       # multi-module consumer's publish job collects only its own module's
       # archives, matching the module-scoped names _package.yml uploaded.
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/download-artifact@v8
         with:
           path: ${{ inputs.working_directory }}/dist
           pattern: release${{ needs.tag.outputs.module_suffix }}-*
           merge-multiple: true
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.working_directory }}/go.mod
           cache-dependency-path: |
@@ -226,7 +226,7 @@ jobs:
         run: make release
         working-directory: ${{ inputs.working_directory }}
       - name: Attest checksums
-        uses: actions/attest@v4.2.2
+        uses: actions/attest@v4
         with:
           subject-path: ${{ inputs.working_directory }}/dist/checksums.txt
 
@@ -238,12 +238,12 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
           submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.working_directory }}/go.mod
           cache-dependency-path: |

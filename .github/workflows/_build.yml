@@ -132,7 +132,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
@@ -150,7 +150,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ccache
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         id: setup-go
         with:
           go-version-file: ${{ inputs.working_directory }}/go.mod
@@ -170,7 +170,7 @@ jobs:
       - name: Restore ccache
         id: ccache-restore
         if: matrix.goos == 'linux' && inputs.cgo
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ~/.ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-release-${{ matrix.goos }}-${{ matrix.goarch }}-${{ hashFiles(format('{0}/go.mod', inputs.working_directory), format('{0}/go.sum', inputs.working_directory), format('{0}/go.work', inputs.working_directory), format('{0}/go.work.sum', inputs.working_directory)) }}-${{ steps.submodule-pins.outputs.digest }}
@@ -179,7 +179,7 @@ jobs:
       - name: Restore darwin ccache
         id: darwin-ccache-restore
         if: matrix.cc != '' && inputs.cgo
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ~/.ccache
           # Reuse one ccache entry per dependency set.
@@ -246,14 +246,14 @@ jobs:
       - name: Restore generated outputs
         id: generated-cache-restore
         if: steps.go-mk-cache.outputs.generated_cache_enabled == 'true'
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: go-mk-generated-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.generated_cache_key }}
       - name: Restore cgo deps
         id: cgo-cache-restore
         if: steps.go-mk-cache.outputs.cgo_cache_enabled == 'true'
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.go-mk-cache.outputs.cgo_cache_paths }}
           key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.cgo_cache_key }}
@@ -262,7 +262,7 @@ jobs:
         shell: bash
         run: printf 'week=%s\nimage=%s\n' "$(date -u +%G-%V)" "${ImageOS:-}" >> "$GITHUB_OUTPUT"
       - name: Cache compiled Go packages
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@v6
         env:
           GO_BUILD_KEY: >-
             ${{ format('go-mk-build-v1-{0}-{1}-{2}-{3}-{4}-{5}',
@@ -294,29 +294,29 @@ jobs:
         run: ccache --show-stats || true
       - name: Save generated outputs
         if: steps.go-mk-cache.outputs.generated_cache_enabled == 'true' && steps.generated-cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.go-mk-cache.outputs.generated_cache_paths }}
           key: ${{ steps.generated-cache-restore.outputs.cache-primary-key }}
       - name: Save cgo deps
         if: steps.go-mk-cache.outputs.cgo_cache_enabled == 'true' && steps.cgo-cache-restore.outputs.cache-hit != 'true' && hashFiles(format('{0}/**', steps.go-mk-cache.outputs.cgo_cache_paths)) != ''
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.go-mk-cache.outputs.cgo_cache_paths }}
           key: ${{ steps.cgo-cache-restore.outputs.cache-primary-key }}
       - name: Save ccache
         if: matrix.goos == 'linux' && inputs.cgo && steps.ccache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ~/.ccache
           key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
       - name: Save darwin ccache
         if: matrix.cc != '' && inputs.cgo && steps.darwin-ccache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ~/.ccache
           key: ${{ steps.darwin-ccache-restore.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: build${{ needs.plan.outputs.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
           path: ${{ inputs.working_directory }}/dist

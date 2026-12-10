@@ -118,11 +118,11 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@v7
         id: setup-go
         with:
           go-version-file: ${{ inputs.working_directory }}/go.mod
@@ -136,14 +136,14 @@ jobs:
       # archives. module_suffix (see the plan job) scopes the name so this
       # matches the same module's upload from _build.yml.
       - name: Download compiled binaries
-        uses: actions/download-artifact@v8.0.2
+        uses: actions/download-artifact@v8
         with:
           name: build${{ needs.plan.outputs.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
           path: ${{ inputs.working_directory }}/dist
       - name: Restore quill
         id: quill-cache
         if: matrix.goos == 'darwin'
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ~/go/bin/quill
           key: quill-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ inputs.quill_version }}
@@ -172,13 +172,13 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
       - name: Save quill
         if: matrix.goos == 'darwin' && steps.quill-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ~/go/bin/quill
           key: ${{ steps.quill-cache.outputs.cache-primary-key }}
       - name: Attest archives
         id: attest-archives
-        uses: actions/attest@v4.2.2
+        uses: actions/attest@v4
         with:
           subject-path: ${{ inputs.working_directory }}/dist/*.tar.gz
       # Each archive uses the same attestation bundle from this job.
@@ -193,7 +193,7 @@ jobs:
       # module_suffix (see the plan job) scopes the name so a multi-module
       # consumer's calls do not collide, and so the publish job in
       # _release.yml can gather only this module's archives.
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: release${{ needs.plan.outputs.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
