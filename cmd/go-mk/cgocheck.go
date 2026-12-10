@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/checkrun"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/releaseconfig"
 	"goodkind.io/go-makefile/internal/report"
 )
@@ -53,7 +54,7 @@ func cgoOptionalAllowlist() map[string]bool {
 // cgoStubTargets returns the packages whose build graph the check inspects: the
 // release main package when CMD is set, otherwise the whole module.
 func cgoStubTargets() []string {
-	if cmd := strings.TrimSpace(os.Getenv("CMD")); cmd != "" {
+	if cmd := strings.TrimSpace(os.Getenv(lint.CommandEnv)); cmd != "" {
 		return []string{cmd}
 	}
 

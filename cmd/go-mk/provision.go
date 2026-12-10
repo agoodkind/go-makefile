@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 // A git commit id is 40 hex digits for SHA-1 or 64 for SHA-256.
@@ -666,8 +668,8 @@ func serveProvisionFromDiskWarning(cfg provisionConfig) {
 }
 
 func runningInCI() bool {
-	return os.Getenv("GITHUB_ACTIONS") == "true" &&
-		strings.TrimSpace(os.Getenv("GITHUB_RUN_ID")) != ""
+	return os.Getenv(lint.GitHubActionsEnv) == "true" &&
+		strings.TrimSpace(os.Getenv(lint.GitHubRunIDEnv)) != ""
 }
 
 func acquireProvisionLock() (func(), error) {

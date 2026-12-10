@@ -32,7 +32,7 @@ func runLintChain() int {
 	// notice runs in-process here, the work the go-mk-notice make prerequisite
 	// used to do. It is best-effort and prints only to stderr.
 	runNotice()
-	if logsummary.ParseMode(os.Getenv("GO_MK_LOG")) == logsummary.ModeDebug {
+	if logsummary.ParseMode(os.Getenv(lint.LogModeEnv)) == logsummary.ModeDebug {
 		return runLintChainRaw()
 	}
 

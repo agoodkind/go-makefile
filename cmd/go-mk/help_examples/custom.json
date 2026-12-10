@@ -22,6 +22,13 @@
   },
   {
     "tool": "staticcheck-extra",
+    "id": "env_key_constants",
+    "summary": "Reuse one named constant for each repeated environment key in a Go package. Declare it above functions or use an existing constant from an imported package.",
+    "bad": "package example\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }\n\nfunc resetMode() error { return os.Unsetenv(\"APP_MODE\") }",
+    "good": "package example\n\nimport \"os\"\n\nconst modeEnv = \"APP_MODE\"\n\nfunc mode() string { return os.Getenv(modeEnv) }\n\nfunc resetMode() error { return os.Unsetenv(modeEnv) }"
+  },
+  {
+    "tool": "staticcheck-extra",
     "id": "goroutine_without_recover",
     "summary": "Handle a panic inside each launched goroutine with a deferred recovery function.",
     "bad": "package example\n\nfunc start(work func()) {\n\tgo func() {\n\t\twork()\n\t}()\n}",

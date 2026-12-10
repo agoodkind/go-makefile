@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 //go:embed help_examples/*.json
@@ -23,8 +25,8 @@ type ruleExample struct {
 }
 
 func runHelpExamples() int {
-	linter := strings.TrimSpace(os.Getenv("LINTER"))
-	rule := strings.TrimSpace(os.Getenv("RULE"))
+	linter := strings.TrimSpace(os.Getenv(lint.ScopeLinterEnv))
+	rule := strings.TrimSpace(os.Getenv(lint.ScopeRuleEnv))
 	examples, err := loadRuleExamples()
 	if err == nil {
 		examples, err = selectRuleExamples(examples, linter, rule)

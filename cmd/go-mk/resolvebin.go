@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 type resolveBinCommand string
@@ -49,7 +51,7 @@ func runResolveBin() int {
 }
 
 func resolveEngineBinary() error {
-	if configured := strings.TrimSpace(os.Getenv("GO_MK_BIN")); configured != "" {
+	if configured := strings.TrimSpace(os.Getenv(lint.EngineBinaryEnv)); configured != "" {
 		if !executableFile(configured) {
 			return fmt.Errorf("%s not executable", configured)
 		}
@@ -91,7 +93,7 @@ func resolveEngineBinary() error {
 }
 
 func selectedEngineBinaryPath() (string, error) {
-	if configured := strings.TrimSpace(os.Getenv("GO_MK_BIN")); configured != "" {
+	if configured := strings.TrimSpace(os.Getenv(lint.EngineBinaryEnv)); configured != "" {
 		return configured, nil
 	}
 
@@ -104,7 +106,7 @@ func selectedEngineBinaryPath() (string, error) {
 }
 
 func engineBinaryOutputPath() string {
-	root := strings.TrimSpace(os.Getenv("_GO_MK_ROOT"))
+	root := strings.TrimSpace(os.Getenv(lint.ConsumerRootEnv))
 	if root == "" {
 		root = strings.TrimSpace(os.Getenv("GO_MK_ROOT"))
 	}

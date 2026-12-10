@@ -51,7 +51,7 @@ func GolangciInstallSpec() (string, error) {
 }
 
 func PrepareTools(install func(string) error, executable func(string) bool) error {
-	binary := os.Getenv("GOLANGCI_LINT")
+	binary := os.Getenv(GolangciBinaryEnv)
 	if filepath.IsAbs(binary) {
 		if !executable(binary) {
 			return fmt.Errorf("GOLANGCI_LINT is not executable: %s", binary)

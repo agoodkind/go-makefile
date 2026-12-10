@@ -14,6 +14,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 const ciBuildAudience = "goodkind.io/go-makefile/ci-build"
@@ -88,8 +90,8 @@ func defaultCIProofClient() ciProofClient {
 
 func currentCIProofEnv() ciProofEnv {
 	return ciProofEnv{
-		githubActions: os.Getenv("GITHUB_ACTIONS"),
-		githubRunID:   os.Getenv("GITHUB_RUN_ID"),
+		githubActions: os.Getenv(lint.GitHubActionsEnv),
+		githubRunID:   os.Getenv(lint.GitHubRunIDEnv),
 		repository:    os.Getenv("GITHUB_REPOSITORY"),
 		requestURL:    os.Getenv("ACTIONS_ID_TOKEN_REQUEST_URL"),
 		requestToken:  os.Getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),

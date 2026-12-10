@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"goodkind.io/go-makefile/internal/baseline"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/notice/history"
 )
 
@@ -58,9 +59,9 @@ func (runner *Runner) applyScope(ctx context.Context, options settings, value di
 	}
 
 	if value.gate == staticcheckGate {
-		previous, had := os.LookupEnv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN")
-		_ = os.Setenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN", value.pattern)
-		defer restoreEnv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN", previous, had)
+		previous, had := os.LookupEnv(lint.StaticcheckScopePatternEnv)
+		_ = os.Setenv(lint.StaticcheckScopePatternEnv, value.pattern)
+		defer restoreEnv(lint.StaticcheckScopePatternEnv, previous, had)
 		component, code := runner.planStaticcheck(
 			ctx,
 			value.gate,
@@ -76,16 +77,16 @@ func (runner *Runner) applyScope(ctx context.Context, options settings, value di
 		return runner.flush(component)
 	}
 
-	previousLinter, hadLinter := os.LookupEnv("LINTER")
-	previousRule, hadRule := os.LookupEnv("RULE")
-	previousPattern, hadPattern := os.LookupEnv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN")
-	_ = os.Setenv("LINTER", value.linter)
-	_ = os.Setenv("RULE", value.rule)
-	_ = os.Setenv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN", value.pattern)
+	previousLinter, hadLinter := os.LookupEnv(lint.ScopeLinterEnv)
+	previousRule, hadRule := os.LookupEnv(lint.ScopeRuleEnv)
+	previousPattern, hadPattern := os.LookupEnv(lint.GolangciScopePatternEnv)
+	_ = os.Setenv(lint.ScopeLinterEnv, value.linter)
+	_ = os.Setenv(lint.ScopeRuleEnv, value.rule)
+	_ = os.Setenv(lint.GolangciScopePatternEnv, value.pattern)
 	defer func() {
-		restoreEnv("LINTER", previousLinter, hadLinter)
-		restoreEnv("RULE", previousRule, hadRule)
-		restoreEnv("GOLANGCI_LINT_BASELINE_SCOPE_PATTERN", previousPattern, hadPattern)
+		restoreEnv(lint.ScopeLinterEnv, previousLinter, hadLinter)
+		restoreEnv(lint.ScopeRuleEnv, previousRule, hadRule)
+		restoreEnv(lint.GolangciScopePatternEnv, previousPattern, hadPattern)
 	}()
 	component, code := runner.planGolangci(
 		ctx,
