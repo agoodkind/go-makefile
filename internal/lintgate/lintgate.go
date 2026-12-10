@@ -55,7 +55,10 @@ type GateResult struct {
 // It applies the exclusion and scope filters to both sets. It compares
 // normalized finding keys and preserves the order of new findings.
 //
-//	result := Evaluate(name, current, baseline, exclude, scope, remediation)
+//	current := []string{"main.go:1:1: unused variable"}
+//	scope := regexp.MustCompile(`^main\.go:`)
+//	result := Evaluate("golangci-lint", current, nil, scope, nil, "Remove the variable.")
+//	fmt.Println(result.Passed) // false
 func Evaluate(
 	gateName string,
 	currentFindings []string,
@@ -175,7 +178,8 @@ func countGoneKeys(currentKeys, baselineKeys map[string]struct{}) int {
 // It reports new findings and remediation when the gate fails. It reports the
 // count of fixed findings on a pass when applicable.
 //
-//	lines := Render(result)
+//	result := GateResult{Gate: "gocyclo", Passed: true}
+//	fmt.Println(Render(result)[0]) // gocyclo: OK
 func Render(result GateResult) []string {
 	if !result.Passed {
 		return renderFindings(result, failedStatusLabel)

@@ -31,6 +31,10 @@ type State struct {
 // empty state.
 //
 //	state, err := LoadState(path)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(state.AppliedTag) // The last release installed by the updater.
 func LoadState(path string) (State, error) {
 	log := slog.Default()
 	if path == "" {
@@ -72,7 +76,9 @@ func LoadState(path string) (State, error) {
 //
 // It replaces the state file only after writing the new JSON.
 //
-//	err := SaveState(path, state)
+//	state.AppliedTag = "v1.2.3"
+//	return SaveState(path, state)
+//	// Effect: the next read of path reports v1.2.3 as the applied tag.
 func SaveState(path string, state State) error {
 	log := slog.Default()
 	if path == "" {

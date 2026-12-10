@@ -88,7 +88,7 @@ func TestStaticcheckExtraReportsACompletedAnalysis(t *testing.T) {
 //
 // For example:
 //
-//     Double(3)
+//     Double(3) == 6
 func Double(value int) int { return value * 2 }
 `,
 	)

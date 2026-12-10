@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/cioutput"
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 const (
@@ -130,7 +131,7 @@ func runCacheManifestWith(config cacheManifestConfig) int {
 	}
 
 	if outputErr := writeCacheManifestGitHubOutputs(
-		config.getenv("GITHUB_OUTPUT"),
+		config.getenv(lint.GitHubOutputEnv),
 		result,
 	); outputErr != nil {
 		config.stderr("go-mk-cache-manifest: " + outputErr.Error() + "\n")
@@ -329,7 +330,7 @@ func cgoCacheManifestPath(config cacheManifestConfig) string {
 // value alone and the cache lives wherever it points.
 func lintCacheManifestPaths(config cacheManifestConfig) string {
 	patterns := golangciCachePatterns()
-	if pinned := strings.TrimSpace(config.getenv("GOLANGCI_LINT_CACHE")); pinned != "" {
+	if pinned := strings.TrimSpace(config.getenv(lint.GolangciCacheEnv)); pinned != "" {
 		patterns = []string{pinned}
 	}
 
@@ -411,7 +412,7 @@ func buildCgoCacheManifest(config cacheManifestConfig, cgoPaths string) (string,
 }
 
 func resolvedCgoCacheCompiler(config cacheManifestConfig) string {
-	if compiler := strings.TrimSpace(config.getenv("GO_MK_CC")); compiler != "" {
+	if compiler := strings.TrimSpace(config.getenv(lint.CompilerOverrideEnv)); compiler != "" {
 		return compiler
 	}
 

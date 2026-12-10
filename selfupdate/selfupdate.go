@@ -135,6 +135,12 @@ type ApplyResult struct {
 // It records the latest allowed release in the updater state.
 //
 //	result, err := Check(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	if result.UpdateAvailable {
+//	    fmt.Println(result.LatestTag)
+//	}
 func Check(ctx context.Context, options Options) (CheckResult, error) {
 	resolvedOptions := resolveOptions(options)
 	cfg := resolvedOptions.Config
@@ -189,7 +195,14 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 //
 // It stages and verifies a candidate before replacing the installed binary.
 //
+//	options.DryRun = true
 //	result, err := Apply(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	if result.LaunchCheckSkipped {
+//	    fmt.Println("candidate verified without launching it")
+//	}
 func Apply(ctx context.Context, options Options) (ApplyResult, error) {
 	results, err := ApplyAll(ctx, []Options{options})
 

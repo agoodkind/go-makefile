@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/release"
 	"goodkind.io/go-makefile/internal/releaseconfig"
 )
@@ -196,7 +197,7 @@ const crossCompilerEnvExtra = 2
 
 func crossCompilerEnv() []string {
 	env := make([]string, 0, crossCompilerEnvExtra)
-	if cc := strings.TrimSpace(os.Getenv("GO_MK_CC")); cc != "" {
+	if cc := strings.TrimSpace(os.Getenv(lint.CompilerOverrideEnv)); cc != "" {
 		env = append(env, "CC="+cc)
 	}
 

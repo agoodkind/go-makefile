@@ -54,6 +54,14 @@ type stagedCandidate struct {
 // update, and a kill after it ends with the new set.
 //
 //	results, err := ApplyAll(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	for _, result := range results {
+//	    if result.Applied {
+//	        fmt.Printf("installed %s from %s\n", result.AssetName, result.LatestTag)
+//	    }
+//	}
 func ApplyAll(ctx context.Context, options []Options) ([]ApplyResult, error) {
 	return applyAll(ctx, options, verifyGitHubAttestations, installCandidates)
 }

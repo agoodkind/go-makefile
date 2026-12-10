@@ -44,9 +44,13 @@ var errMissingReleaseBinary = errors.New("release: BINARY is not set")
 // It uses the declared platforms when the build omits RELEASE_PLATFORMS.
 // The Git command supplies the short commit ID for generated release tags.
 //
-// For example:
+// Pass the resolved configuration to the release runner.
 //
 //	config, err := releaseconfig.Load(gitOutput, declaredPlatforms)
+//	if err != nil {
+//	    return err
+//	}
+//	return runner.Run("compile", config)
 func Load(
 	gitOutput func(...string) (string, error),
 	declaredPlatforms func() []string,

@@ -337,6 +337,8 @@ func packageAbsentFromTarget(pkg listedPackage) bool {
 
 // unmarshalListedPackages decodes the stream of concatenated JSON objects
 // that `go list -json` writes.
+const goListInitialCapacity = 64
+
 func unmarshalListedPackages(out []byte) ([]listedPackage, error) {
 	packages := make([]listedPackage, 0, goListInitialCapacity)
 

@@ -1,11 +1,12 @@
-// ci-changed reports whether a CI push touched anything the Go build or tests
-// depend on, so the reusable workflow can skip the gate work on an irrelevant
-// push without ever skipping the matrix jobs that publish required checks. The
-// answer comes from the Go toolchain (go list -e) plus build-config, submodule,
-// workspace, and declared codegen-input paths, never from a path glob, and
-// every uncertain case fails safe to "changed" so a wrong answer over-runs
-// rather than wrongly skips. This file owns the git/go process boundary and the
-// GITHUB_OUTPUT write; the decision itself is the pure decideChanged.
+// ci-changed reports whether a CI push touched anything the Go build or
+// tests depend on, so the reusable workflow can skip the gate work on an
+// irrelevant push without ever skipping the matrix jobs that publish
+// required checks. The answer comes from the Go toolchain (go list -e)
+// plus build-config, submodule, workspace, and declared codegen-input
+// paths, never from a path glob, and every uncertain case fails safe to
+// "changed" so a wrong answer over-runs rather than wrongly skips. This
+// file owns the git/go process boundary and the GITHUB_OUTPUT write; the
+// decision itself is the pure decideChanged.
 
 package gomakecmd
 
@@ -22,6 +23,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/cioutput"
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 const (
@@ -35,12 +37,12 @@ const (
 	gitConfigMinimumFieldCount      = 2
 )
 
-// zeroSHA is the all-zero before-commit GitHub sends for the first push to a new
-// branch, where there is no prior commit to diff against.
+// zeroSHA is the all-zero before-commit GitHub sends for the first push to
+// a new branch.
 const zeroSHA = "0000000000000000000000000000000000000000"
 
-// ciChangedConfig injects the git, go, and environment seams so the decision is
-// unit-testable without spawning git or the Go toolchain.
+// ciChangedConfig injects the git, go, and environment seams so the
+// decision is unit-testable without spawning git or the Go toolchain.
 type ciChangedConfig struct {
 	eventName      string
 	base           string
@@ -71,14 +73,13 @@ type ciChangeInputs struct {
 	generateDirs  []string
 }
 
-// goListPackage is the subset of `go list -json` fields that name files which
-// compose the build or tests. Embed and cgo files are included so a go:embed
-// payload or a C source counts as a Go change by construction.
+// goListPackage lists the go list fields for build and test inputs.
+// Embedded files and C sources count as inputs.
 //
-// Error and DepsErrors are what -e reports instead of failing. A package that
-// did not load contributes a partial file list, so a caller that must see every
-// input reads these; ci-changed does not, because it already fails safe to
-// running the gates whenever go list itself fails.
+// Error and DepsErrors are what -e reports instead of failing. A package
+// that did not load contributes a partial file list, so a caller that must
+// see every input reads these; ci-changed does not, because it already
+// fails safe to running the gates whenever go list itself fails.
 type goListPackage struct {
 	Dir             string        `json:"Dir"`
 	Standard        bool          `json:"Standard"`
@@ -124,8 +125,8 @@ var buildConfigBasenames = map[string]struct{}{
 	".staticcheck-extra-baseline.txt": {},
 }
 
-// sourceExtensions includes file types from go list, including new and deleted
-// source files.
+// sourceExtensions includes file types from go list, including new and
+// deleted source files.
 var sourceExtensions = map[string]struct{}{
 	".go":      {},
 	".c":       {},
@@ -146,10 +147,10 @@ var sourceExtensions = map[string]struct{}{
 }
 
 // runCIChanged resolves the git context and environment, then delegates to
-// runCIChangedWith. A missing repo root means the diff cannot be scoped, so it
-// runs every gate.
+// runCIChangedWith. A missing repo root means the diff cannot be scoped,
+// so it runs every gate.
 func runCIChanged() int {
-	outputPath := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
+	outputPath := strings.TrimSpace(os.Getenv(lint.GitHubOutputEnv))
 	repoRoot, rootErr := loggedGitOutput("ci-changed git", "rev-parse", "--show-toplevel")
 	if rootErr != nil {
 		slog.Warn(
@@ -194,10 +195,10 @@ func runCIChanged() int {
 	return runCIChangedWith(config)
 }
 
-// runCIChangedWith applies the fail-safe gates, computes the changed paths and
-// the build-input set, and emits the boolean. It always returns 0: detection is
-// not a gate, and a non-zero exit would let the changes job fail and skip the
-// matrix.
+// runCIChangedWith applies the fail-safe gates, computes the changed paths
+// and the build-input set, and emits the boolean. It always returns 0:
+// detection is not a gate, and a non-zero exit would let the changes job
+// fail and skip the matrix.
 func runCIChangedWith(config ciChangedConfig) int {
 	if config.eventName != "push" {
 		return emitChanged(
@@ -288,8 +289,8 @@ func runCIChangedWith(config ciChangedConfig) int {
 	return emitChanged(config.outputPath, config.stdout, changed, reason)
 }
 
-// ciChangedBase finds a diff base. An explanation asks the caller to run all
-// gates when the branch history cannot provide one.
+// ciChangedBase finds a diff base. An explanation asks the caller to run
+// all gates when the branch history cannot provide one.
 func ciChangedBase(config ciChangedConfig) (string, string) {
 	if config.refName != "" && config.refName == config.defaultBranch {
 		if config.base == "" || config.base == zeroSHA {
@@ -314,11 +315,13 @@ func ciChangedBase(config ciChangedConfig) (string, string) {
 	return mergeBase, ""
 }
 
-// decideChanged returns whether any changed path is a Go build input. It stops
-// at the first relevant path and reports it, so the summary names the trigger.
+// decideChanged returns whether any changed path is a Go build input. It
+// stops at the first relevant path and reports it, so the summary names
+// the trigger.
 //
-// GO_MK_GENERATE_INPUTS lists repository directories that trigger the gates.
-// The caller runs every gate when a codegen target omits its inputs.
+// GO_MK_GENERATE_INPUTS lists repository directories that trigger the
+// gates. The caller runs every gate when a codegen target omits its
+// inputs.
 func decideChanged(inputs ciChangeInputs) (bool, string) {
 	source := make(map[string]struct{}, len(inputs.sourceFiles))
 	for _, file := range inputs.sourceFiles {
@@ -375,8 +378,8 @@ func isBuildConfigPath(path string) bool {
 	return strings.HasPrefix(path, ".github/workflows/")
 }
 
-// underAnyDir reports whether a path is one of the directories or sits beneath
-// one of them.
+// underAnyDir reports whether a path is one of the directories or sits
+// beneath one of them.
 func underAnyDir(path string, dirs []string) bool {
 	for _, dir := range dirs {
 		if dir == "" {
@@ -391,10 +394,11 @@ func underAnyDir(path string, dirs []string) bool {
 	return false
 }
 
-// workspaceTriggerDirs converts GO_MK_WORKSPACE_USE into repo-root directories
-// that should trigger gates. The "." entry is dropped because the module itself
-// is already covered by go list and build-config, leaving the vendored modules
-// whose inputs go list cannot see on their own.
+// workspaceTriggerDirs converts GO_MK_WORKSPACE_USE into repo-root
+// directories that should trigger gates. The "." entry is dropped because
+// the module itself is already covered by go list and build-config,
+// leaving the vendored modules whose inputs go list cannot see on their
+// own.
 func workspaceTriggerDirs(workspaceUse, prefix string) []string {
 	base := strings.TrimSuffix(prefix, "/")
 	dirs := make([]string, 0)
@@ -423,9 +427,10 @@ func displayDefaultBranch(defaultBranch string) string {
 	return defaultBranch
 }
 
-// generateInputDirs converts GO_MK_GENERATE_INPUTS into repo-root directories
-// that should trigger gates. The entries are already repo-root relative, so the
-// parser only splits fields, drops ".", and normalizes separators.
+// generateInputDirs converts GO_MK_GENERATE_INPUTS into repo-root
+// directories that should trigger gates. The entries are already repo-root
+// relative, so the parser only splits fields, drops ".", and normalizes
+// separators.
 func generateInputDirs(generateInputs string) []string {
 	dirs := make([]string, 0)
 
@@ -440,9 +445,8 @@ func generateInputDirs(generateInputs string) []string {
 	return dirs
 }
 
-// emitChanged prints a one-line human summary and, under GitHub Actions, appends
-// changed=<bool> to GITHUB_OUTPUT so the calling step exposes it. It always
-// returns 0.
+// emitChanged prints the decision and appends it to GITHUB_OUTPUT when set.
+// An output-file error produces a warning and preserves exit status zero.
 func emitChanged(
 	outputPath string,
 	stdout func(string),
@@ -461,10 +465,11 @@ func emitChanged(
 	return 0
 }
 
-// gitIsAncestor reports whether base is an ancestor of head, which also requires
-// base to exist locally. This is stricter than mere existence: a force push that
-// rewrote history (base no longer reachable from head) or a shallow clone (base
-// absent) makes it false, where the caller fails safe to running every gate.
+// gitIsAncestor reports whether base is an ancestor of head, which also
+// requires base to exist locally. This is stricter than mere existence: a
+// force push that rewrote history (base no longer reachable from head) or
+// a shallow clone (base absent) makes it false, where the caller fails
+// safe to running every gate.
 func gitIsAncestor(base, head string) bool {
 	slog.Info(
 		"ci-changed verify base ancestry",
@@ -484,9 +489,9 @@ func gitIsAncestor(base, head string) bool {
 	return err == nil
 }
 
-// gitDiffNames returns the repo-root-relative paths changed between base and
-// head, including renames and deletions. It spawns a process, so it emits a
-// boundary log.
+// gitDiffNames returns the repo-root-relative paths changed between base
+// and head, including renames and deletions. It spawns a process, so it
+// emits a boundary log.
 func gitDiffNames(base, head string) ([]string, error) {
 	out, err := loggedGitOutput(
 		"ci-changed git diff",
@@ -503,9 +508,9 @@ func gitDiffNames(base, head string) ([]string, error) {
 	return splitNonEmptyLines(out), nil
 }
 
-// gitMergeBase returns the merge-base between HEAD and the default branch's
-// remote-tracking ref. If the first attempt fails, it fetches that one branch
-// once and retries before giving up.
+// gitMergeBase returns the merge-base between HEAD and the default
+// branch's remote-tracking ref. If the first attempt fails, it fetches
+// that one branch once and retries before giving up.
 func gitMergeBase(defaultBranch, head string) (string, bool) {
 	defaultBranch = strings.TrimSpace(defaultBranch)
 	if defaultBranch == "" {
@@ -563,11 +568,12 @@ func errString(err error) string {
 	return err.Error()
 }
 
-// gitSubmoduleDirs reads the submodule paths from .gitmodules at the repo root.
-// A repo with no .gitmodules, or one with no path entries, returns an empty
-// slice. A genuine read failure (malformed or unreadable .gitmodules) returns an
-// error so the caller fails safe rather than silently dropping submodule paths.
-// It spawns a process when the file exists, so it emits a boundary log.
+// gitSubmoduleDirs reads the submodule paths from .gitmodules at the repo
+// root. A repo with no .gitmodules, or one with no path entries, returns
+// an empty slice. A genuine read failure (malformed or unreadable
+// .gitmodules) returns an error so the caller fails safe rather than
+// silently dropping submodule paths. It spawns a process when the file
+// exists, so it emits a boundary log.
 func gitSubmoduleDirs(root string) ([]string, error) {
 	gitmodules := filepath.Join(root, ".gitmodules")
 	if _, err := os.Stat(gitmodules); err != nil {
@@ -611,10 +617,10 @@ func gitSubmoduleDirs(root string) ([]string, error) {
 	return dirs, nil
 }
 
-// loggedGoListOutput runs go list and returns its stdout. The -e flag keeps the
-// package stream going when a generated embed target is absent, so detection can
-// stay cheap and still see the package's .go files. It spawns a process, so it
-// emits a boundary log.
+// loggedGoListOutput runs go list and returns its stdout. The -e flag
+// keeps the package stream going when a generated embed target is absent,
+// so detection can stay cheap and still see the package's .go files. It
+// spawns a process, so it emits a boundary log.
 func loggedGoListOutput() (string, error) {
 	slog.Info("ci-changed go list deps")
 	out, err := exec.CommandContext(
@@ -672,8 +678,8 @@ func goListSourceFiles(root string) ([]string, error) {
 	return sortedUnique(files), nil
 }
 
-// packageFileGroups gathers every file-name slice that names a build or test
-// input of one package.
+// packageFileGroups gathers every file-name slice that names a build or
+// test input of one package.
 func packageFileGroups(pkg goListPackage) [][]string {
 	return [][]string{
 		pkg.GoFiles,
@@ -695,8 +701,8 @@ func packageFileGroups(pkg goListPackage) [][]string {
 	}
 }
 
-// repoRelative converts an absolute path to a repo-root-relative slash path,
-// reporting false when the path is outside the repo.
+// repoRelative converts an absolute path to a repo-root-relative slash
+// path, reporting false when the path is outside the repo.
 func repoRelative(root, full string) (string, bool) {
 	rel, err := filepath.Rel(root, full)
 	if err != nil {

@@ -43,7 +43,7 @@ func collapseLineCol(line string) string {
 // The capture step normalizes checkout prefixes before passing a finding to
 // this function.
 //
-//	key := Key("main.go:5:1: note")
+//	fmt.Println(Key("main.go:5:1: note")) // main.go::: note
 func Key(finding string) string {
 	return findings.SourceLocationKey(
 		findings.ErrorExpressionKey(collapseLineCol(stripDotDot(finding))),

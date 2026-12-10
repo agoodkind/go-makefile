@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"goodkind.io/go-makefile/internal/logsummary"
-
-	"goodkind.io/go-makefile/internal/releaseconfig"
-
+	"goodkind.io/go-makefile/internal/checkrun"
 	gomk "goodkind.io/go-makefile/internal/gomakecmd"
+	"goodkind.io/go-makefile/internal/logsummary"
+	"goodkind.io/go-makefile/internal/releaseconfig"
+	"goodkind.io/go-makefile/internal/report"
 )
 
 func TestCgoDisabled(t *testing.T) {
@@ -128,7 +128,7 @@ func TestDecodeGoListPackagesEmpty(t *testing.T) {
 	}
 }
 
-func TestCheckCgoStubNoopWhenCgoEnabled(t *testing.T) {
+func TestCgoStubCheckStepMarksOnlyRuleViolations(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("stub go is a POSIX shell script")
 	}
@@ -143,23 +143,50 @@ func TestCheckCgoStubNoopWhenCgoEnabled(t *testing.T) {
 	}
 
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GO_MK_CGO_OPTIONAL", "")
 
 	t.Setenv("CGO_ENABLED", "1")
 
-	if err := gomk.TestCheckCgoStub(); err != nil {
-		t.Fatalf("checkCgoStub() with cgo on should be a no-op, got %v", err)
+	result, exit, hint := captureStubRuleHelp(gomk.RunCgoStubCheckStepForTest)
+	if exit != 0 || result.Status != report.StatusOK || hint != "" {
+		t.Fatalf("cgo enabled produced result %v, exit %d, help %q", result, exit, hint)
 	}
 
 	t.Setenv("CGO_ENABLED", "0")
 
-	err := gomk.TestCheckCgoStub()
-	if err == nil {
-		t.Fatal("checkCgoStub() with cgo off and a cgo package in the graph should fail")
+	result, exit, hint = captureStubRuleHelp(gomk.RunCgoStubCheckStepForTest)
+	if exit != 1 || result.Status != report.StatusFailed ||
+		!strings.Contains(hint, "make help-examples") ||
+		!strings.Contains(strings.Join(result.Findings, "\n"), "github.com/mattn/go-sqlite3") {
+		t.Fatalf("cgo disabled produced result %v, exit %d, help %q", result, exit, hint)
 	}
 
-	if !strings.Contains(err.Error(), "github.com/mattn/go-sqlite3") {
-		t.Fatalf("checkCgoStub() error = %v, want the cgo package path", err)
+	t.Setenv("PATH", t.TempDir())
+
+	result, exit, hint = captureStubRuleHelp(gomk.RunCgoStubCheckStepForTest)
+	findings := strings.Join(result.Findings, "\n")
+	if exit != 1 || result.Status != report.StatusFailed || hint != "" ||
+		!strings.Contains(findings, "go list failed") {
+		t.Fatalf("missing go produced result %v, exit %d, help %q", result, exit, hint)
 	}
+}
+
+func captureStubRuleHelp(
+	run func() (report.StepResult, int),
+) (report.StepResult, int, string) {
+	var result report.StepResult
+	var hint string
+	exit := checkrun.WithRuleHelp(
+		func() int {
+			var code int
+			result, code = run()
+
+			return code
+		},
+		func(text string) { hint += text },
+	)
+
+	return result, exit, hint
 }
 
 // TestCgoRequiringPackagesIgnoresStderrDownloadNoise guards the cold-cache fix:
@@ -289,7 +316,7 @@ func writeReleaseCgoStubGo(t *testing.T, cgoGoos, importPath string) string {
 		"if [ \"$GOOS\" = \"" + cgoGoos + "\" ]; then\n" +
 		"  printf '%s\\n' '{\"ImportPath\":\"" + importPath + "\",\"Standard\":false,\"CgoFiles\":[\"publisher_cgo.go\"]}'\n" +
 		"else\n" +
-		"  printf '%s\\n' '{\"ImportPath\":\"" + importPath + "\",\"Standard\":false}'\n" +
+		"  printf '%s\\n' '{\"ImportPath\":\"" + importPath + "\",\"Standard\":false,\"GoFiles\":[\"publisher_go.go\"]}'\n" +
 		"fi\n"
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub go: %v", err)

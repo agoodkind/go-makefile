@@ -21,6 +21,7 @@ var (
 //		"example.go:3:2: prefer an integer range",
 //		"Check the loop limit. (intrange)",
 //	})
+//	// Result: one diagnostic line with both sentences and the linter tag.
 func JoinDiagnosticLines(lines []string) []string {
 	joined := make([]string, 0, len(lines))
 

@@ -27,7 +27,8 @@ var affirmativeConfirmValues = map[string]struct{}{
 //
 // It accepts the affirmative values supported by the command.
 //
-//	confirmed := ConfirmAccepted("yes")
+//	fmt.Println(ConfirmAccepted("yes")) // true
+//	fmt.Println(ConfirmAccepted("no"))  // false
 func ConfirmAccepted(confirmValue string) bool {
 	_, ok := affirmativeConfirmValues[confirmValue]
 
@@ -39,7 +40,7 @@ func ConfirmAccepted(confirmValue string) bool {
 // It normalizes both tokens and requires both normalized values to be
 // nonempty and equal.
 //
-//	matched := TokensMatch(expected, supplied)
+//	fmt.Println(TokensMatch("Release Notes", "release-notes")) // true
 func TokensMatch(expectedRaw, actualRaw string) bool {
 	expected := lint.Slugify(expectedRaw)
 	actual := lint.Slugify(actualRaw)

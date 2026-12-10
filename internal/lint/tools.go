@@ -48,6 +48,7 @@ var readToolPins = sync.OnceValues(func() ([]toolPin, error) {
 // A consumer override takes precedence over the embedded version.
 //
 //	spec, err := GolangciInstallSpec()
+//	// Result: spec contains the pinned module path and version.
 func GolangciInstallSpec() (string, error) {
 	pins, err := readToolPins()
 	if err != nil {
@@ -67,12 +68,14 @@ func GolangciInstallSpec() (string, error) {
 //
 // The first executable check or install failure stops preparation.
 //
-//	err := PrepareTools(install, executable)
+//	if err := PrepareTools(install, executable); err != nil {
+//	    return err // The first failed install stops preparation.
+//	}
 func PrepareTools(
 	install func(string) error,
 	executable func(string) bool,
 ) error {
-	binary := os.Getenv("GOLANGCI_LINT")
+	binary := os.Getenv(GolangciBinaryEnv)
 	if filepath.IsAbs(binary) {
 		if !executable(binary) {
 			slog.Error(

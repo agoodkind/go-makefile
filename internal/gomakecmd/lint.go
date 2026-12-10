@@ -15,12 +15,11 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/capture"
+	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/findings"
 	"goodkind.io/go-makefile/internal/findings/extract"
 	"goodkind.io/go-makefile/internal/lint"
-	"goodkind.io/go-makefile/internal/lintgate"
 	"goodkind.io/go-makefile/internal/logsummary"
-	"goodkind.io/go-makefile/internal/report"
 )
 
 // goFindingPattern and goLocationPattern mirror GO_MK_GO_FINDING_PATTERN
@@ -586,44 +585,23 @@ func runGateAndPrintSuppress(
 	scopePattern string,
 	suppressFixed bool,
 ) (bool, error) {
-	slog.Info("lint run gate", slog.String("gate", gateName), slog.String("baseline", baselinePath))
-	baselineLines, err := readBaselineFindings(baselinePath, gateName, excludePattern, scopePattern)
-	if err != nil {
-		return false, err
-	}
-
-	excludeRegexp, scopeRegexp, err := compilePatterns(excludePattern, scopePattern)
-	if err != nil {
-		return false, err
-	}
-
-	result := lintgate.Evaluate(
+	passed, err := checkrun.BaselineGate(
 		gateName,
 		current,
-		baselineLines,
-		excludeRegexp,
-		scopeRegexp,
+		baselinePath,
 		remediation,
+		excludePattern,
+		scopePattern,
+		suppressFixed,
+		readBaselineFindings,
+		compilePatterns,
+		gateCollecting,
+		recordGateMarker,
+		recordFailedGate,
+		writeStdout,
 	)
-	result.SuppressFixedCount = suppressFixed
-	if gateCollecting {
-		recordGateMarker(report.GateMarker{
-			Name:        gateName,
-			Passed:      result.Passed,
-			Findings:    result.NewFindings,
-			Remediation: result.Remediation,
-		})
-	} else {
-		for _, line := range lintgate.Render(result) {
-			writeStdout(line + "\n")
-		}
-	}
 
-	if !result.Passed {
-		recordFailedGate(gateName)
-	}
-
-	return result.Passed, nil
+	return passed, recordOperationError("compare baseline findings", err)
 }
 
 // compilePatterns compiles the exclude and scope patterns, returning nil

@@ -1,69 +1,195 @@
 // Package vet runs Go vet for the selected source files.
 package vet
 
-import "goodkind.io/go-makefile/internal/report"
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os/exec"
+	"slices"
+)
 
-const vetCommand = "vet"
+const failureStatus = 1
 
-// Run executes each selected vet command.
-//
-// The first selection or execution error stops the run.
-//
-// For example, execute selected package commands with:
-//
-//	Run(commands, run)
-func Run(
-	commands func() ([][]string, error),
-	run func(string, []string) error,
-) error {
-	selected, err := commands()
-	if err != nil {
-		return err
-	}
-
-	for _, arguments := range selected {
-		if err := run("go", arguments); err != nil {
-			return err
-		}
-	}
-
-	return nil
+// Result records the exit status, output, and any source violations from vet.
+type Result struct {
+	Status    int
+	Output    []string
+	Violation bool
 }
 
-// Step executes each selected vet command and reports its result.
+// Run vets the selected production source files.
 //
-// A failed command stops the run and supplies its diagnostic result.
+// The first failure stops the run. Go vet can print diagnostics in JSON and
+// exit with status zero. Run returns status one when it finds a diagnostic.
 //
-// For example, capture the first failure with:
+// This example prints a message when vet reports a source violation.
 //
-//	Step(commands, run)
-func Step(
+//	result := Run(commands, capture)
+//	if result.Violation {
+//	    fmt.Println("Fix the vet findings.")
+//	}
+func Run(
 	commands func() ([][]string, error),
-	run func(string, string, []string) (report.StepResult, int),
-) (report.StepResult, int) {
+	capture func([]string) ([]byte, []byte, error),
+) Result {
+	result := Result{Status: 0, Output: nil, Violation: false}
 	selected, err := commands()
 	if err != nil {
-		return report.StepResult{
-			Name:        vetCommand,
-			Note:        "",
-			Remediation: "",
-			Status:      report.StatusFailed,
-			Findings:    []string{err.Error()},
-		}, 1
+		result.fail(err.Error())
+
+		return result
 	}
 
 	for _, arguments := range selected {
-		result, code := run(vetCommand, "go", arguments)
-		if code != 0 {
-			return result, code
+		stdout, stderr, err := capture(arguments)
+		result.recordProcess(stderr, err)
+		result.recordDiagnostics(stdout)
+
+		if result.Status != 0 {
+			break
 		}
 	}
 
-	return report.StepResult{
-		Name:        vetCommand,
-		Status:      report.StatusOK,
-		Note:        "",
-		Findings:    nil,
-		Remediation: "",
-	}, 0
+	return result
+}
+
+func (result *Result) fail(message string) {
+	if result.Status == 0 {
+		result.Status = failureStatus
+	}
+
+	result.Output = append(result.Output, message)
+}
+
+func (result *Result) recordProcess(stderr []byte, err error) {
+	previousLines := len(result.Output)
+	result.recordStderr(stderr)
+	if err == nil {
+		return
+	}
+
+	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
+		result.Status = exitError.ExitCode()
+
+		if len(result.Output) > previousLines {
+			return
+		}
+	}
+
+	result.fail(err.Error())
+}
+
+// Older Go versions print a package header before writing vet JSON to stderr.
+func (result *Result) recordStderr(stderr []byte) {
+	const lineBreak = '\n'
+
+	for len(stderr) > 0 {
+		line, rest, _ := bytes.Cut(stderr, []byte{lineBreak})
+		if bytes.HasPrefix(line, []byte("# ")) && bytes.HasPrefix(rest, []byte("{")) {
+			decoder := json.NewDecoder(bytes.NewReader(rest))
+			var packages diagnosticTree
+			if err := decoder.Decode(&packages); err == nil {
+				result.recordPackages(packages)
+				stderr = bytes.TrimPrefix(rest[decoder.InputOffset():], []byte{lineBreak})
+
+				continue
+			}
+		}
+
+		result.Output = append(result.Output, string(line))
+		stderr = rest
+	}
+}
+
+type diagnosticTree map[string]map[string]json.RawMessage
+
+type sourceMessage struct {
+	Position string `json:"posn"`
+	Message  string `json:"message"`
+}
+
+type diagnostic struct {
+	sourceMessage
+
+	Related []sourceMessage `json:"related"`
+}
+
+func (result *Result) recordDiagnostics(stdout []byte) {
+	decoder := json.NewDecoder(bytes.NewReader(stdout))
+
+	for {
+		var packages diagnosticTree
+		err := decoder.Decode(&packages)
+		if errors.Is(err, io.EOF) {
+			return
+		}
+
+		if err != nil {
+			result.fail(fmt.Sprintf("Cannot read vet diagnostics: %v", err))
+
+			return
+		}
+
+		result.recordPackages(packages)
+	}
+}
+
+func (result *Result) recordPackages(packages diagnosticTree) {
+	for _, packageName := range slices.Sorted(maps.Keys(packages)) {
+		analyzers := packages[packageName]
+		for _, analyzer := range slices.Sorted(maps.Keys(analyzers)) {
+			result.recordAnalyzer(analyzer, analyzers[analyzer])
+		}
+	}
+}
+
+func (result *Result) recordAnalyzer(analyzer string, data json.RawMessage) {
+	if bytes.HasPrefix(data, []byte("[")) {
+		var diagnostics []diagnostic
+		if err := json.Unmarshal(data, &diagnostics); err != nil {
+			result.fail(fmt.Sprintf("Cannot read %s vet findings: %v", analyzer, err))
+
+			return
+		}
+
+		for _, item := range diagnostics {
+			result.recordFinding(analyzer, item)
+		}
+
+		return
+	}
+
+	var failure struct {
+		Error string `json:"error"`
+	}
+
+	if err := json.Unmarshal(data, &failure); err != nil {
+		result.fail(fmt.Sprintf("Cannot read %s vet error: %v", analyzer, err))
+
+		return
+	}
+
+	result.fail(fmt.Sprintf("%s: %s", analyzer, failure.Error))
+}
+
+func (result *Result) recordFinding(analyzer string, finding diagnostic) {
+	if finding.Message == "" {
+		result.fail(fmt.Sprintf("The %s vet finding is missing a message.", analyzer))
+
+		return
+	}
+
+	result.Violation = true
+	result.fail(fmt.Sprintf("%s: %s (%s)", finding.Position, finding.Message, analyzer))
+
+	for _, related := range finding.Related {
+		result.Output = append(
+			result.Output,
+			fmt.Sprintf("%s: %s", related.Position, related.Message),
+		)
+	}
 }

@@ -33,7 +33,7 @@ const minimumMulticoreSlots = 2
 // zero, uses a minimum of two slots on multicore hosts, and caps the result
 // at the CPU count.
 //
-//	slots := ResolveConcurrency(8, 2.5)
+//	fmt.Println(ResolveConcurrency(8, 2.5)) // 4
 func ResolveConcurrency(cpuCount int, loadAverage float64) int {
 	value := int(float64(cpuCount) - loadAverage - 1.0)
 
@@ -58,7 +58,7 @@ func ResolveConcurrency(cpuCount int, loadAverage float64) int {
 // It preserves flags other than earlier -p= settings and appends the
 // requested concurrency.
 //
-//	flags := LintGOFLAGS("-mod=vendor -p=2", 4)
+//	fmt.Println(LintGOFLAGS("-mod=vendor -p=2", 4)) // -mod=vendor -p=4
 func LintGOFLAGS(existing string, concurrency int) string {
 	var kept []string
 
@@ -92,7 +92,10 @@ type Result struct {
 // It returns a nonzero process exit in Result.Status. It returns an error if
 // it cannot execute the command or write the output.
 //
-//	result, err := Run(name, args, env, outputPath)
+//	result, err := Run("go", []string{"version"}, os.Environ(), outputPath)
+//	if err == nil {
+//		fmt.Println(result.Status) // 0 when go version succeeds.
+//	}
 func Run(name string, args []string, env []string, outputPath string) (Result, error) {
 	slog.Info(
 		"capture.Run executing command",

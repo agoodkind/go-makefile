@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"goodkind.io/go-makefile/internal/clock"
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 const (
@@ -782,8 +783,8 @@ const (
 )
 
 func runningInCI() bool {
-	return os.Getenv("GITHUB_ACTIONS") == envTrueValue &&
-		strings.TrimSpace(os.Getenv("GITHUB_RUN_ID")) != ""
+	return os.Getenv(lint.GitHubActionsEnv) == envTrueValue &&
+		strings.TrimSpace(os.Getenv(lint.GitHubRunIDEnv)) != ""
 }
 
 func acquireProvisionLock() (func(), error) {

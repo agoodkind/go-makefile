@@ -255,6 +255,7 @@ STATICCHECK_EXTRA_STRICT_FLAGS  ?= \
 	-lifecycle_noop_closer \
 	-lifecycle_silent_close_err \
 	-no_tilde_path_literal \
+	-env_key_constants \
 	-doc_structure
 # The engine appends these flags even when a consumer overrides
 # STATICCHECK_EXTRA_FLAGS.

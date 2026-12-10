@@ -27,6 +27,9 @@ var (
 // Run returns a nonzero status when it cannot write the outputs.
 //
 //	status := Run(cacheManifest, modulePrefix, defaultLintGates, clock.Now)
+//	if status != 0 {
+//		os.Exit(status)
+//	}
 func Run(
 	cacheManifest func() int,
 	modulePrefix func() string,

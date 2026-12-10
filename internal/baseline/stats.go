@@ -18,7 +18,7 @@ type Stats struct {
 //
 // It distinguishes additions and removals from metadata refreshes.
 //
-//	unchanged := statistics.IsNoop()
+//	fmt.Println(Stats{Refreshed: 1}.IsNoop()) // true
 func (statistics Stats) IsNoop() bool {
 	return statistics.Added == 0 && statistics.Removed == 0
 }

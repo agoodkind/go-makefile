@@ -16,7 +16,10 @@ var errOutputRequired = errors.New("GITHUB_OUTPUT is required")
 // The file and any symbolic link must stay inside its parent directory.
 // Pass the file the runner assigned to the current step.
 //
-//	err := Write(os.Getenv("GITHUB_OUTPUT"), "changed=true\n")
+//	if err := Write(os.Getenv("GITHUB_OUTPUT"), "changed=true\n"); err != nil {
+//		log.Fatal(err)
+//	}
+//	// GitHub Actions exposes the changed output as true.
 func Write(path, contents string) error {
 	if path == "" {
 		return errOutputRequired

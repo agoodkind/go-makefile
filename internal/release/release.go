@@ -47,9 +47,10 @@ type Runner struct {
 //
 // The caller supplies build settings, signing, and process execution.
 //
-// For example:
+// Use the runner to print a release tag before compiling the binaries.
 //
 //	runner := release.New(checkCGO, provisionCGO, buildEnv, quill, sign, run, write)
+//	return runner.Run("tag", config)
 func New(
 	checkReleaseCgoStub func(releaseconfig.Config) error,
 	provisionCgoDeps func(string, string) (string, error),
@@ -74,9 +75,9 @@ func New(
 //
 // Make targets omit the variable to run every stage in one process.
 //
-// For example:
+// Return any configuration or stage error to the release command.
 //
-//	err := runner.RunConfiguredStage(loadConfig)
+//	return runner.RunConfiguredStage(loadConfig)
 func (runner *Runner) RunConfiguredStage(
 	loadConfig func() (releaseconfig.Config, error),
 ) error {
@@ -92,9 +93,10 @@ func (runner *Runner) RunConfiguredStage(
 //
 // An empty stage runs the complete release. Each matrix job supplies its stage.
 //
-// For example:
+// The tag stage prints the configured version tag.
 //
-//	err := runner.Run("publish", config)
+//	config := releaseconfig.Config{Tag: "v1.2.3"}
+//	return runner.Run("tag", config) // Prints v1.2.3.
 func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 	switch releaseStage(stage) {
 	case stageTag:
@@ -127,7 +129,8 @@ func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 //
 // For example:
 //
-//	err := runner.SignDarwin(config)
+//	config := releaseconfig.Config{Platforms: []string{"linux/amd64"}}
+//	fmt.Println(runner.SignDarwin(config)) // <nil>
 func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 	if !hasDarwinPlatform(cfg.Platforms) {
 		return nil
@@ -470,9 +473,9 @@ func (runner *Runner) buildReleaseBinary(
 //
 // The version packages receive the release tag, commit and build time.
 //
-// For example:
+// A configuration without version packages produces these linker flags:
 //
-//	args := []string{"build", "-ldflags", release.Ldflags(config)}
+//	fmt.Println(release.Ldflags(releaseconfig.Config{})) // -s -w
 func Ldflags(cfg releaseconfig.Config) string {
 	parts := []string{"-s", "-w"}
 	if cfg.VersionPkg != "" {
@@ -525,9 +528,13 @@ func hasDarwinPlatform(platforms []string) bool {
 //
 // Each archive contains the executable and the project README when available.
 //
-// For example:
+// Use the paths to prepare checksums after creating the archives.
 //
-//	archives, err := release.Archives(config)
+//	archives, err := Archives(config)
+//	if err != nil {
+//	    return "", err
+//	}
+//	return writeChecksums(config, archives)
 func Archives(cfg releaseconfig.Config) ([]string, error) {
 	readme := ""
 	if _, err := os.Stat("README.md"); err == nil {

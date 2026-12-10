@@ -105,11 +105,13 @@ type implementationListResponse struct {
 // PublishRegistry registers the published release version and its platform
 // archive implementations in a JSON:API v1 artifact registry.
 //
-// Publication is skipped when cfg.Registry.Enabled() is false.
+// A configuration without a registry URL skips publication.
 //
-// For example:
+// This call returns nil without sending an HTTP request.
 //
-//	err := release.PublishRegistry(ctx, http.DefaultClient, cfg, archives, checksumsPath, gpgSig)
+//	cfg := releaseconfig.Config{}
+//	err := release.PublishRegistry(ctx, nil, cfg, nil, "", release.GPGSignature{})
+//	fmt.Println(err) // <nil>
 func PublishRegistry(
 	ctx context.Context,
 	client *http.Client,

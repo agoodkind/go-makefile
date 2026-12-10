@@ -25,7 +25,8 @@ const (
 //
 // Preparation and capture must succeed before the baseline check.
 //
-//	status := CheckDeadcode(dir, prepared, ensure, env, install, capture, read, evaluate, errorStatus)
+//	CheckDeadcode(dir, prepared, ensure, env, install, capture, read, evaluate, errorStatus)
+//	// Result: 1 when evaluation finds an unreachable function absent from the baseline.
 func CheckDeadcode(
 	directory string,
 	toolsPrepared bool,

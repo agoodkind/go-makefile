@@ -60,7 +60,12 @@ type Summary struct {
 //
 // It counts timed-out mutants using the per-file lists in the report.
 //
-//	report, err := ParseReport(data)
+//	data := []byte(`{"files":[{"mutations":[{"status":"TIMED OUT"}]}]}`)
+//	received, err := ParseReport(data)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(received.MutantsTimedOut) // 1
 func ParseReport(data []byte) (Report, error) {
 	var report Report
 	if err := json.Unmarshal(data, &report); err != nil {
@@ -97,7 +102,11 @@ func ParseReport(data []byte) (Report, error) {
 //
 // It preserves report order and totals the package counts.
 //
-//	summary := Summarize(reports)
+//	reports := []PackageReport{
+//	    {Package: "one", Report: Report{MutantsKilled: 2}},
+//	    {Package: "two", Report: Report{MutantsKilled: 3}},
+//	}
+//	fmt.Println(Summarize(reports).Killed) // 5
 func Summarize(reports []PackageReport) Summary {
 	summary := Summary{
 		Packages:   reports,
@@ -125,7 +134,9 @@ func Summarize(reports []PackageReport) Summary {
 // It returns false for the validity result when the run has zero covered
 // mutants.
 //
+//	summary := Summary{Killed: 3, Lived: 1}
 //	score, valid := summary.Score()
+//	fmt.Println(score, valid) // 75 true
 func (summary Summary) Score() (float64, bool) {
 	return score(summary.Killed, summary.Lived)
 }
@@ -144,7 +155,8 @@ func score(killed, lived int) (float64, bool) {
 // A zero or negative threshold always passes. A positive threshold requires a
 // defined score.
 //
-//	passed := summary.MeetsMinimum(80)
+//	summary := Summary{Killed: 3, Lived: 1}
+//	fmt.Println(summary.MeetsMinimum(80)) // false
 func (summary Summary) MeetsMinimum(minimum float64) bool {
 	if minimum <= 0 {
 		return true
@@ -160,7 +172,8 @@ func (summary Summary) MeetsMinimum(minimum float64) bool {
 // The table includes one row per package, a total row, and the threshold
 // result.
 //
-//	text := RenderMarkdown(summary, 80)
+//	text := RenderMarkdown(Summary{Killed: 3, Lived: 1}, 80)
+//	fmt.Println(strings.Contains(text, "The run is below the minimum score of 80.00%.")) // true
 func RenderMarkdown(summary Summary, minimum float64) string {
 	var builder strings.Builder
 	builder.WriteString("## Mutation test summary\n\n")

@@ -29,7 +29,7 @@ const (
 // An empty or unrecognized value selects summary mode. Debug mode streams
 // records at every enabled level.
 //
-//	mode := ParseMode("debug")
+//	fmt.Println(ParseMode("off") == ModeQuiet) // true
 func ParseMode(value string) Mode {
 	if value == "debug" || value == "verbose" {
 		return ModeDebug
@@ -53,7 +53,8 @@ type Handler struct {
 // Debug mode delegates the check. Summary and quiet accept records at INFO or
 // above for filtering by Handle.
 //
-//	enabled := handler.Enabled(ctx, slog.LevelWarn)
+//	handler := New(io.Discard, ModeSummary)
+//	fmt.Println(handler.Enabled(ctx, slog.LevelDebug)) // false
 func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 	if h.mode == ModeDebug {
 		return h.base.Enabled(ctx, level)
@@ -69,7 +70,13 @@ const handleLogError = "write diagnostic log: %w"
 // Summary and quiet omit INFO records from stderr. Debug mode forwards all
 // enabled records.
 //
-//	err := handler.Handle(ctx, record)
+//	var output bytes.Buffer
+//	handler := New(&output, ModeSummary)
+//	record := slog.NewRecord(time.Time{}, slog.LevelWarn, "lint failed", 0)
+//	if err := handler.Handle(ctx, record); err != nil {
+//	    return err
+//	}
+//	fmt.Println(strings.Contains(output.String(), "lint failed")) // true
 func (h *Handler) Handle(ctx context.Context, record slog.Record) error {
 	if h.mode == ModeDebug || record.Level >= slog.LevelWarn {
 		if err := h.base.Handle(ctx, record); err != nil {
@@ -85,7 +92,8 @@ func (h *Handler) Handle(ctx context.Context, record slog.Record) error {
 //
 // It retains the current mode and passes the attributes to the base handler.
 //
-//	withPath := handler.WithAttrs([]slog.Attr{slog.String("path", path)})
+//	logger := slog.New(handler.WithAttrs([]slog.Attr{slog.String("path", "go.mod")}))
+//	logger.Warn("lint incomplete") // Adds path=go.mod to the event.
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return &Handler{base: h.base.WithAttrs(attrs), mode: h.mode}
 }
@@ -94,7 +102,8 @@ func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 //
 // It retains the current mode and opens the group on the base handler.
 //
-//	grouped := handler.WithGroup("lint")
+//	logger := slog.New(handler.WithGroup("lint"))
+//	logger.Warn("lint incomplete", "path", "go.mod") // Includes lint.path=go.mod.
 func (h *Handler) WithGroup(name string) slog.Handler {
 	return &Handler{base: h.base.WithGroup(name), mode: h.mode}
 }
@@ -104,7 +113,8 @@ func (h *Handler) WithGroup(name string) slog.Handler {
 // The selected mode determines which log levels the handler writes to the
 // supplied writer.
 //
-//	handler := New(os.Stderr, ModeSummary)
+//	logger := slog.New(New(os.Stderr, ModeDebug))
+//	logger.Info("build started") // Writes the event to stderr.
 func New(writer io.Writer, mode Mode) slog.Handler {
 	level := slog.LevelInfo
 	if mode == ModeDebug {

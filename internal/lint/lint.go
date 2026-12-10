@@ -55,6 +55,7 @@ func StaticcheckFlagsText() string {
 // joins the result as a regular expression alternation.
 //
 //	pattern := ExcludePattern("vendor,generated", "third_party")
+//	fmt.Println(pattern) // vendor|generated|third_party
 func ExcludePattern(defaultPatterns, extraPatterns string) string {
 	combined := defaultPatterns + "," + extraPatterns
 	fields := make([]string, 0)
@@ -89,7 +90,8 @@ var staticcheckTestFileFlags = map[string]struct{}{
 // It removes the test-file exclusion when an enabled analyzer reports
 // findings in tests. Other entries retain their order.
 //
-//	patterns := StaticcheckDefaultExcludePaths(defaults, flags)
+//	defaults := "vendor,_test\\.go:"
+//	fmt.Println(StaticcheckDefaultExcludePaths(defaults, "-testassert")) // vendor
 func StaticcheckDefaultExcludePaths(defaultPatterns, flagsText string) string {
 	if !staticcheckTestFileFlagEnabled(flagsText) {
 		return defaultPatterns
@@ -131,6 +133,7 @@ func staticcheckTestFileFlagEnabled(flagsText string) bool {
 // supplied rule or linter to select matching findings.
 //
 //	pattern := GolangciScopePattern("", "", "errcheck")
+//	fmt.Println(regexp.MustCompile(pattern).MatchString("unhandled error (errcheck)")) // true
 func GolangciScopePattern(explicit, rule, linter string) string {
 	if explicit != "" {
 		return explicit
@@ -156,7 +159,9 @@ func GolangciScopePattern(explicit, rule, linter string) string {
 // It parses the complexity, symbol, and location from each line. It skips
 // lines with fewer than four fields and preserves input order.
 //
-//	findings := GocycloTransform(lines, 30)
+//	lines := []string{"31 app Read src.go:19:2"}
+//	fmt.Println(GocycloTransform(lines, 30)[0])
+//	// src.go:19:2: gocyclo: complexity 31 over 30 in app Read
 func GocycloTransform(lines []string, threshold int) []string {
 	out := make([]string, 0, len(lines))
 	thresholdText := strconv.Itoa(threshold)
@@ -183,7 +188,8 @@ func GocycloTransform(lines []string, threshold int) []string {
 //
 // It sorts and deduplicates the directories and prefixes each target with ./.
 //
-//	packages := ScopedPackagesFromFiles([]string{"cmd/main.go"})
+//	files := []string{"cmd/main.go", "cmd/run.go", "internal/parse.go"}
+//	fmt.Println(ScopedPackagesFromFiles(files)) // [./cmd ./internal]
 func ScopedPackagesFromFiles(files []string) []string {
 	seen := make(map[string]struct{}, len(files))
 	for _, file := range files {
@@ -210,7 +216,8 @@ func ScopedPackagesFromFiles(files []string) []string {
 // It matches each exact file path followed by a colon and preserves input
 // order.
 //
-//	selected := FilterScopedFindings(lines, files)
+//	lines := []string{"main.go:5:1: note", "main_test.go:9:1: note"}
+//	fmt.Println(FilterScopedFindings(lines, []string{"main.go"})) // [main.go:5:1: note]
 func FilterScopedFindings(lines, files []string) []string {
 	keep := make([]string, 0)
 
@@ -243,7 +250,8 @@ var makeErrorLine = regexp.MustCompile(`^make(\[[0-9]+\])?: \*\*\* \[[^]]+\] Err
 //
 // It leaves the original lint diagnostics in their input order.
 //
-//	lines := FilterMakeErrorLines(output)
+//	output := []string{"main.go:5:1: note", "make[1]: *** [lint] Error 1"}
+//	fmt.Println(FilterMakeErrorLines(output)) // [main.go:5:1: note]
 func FilterMakeErrorLines(lines []string) []string {
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -261,7 +269,8 @@ func FilterMakeErrorLines(lines []string) []string {
 //
 // It preserves the order in which the gates first failed.
 //
-//	gates := DedupeFailedGates(names)
+//	names := []string{"vet", "lint-format", "vet", ""}
+//	fmt.Println(DedupeFailedGates(names)) // [vet lint-format]
 func DedupeFailedGates(names []string) []string {
 	seen := make(map[string]struct{}, len(names))
 
@@ -296,7 +305,7 @@ var staticcheckFlagScopePatterns = map[string]string{
 // An explicit regular expression takes priority. When any enabled analyzer
 // lacks a scope mapping, the function returns an empty scope.
 //
-//	pattern := StaticcheckScopePattern("", "-testassert")
+//	fmt.Printf("%q", StaticcheckScopePattern("", "-testassert")) // ""
 func StaticcheckScopePattern(explicit, flagsText string) string {
 	if explicit != "" {
 		return explicit
@@ -353,7 +362,7 @@ func parseStaticcheckFlagWord(word string) (name, value string, isFlag bool) {
 //
 // It returns true when flags select analyzers without a resolved scope.
 //
-//	suppress := StaticcheckSuppressFixed(flags, pattern)
+//	fmt.Println(StaticcheckSuppressFixed("-testassert", "")) // true
 func StaticcheckSuppressFixed(flagsText, scopePattern string) bool {
 	return strings.TrimSpace(flagsText) != "" && scopePattern == ""
 }
@@ -363,7 +372,7 @@ func StaticcheckSuppressFixed(flagsText, scopePattern string) bool {
 // It lowercases ASCII letters and preserves ASCII digits, underscores, and
 // hyphens.
 //
-//	token := Slugify("Build Tar_1")
+//	fmt.Println(Slugify("Build: Tar_1-rc")) // buildtar_1-rc
 func Slugify(text string) string {
 	var builder strings.Builder
 

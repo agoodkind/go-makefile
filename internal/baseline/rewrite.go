@@ -36,6 +36,7 @@ var errUnknownMode = errors.New("unknown baseline update mode")
 // It accepts supported aliases and returns an error for unknown values.
 //
 //	mode, err := ParseMode("sync")
+//	fmt.Println(err == nil && mode == ModeSync) // true
 func ParseMode(value string) (Mode, error) {
 	if mode, ok := modeByName[value]; ok {
 		return mode, nil
@@ -94,6 +95,9 @@ type RewriteInput struct {
 // update scope. The caller adds the generated header.
 //
 //	lines, err := RewriteBody(input)
+//	if err == nil {
+//		fmt.Print(RenderFile("Lint", input.Now, lines))
+//	}
 func RewriteBody(input RewriteInput) ([]string, error) {
 	scopeRegexp, err := compileFilter(input.ScopePattern)
 	if err != nil {
@@ -204,7 +208,8 @@ func previousRows(lines []string, label string) ([]string, map[string]previousRo
 //
 // It writes the generated timestamp first and appends the supplied rows.
 //
-//	body := RenderFile(title, timestamp, rows)
+//	body := RenderFile("Lint", "2026-12-09T00:00:00Z", nil)
+//	fmt.Print(body) // # Lint: generated_at=2026-12-09T00:00:00Z
 func RenderFile(title, now string, body []string) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "# %s: generated_at=%s\n", title, now)

@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/findings"
 	formatting "goodkind.io/go-makefile/internal/format"
 	"goodkind.io/go-makefile/internal/lint"
-	"goodkind.io/go-makefile/internal/vet"
 )
 
 // golangciFmtCommand builds the golangci-lint fmt argv scoped to the files
@@ -120,18 +120,6 @@ func runFmt() error {
 	}
 
 	return nil
-}
-
-// runVet checks production source files in each selected package.
-func runVet() error {
-	return recordOperationError("vet production Go sources", vet.Run(vetCommands, runLintCPU))
-}
-
-// vetCommands selects production files for each package's go vet command.
-func vetCommands() ([][]string, error) {
-	commands, err := vet.Commands(expandedPackageTargets, lintEnv)
-
-	return commands, recordOperationError("select Go vet commands", err)
 }
 
 // runTest runs go test, mirroring run_test. When GO_TEST_LDFLAGS is set it
@@ -392,53 +380,23 @@ func runScopedGate(
 	excludePattern string,
 	rangesFile string,
 ) (bool, error) {
-	extracted, _, err := extractFindings(rawPath, goLocationPattern.String(), excludePattern)
-	if err != nil {
-		return false, err
-	}
-
-	if writeErr := writeFindingsFile(findingsPath, extracted); writeErr != nil {
-		return false, writeErr
-	}
-
-	scopeLabel := "listed files"
-	var filtered []string
-	if rangesFile != "" {
-		scopeLabel = "staged lines"
-		ranges, rangeErr := loadRangeRows(rangesFile)
-		if rangeErr != nil {
-			return false, rangeErr
-		}
-
-		filtered = findings.LineFilter(extracted, ranges)
-	} else {
-		filtered = lint.FilterScopedFindings(extracted, files)
-	}
-
-	if len(filtered) == 0 {
-		writeStdout(gateName + ": OK (0 findings on " + scopeLabel + ")\n")
-
-		return true, nil
-	}
-
-	if os.Getenv(lint.BaselineEnv) == "" {
-		writeStdout(gateName + " findings on " + scopeLabel + ":\n")
-
-		for _, line := range filtered {
-			writeStdout(line + "\n")
-		}
-
-		return false, nil
-	}
-
-	return runGateAndPrint(
+	passed, err := checkrun.ScopedGate(
 		gateName,
-		filtered,
+		rawPath,
+		findingsPath,
+		files,
 		baselinePath,
-		"Fix the new findings before this gate will pass.",
 		excludePattern,
-		"",
+		rangesFile,
+		goLocationPattern,
+		extractFindings,
+		writeFindingsFile,
+		loadRangeRows,
+		runGateAndPrint,
+		writeStdout,
 	)
+
+	return passed, recordOperationError("compare scoped findings", err)
 }
 
 // loadRangeRows reads a ranges file of file<TAB>start<TAB>end rows into

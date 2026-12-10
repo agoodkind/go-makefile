@@ -114,7 +114,11 @@ func productionSeamFields(pass *analysis.Pass) map[*types.Var]string {
 	return seams
 }
 
-func visitFieldValues(pass *analysis.Pass, node ast.Node, record func(*types.Var, ast.Expr)) {
+func visitFieldValues(
+	pass *analysis.Pass,
+	node ast.Node,
+	record func(*types.Var, ast.Expr),
+) {
 	switch typed := node.(type) {
 	case *ast.CompositeLit:
 		for _, element := range typed.Elts {

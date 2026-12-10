@@ -38,9 +38,9 @@ func Run(
 		return err
 	}
 
-	files := strings.Fields(os.Getenv("GOLANGCI_FMT_FILES"))
+	files := strings.Fields(os.Getenv(lint.GolangciFmtFilesEnv))
 	if len(files) == 0 {
-		targets := strings.Fields(os.Getenv("GOLANGCI_LINT_TARGETS"))
+		targets := strings.Fields(os.Getenv(lint.GolangciTargetsEnv))
 		if len(targets) == 0 {
 			targets = []string{"./..."}
 		}
@@ -101,12 +101,12 @@ func Run(
 		return err
 	}
 	defer removePatch(patch)
-	binary := os.Getenv("GOLANGCI_LINT")
+	binary := os.Getenv(lint.GolangciBinaryEnv)
 	if binary == "" {
-		binary = "golangci-lint"
+		binary = lint.DefaultGolangciBinary
 	}
 
-	flags := strings.Fields(os.Getenv("GOLANGCI_LINT_FLAGS"))
+	flags := strings.Fields(os.Getenv(lint.GolangciFlagsEnv))
 	fix := []string{
 		"run",
 		"--fix",

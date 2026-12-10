@@ -36,7 +36,8 @@ func Main() int {
 // It supplies the release inputs to the verification operation.
 // A caller can invoke:
 //
-//	status := Run(ctx, args, stdout, stderr, selfupdate.VerifyReleaseAssets)
+//	status := Run(ctx, nil, stdout, stderr, selfupdate.VerifyReleaseAssets)
+//	fmt.Println(status) // 1. Stderr reports "--repo is required".
 func Run(
 	ctx context.Context,
 	args []string,

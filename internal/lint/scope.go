@@ -6,9 +6,10 @@ import "regexp"
 //
 // A nil scope retains all input lines. Selection preserves the input order.
 //
-// Apply a compiled diagnostic selector with:
+// For example:
 //
-//	selected := ScopeLines(lines, scope)
+//	ScopeLines([]string{"unused", "errcheck"}, regexp.MustCompile("^errcheck$"))
+//	// Result: []string{"errcheck"}.
 func ScopeLines(lines []string, scope *regexp.Regexp) []string {
 	if scope == nil {
 		return lines

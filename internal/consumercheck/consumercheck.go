@@ -95,7 +95,10 @@ func Main() int {
 // It reports exit codes, elapsed time, and the log path for each build.
 // For example, compare the default branch with the current revision:
 //
-//	status := Run(ctx, []string{"--revisions", "origin/main,HEAD", "./consumer"}, stdout, stderr)
+//	args := []string{"--revisions", "origin/main,HEAD", "./consumer"}
+//	if status := Run(ctx, args, stdout, stderr); status != 0 {
+//		os.Exit(status)
+//	}
 func Run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer) int {
 	options, err := parseOptions(args, stderr)
 	if err != nil {

@@ -32,7 +32,10 @@ type SchedulerHooks struct {
 // It uses the supplied hooks to check for and apply updates until the caller
 // cancels ctx.
 //
-//	RunScheduler(ctx, hooks)
+//	scheduled, cancel := context.WithCancel(ctx)
+//	cancel()
+//	RunScheduler(scheduled, hooks)
+//	// Effect: the scheduler returns without checking a release.
 func RunScheduler(ctx context.Context, hooks SchedulerHooks) {
 	log := hooks.Log
 	if log == nil {

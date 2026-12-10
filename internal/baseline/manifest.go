@@ -70,6 +70,9 @@ func readLines(path string) ([]string, error) {
 // rewritten keys.
 //
 //	planned, err := PlanComponent(component, timestamp)
+//	if err == nil {
+//		fmt.Println(planned.Path) // The baseline file to update.
+//	}
 func PlanComponent(component Component, now string) (PlannedWrite, error) {
 	mode, err := ParseMode(component.Mode)
 	if err != nil {

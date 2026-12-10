@@ -320,10 +320,13 @@ func stringLiteral(expr ast.Expr) (string, bool) {
 	return value, true
 }
 
-func inspectFunc(fn *ast.FuncDecl, visit func(ast.Node) bool) {
-	if fn == nil || fn.Body == nil {
+func inspectFunc(
+	function *ast.FuncDecl,
+	visit func(ast.Node) bool,
+) {
+	if function == nil || function.Body == nil {
 		return
 	}
 
-	ast.Inspect(fn.Body, visit)
+	ast.Inspect(function.Body, visit)
 }

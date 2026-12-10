@@ -25,7 +25,7 @@ func runLintChain() int {
 	// notice runs in-process here, the work the go-mk-notice make prerequisite
 	// used to do. It is best-effort and prints only to stderr.
 	runNotice()
-	if logsummary.ParseMode(os.Getenv("GO_MK_LOG")) == logsummary.ModeDebug {
+	if logsummary.ParseMode(os.Getenv(lint.LogModeEnv)) == logsummary.ModeDebug {
 		return runLintChainRaw()
 	}
 
@@ -131,22 +131,6 @@ func gateStep(
 	rest []string,
 ) report.StepResult {
 	return checkrun.GateStep(gateName, marker, found, status, rest)
-}
-
-// splitOutputLines splits captured output into lines, dropping a single
-// trailing empty element from the final newline so the aggregate has one
-// element per output line.
-func splitOutputLines(text string) []string {
-	if text == "" {
-		return []string{}
-	}
-
-	trimmed := strings.TrimSuffix(text, "\n")
-	if trimmed == "" {
-		return []string{""}
-	}
-
-	return strings.Split(trimmed, "\n")
 }
 
 // printFailedSummary prints the "lint: FAILED" block, listing the failed

@@ -36,7 +36,9 @@ var (
 //
 // Check the policy before executing a command.
 //
-//	err := ValidateAdvisory()
+//	if err := ValidateAdvisory(); err != nil {
+//	    return 1
+//	}
 func ValidateAdvisory() error {
 	return advisoryError
 }
@@ -45,7 +47,7 @@ func ValidateAdvisory() error {
 //
 // Query this policy for tools that report findings without analyzer labels.
 //
-//	advisory := AdvisoryCheck("go-version")
+//	AdvisoryCheck("go-version") // Result: true with the bundled policy.
 func AdvisoryCheck(check string) bool {
 	analyzers, ok := advisory[check]
 
@@ -56,7 +58,8 @@ func AdvisoryCheck(check string) bool {
 //
 // Golangci-lint adds the analyzer name in parentheses after its message.
 //
-//	advisory := AdvisoryFinding("golangci-lint", "func run is unused (unused)")
+//	AdvisoryFinding("golangci-lint", "func run is unused (unused)")
+//	// Result: true with the bundled policy.
 func AdvisoryFinding(check, finding string) bool {
 	if AdvisoryCheck(check) {
 		return true

@@ -24,9 +24,14 @@ type Verification struct {
 // and multiline formatting modify temporary copies; original bytes must remain
 // equal to the captured input before a file can pass.
 //
-// A gate supplies its existing tool operations:
+// For example, print each path that still needs formatting:
 //
 //	result, err := Verify(command, output, resolve, selectAnalyzer, capture)
+//	if err == nil {
+//	    for _, file := range result.Changed {
+//	        fmt.Println(file)
+//	    }
+//	}
 func Verify(
 	command Command,
 	output string,

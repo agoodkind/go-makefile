@@ -8,7 +8,8 @@ import "goodkind.io/go-makefile/internal/report"
 //
 // Example:
 //
-//	checks := Plan(vet, gates, version, cgo, platform)
+//	Plan(nil, nil, version, cgo, platform)
+//	// Result: go-version, cgo-stub, and platform-stub in that order.
 func Plan(
 	vet []Check,
 	gates []Check,
@@ -31,7 +32,7 @@ func Plan(
 //
 // Example:
 //
-//	checks := Vet(targets, runVet, platformStep)
+//	Vet(nil, runVet, platformStep) // Result: one host check named vet.
 func Vet[Target comparable](
 	targets []Target,
 	runner func() (report.StepResult, int),
@@ -59,7 +60,8 @@ func Vet[Target comparable](
 //
 // Example:
 //
-//	checks := Gates(runners, names, targets, runGate, unknown, platformGate)
+//	Gates(runners, []string{"lint-format", "lint-golangci"}, nil, runGate, unknown, platformGate)
+//	// Result: one host check for lint-format followed by one for lint-golangci.
 func Gates[Target comparable](
 	runners map[string]func() int,
 	names []string,
@@ -120,7 +122,8 @@ func Gates[Target comparable](
 //
 // Example:
 //
-//	check := PlatformGate(name, runner, target, label, active, runGate)
+//	PlatformGate("lint-format", runner, target, "linux/amd64", active, runGate).Name
+//	// Result: lint-format (linux/amd64).
 func PlatformGate[Target comparable](
 	name string,
 	runner func() int,
@@ -154,7 +157,8 @@ func PlatformGate[Target comparable](
 //
 // Example:
 //
-//	check := PlatformStep(name, runner, target, label, active)
+//	PlatformStep("vet", runner, target, "linux/arm64", active).Name
+//	// Result: vet (linux/arm64).
 func PlatformStep[Target comparable](
 	name string,
 	runner func() (report.StepResult, int),

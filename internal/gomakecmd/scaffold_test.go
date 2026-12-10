@@ -1917,6 +1917,7 @@ func TestScaffoldRejectsWorkflowDirectoryOutsideCheckout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read outside directory: %v", err)
 	}
+
 	if len(entries) != 0 {
 		t.Fatalf("scaffold created entries outside the checkout: %v", entries)
 	}

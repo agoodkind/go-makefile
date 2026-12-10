@@ -11,6 +11,7 @@ import (
 // It places state for the requested binary under the XDG state directory.
 //
 //	path := DefaultStatePath("go-mk")
+//	fmt.Println(filepath.Base(path)) // update-state.json
 func DefaultStatePath(binary string) string {
 	return filepath.Join(defaultStateBaseDir(), binary, "update-state.json")
 }
@@ -20,6 +21,8 @@ func DefaultStatePath(binary string) string {
 // It uses XDG_CACHE_HOME when set and the platform cache directory otherwise.
 //
 //	dir := DefaultCacheDir("go-mk")
+//	archive := filepath.Join(dir, "go-mk_darwin_arm64.tar.gz")
+//	fmt.Println(archive) // The archive stays in the updater cache.
 func DefaultCacheDir(binary string) string {
 	return filepath.Join(defaultCacheBaseDir(), binary, "update")
 }

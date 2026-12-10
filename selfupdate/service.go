@@ -75,6 +75,10 @@ var (
 // Each entry needs a key and a value separated by an equals sign.
 //
 //	environment, err := ParseEnvironmentPairs([]string{"LOG_LEVEL=info"})
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(environment[0].Value) // info
 func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 	pairs := make([]EnvironmentPair, 0, len(entries))
 	for _, entry := range entries {
@@ -94,7 +98,11 @@ func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 //
 // It renders the property list and loads the service with launchctl.
 //
-//	err := InstallLaunchdService(options)
+//	options.LogPath = "/Users/alex/Library/Logs/widget.log"
+//	if err := InstallLaunchdService(options); err != nil {
+//	    return err
+//	}
+//	// Effect: launchd sends stdout and stderr to widget.log.
 func InstallLaunchdService(options LaunchdServiceOptions) error {
 	slog.Info(
 		"install launchd service",
@@ -182,7 +190,11 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 //
 // It renders the unit and invokes systemctl to enable or restart the service.
 //
-//	err := InstallSystemdUserService(options)
+//	options.Restart = "on-failure"
+//	if err := InstallSystemdUserService(options); err != nil {
+//	    return err
+//	}
+//	// Effect: systemd restarts the user service after a failure.
 func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 	slog.Info(
 		"install systemd user service",
@@ -259,7 +271,12 @@ func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 // It represents the executable, arguments, and environment supplied by the
 // caller.
 //
+//	options.Label = "com.example.widget"
 //	plist, err := RenderLaunchdPlist(options)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(strings.Contains(plist, "<string>com.example.widget</string>")) // true
 func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err
@@ -303,7 +320,13 @@ func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 // It represents the executable, arguments, and environment supplied by the
 // caller.
 //
+//	options.ProgramPath = "/usr/local/bin/widget"
+//	options.Arguments = nil
 //	unit, err := RenderSystemdUserUnit(options)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(strings.Contains(unit, "ExecStart=/usr/local/bin/widget")) // true
 func RenderSystemdUserUnit(options SystemdUserServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err

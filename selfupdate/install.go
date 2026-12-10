@@ -52,7 +52,12 @@ type InstallReleaseBinaryResult struct {
 // It resolves the requested release, verifies its archive, and returns the
 // installed path.
 //
+//	options.Version = "v1.2.3"
 //	result, err := InstallReleaseBinary(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Printf("installed %s at %s\n", result.Tag, result.InstallPath)
 func InstallReleaseBinary(
 	ctx context.Context,
 	installOptions InstallReleaseBinaryOptions,
@@ -149,7 +154,14 @@ type InstallSymlink struct {
 // It stages and verifies every binary before replacing any installed file.
 // All installation options must use the same repository.
 //
+//	options.Channel = ReleaseChannelStable
 //	results, err := InstallReleaseBinaries(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	for _, result := range results {
+//	    fmt.Println(result.InstallPath)
+//	}
 func InstallReleaseBinaries(
 	ctx context.Context,
 	installOptions InstallReleaseBinariesOptions,

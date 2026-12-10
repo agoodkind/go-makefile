@@ -30,6 +30,7 @@ func Analyzers() []*analysis.Analyzer {
 		ArgumentLinesAnalyzer,
 		multilineargs.Analyzer,
 		DocStructureAnalyzer,
+		EnvKeyConstantsAnalyzer,
 		SlogErrorWithoutErrAnalyzer,
 		BannedDirectOutputAnalyzer,
 		HotLoopInfoLogAnalyzer,

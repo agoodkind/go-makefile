@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 // binSpec is one binary to build and install: its installed name, its main
@@ -139,7 +141,7 @@ func runUninstall() int {
 // loadInstallConfig resolves the install inputs from the environment.
 func loadInstallConfig() (installConfig, error) {
 	binary := strings.TrimSpace(os.Getenv("BINARY"))
-	mainPkg := strings.TrimSpace(os.Getenv("CMD"))
+	mainPkg := strings.TrimSpace(os.Getenv(lint.CommandEnv))
 	if mainPkg == "" {
 		mainPkg = "."
 	}
@@ -294,7 +296,7 @@ func compilePlatformEnv() []string {
 		"GOARCH=" + activePlatform.goarch,
 	}
 	crossTarget := activePlatform.goos != runtime.GOOS || activePlatform.goarch != runtime.GOARCH
-	if crossTarget && strings.TrimSpace(os.Getenv("GO_MK_CC")) == "" {
+	if crossTarget && strings.TrimSpace(os.Getenv(lint.CompilerOverrideEnv)) == "" {
 		env = append(env, "CGO_ENABLED=0")
 	}
 

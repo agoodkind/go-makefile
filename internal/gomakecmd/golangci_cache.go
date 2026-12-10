@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/cioutput"
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 func runGolangciCacheSaveDecision() int {
@@ -52,7 +53,7 @@ func reportGolangciRunToCI() {
 		return
 	}
 
-	if err := cioutput.Write(os.Getenv("GITHUB_OUTPUT"), "golangci_ran=true\n"); err != nil {
+	if err := cioutput.Write(os.Getenv(lint.GitHubOutputEnv), "golangci_ran=true\n"); err != nil {
 		writeStderr("go-mk-golangci-cache: report completed lint run: " + err.Error() + "\n")
 	}
 }
@@ -174,7 +175,7 @@ func pathMatchesGolangciCacheSuffix(path string, suffix string) (bool, error) {
 }
 
 func writeGolangciCacheSaveDecision(save bool) int {
-	outputPath := os.Getenv("GITHUB_OUTPUT")
+	outputPath := os.Getenv(lint.GitHubOutputEnv)
 	if outputPath == "" {
 		writeStderr("go-mk-golangci-cache: GITHUB_OUTPUT is required\n")
 

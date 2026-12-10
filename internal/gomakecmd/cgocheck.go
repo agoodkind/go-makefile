@@ -1,18 +1,5 @@
-// cgo-stub check for go-mk. A binary that imports a non-stdlib cgo package but
-// is built with CGO_ENABLED=0 either fails to compile or, worse, links a stub
-// that builds clean and fails at runtime. github.com/mattn/go-sqlite3 is the
-// motivating case: with cgo disabled it registers the driver and then errors on
-// the first real call ("requires cgo to work. This is a stub"), so the release
-// ships a silently broken binary. This check fails the build instead, and is a
-// no-op whenever cgo is enabled.
-//
-// The release stages judge cgo per (binary, platform) pair through
-// checkReleaseCgoStub rather than the single ambient checkCgoStub below,
-// because a release can carry more than one GOOS/GOARCH target and more than
-// one binary, and a RELEASE_BINS entry can force cgo on for one binary alone
-// without changing the ambient CGO_ENABLED.
-// The build-check entry point (runCgoStubCheckStep) has no release config to
-// read, so it keeps using checkCgoStub and the ambient CGO_ENABLED unchanged.
+// Release cgo checks use each binary and platform pair. The build check uses
+// the active CGO_ENABLED setting.
 
 package gomakecmd
 
@@ -27,16 +14,15 @@ import (
 	"os/exec"
 	"strings"
 
-	"goodkind.io/go-makefile/internal/report"
-
+	"goodkind.io/go-makefile/internal/checkrun"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/releaseconfig"
+	"goodkind.io/go-makefile/internal/report"
 )
 
 const (
-	goListSubcommand                  = "list"
-	cgoPackageCapacity                = 64
-	cgoStubStepName                   = "cgo-stub"
-	errCgoDisabledBuild sentinelError = "CGO_ENABLED=0 but the build graph requires cgo"
+	goListSubcommand   = "list"
+	cgoPackageCapacity = 64
 )
 
 // cgoListPackage is the subset of `go list -json` output the check reads.
@@ -49,7 +35,7 @@ type cgoListPackage struct {
 // cgoDisabled reports whether the build runs with cgo off. Go enables cgo by
 // default when CGO_ENABLED is unset, so only an explicit "0" disables it.
 func cgoDisabled() bool {
-	return strings.TrimSpace(os.Getenv("CGO_ENABLED")) == "0"
+	return strings.TrimSpace(os.Getenv(lint.CGOEnabledEnv)) == "0"
 }
 
 // cgoOptionalAllowlist parses GO_MK_CGO_OPTIONAL into a set of import paths the
@@ -68,7 +54,7 @@ func cgoOptionalAllowlist() map[string]bool {
 // cgoStubTargets returns the packages whose build graph the check inspects: the
 // release main package when CMD is set, otherwise the whole module.
 func cgoStubTargets() []string {
-	if cmd := strings.TrimSpace(os.Getenv("CMD")); cmd != "" {
+	if cmd := strings.TrimSpace(os.Getenv(lint.CommandEnv)); cmd != "" {
 		return []string{cmd}
 	}
 
@@ -104,7 +90,7 @@ func cgoRequiringPackages(targets []string) ([]string, error) {
 	slog.Info("cgo-stub run go list", slog.Int("targets", len(targets)))
 	args := append([]string{goListSubcommand, "-e", "-deps", "-json"}, targets...)
 	cmd := exec.CommandContext(context.Background(), "go", args...)
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=1")
+	cmd.Env = append(os.Environ(), lint.CGOEnabledEnv+"=1")
 	// Keep stdout and stderr separate: `go list` writes the JSON package stream
 	// to stdout, but "go: downloading ..." progress and any diagnostics go to
 	// stderr. Merging them corrupts the JSON decode when the module cache is cold
@@ -155,51 +141,9 @@ func decodeGoListPackages(reader io.Reader) ([]cgoListPackage, error) {
 	return packages, nil
 }
 
-// checkCgoStub fails when the build is configured with cgo disabled while the
-// build graph imports non-stdlib cgo packages. It is a no-op when cgo is on.
-func checkCgoStub() error {
-	if !cgoDisabled() {
-		return nil
-	}
-
-	packages, err := cgoRequiringPackages(cgoStubTargets())
-	if err != nil {
-		return err
-	}
-
-	if len(packages) == 0 {
-		return nil
-	}
-
-	return fmt.Errorf(
-		"%w: %s. "+
-			"Building these with cgo disabled ships a stubbed or non-functional binary. "+
-			"Enable cgo (pass cgo: true to the release workflow, or set CGO_ENABLED=1), "+
-			"or list a package in GO_MK_CGO_OPTIONAL when its pure-Go fallback is intended",
-		errCgoDisabledBuild,
-		strings.Join(packages, ", "),
-	)
-}
-
-// runCgoStubCheckStep wraps checkCgoStub as a captured build-check step.
+// runCgoStubCheckStep checks cgo requirements for the active build.
 func runCgoStubCheckStep() (report.StepResult, int) {
-	if err := checkCgoStub(); err != nil {
-		return report.StepResult{
-			Name:        cgoStubStepName,
-			Status:      report.StatusFailed,
-			Findings:    splitOutputLines(err.Error()),
-			Note:        "",
-			Remediation: "",
-		}, 1
-	}
-
-	return report.StepResult{
-		Name:        cgoStubStepName,
-		Status:      report.StatusOK,
-		Note:        "",
-		Findings:    nil,
-		Remediation: "",
-	}, 0
+	return checkrun.CgoStub(cgoDisabled(), cgoStubTargets(), cgoRequiringPackages)
 }
 
 // releaseCgoRequiringPackages lists the non-stdlib cgo packages in one release

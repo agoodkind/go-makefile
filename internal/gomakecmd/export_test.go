@@ -446,9 +446,7 @@ var (
 const TestDefaultReleasePlatforms = defaultReleasePlatforms
 
 type (
-	TestCgoListPackage      = cgoListPackage
-	TestPlatformCgoPresence = platformCgoPresence
-	TestPlatformListPackage = platformListPackage
+	TestCgoListPackage = cgoListPackage
 )
 
 var (
@@ -457,29 +455,22 @@ var (
 	TestCgoOptionalAllowlist       = cgoOptionalAllowlist
 	TestCgoRequiringPackages       = cgoRequiringPackages
 	TestCgoStubTargets             = cgoStubTargets
-	TestCheckCgoStub               = checkCgoStub
+	RunCgoStubCheckStepForTest     = runCgoStubCheckStep
 	TestCheckReleaseCgoStub        = checkReleaseCgoStub
 	TestConfiguredBaselineFiles    = configuredBaselineFiles
 	TestDecodeGoListPackages       = decodeGoListPackages
 	TestFilterCgoRequiringPackages = filterCgoRequiringPackages
-	TestFlagPlatformSplitPackages  = flagPlatformSplitPackages
-	TestGateStep                   = gateStep
-	TestPlatformListEnv            = platformListEnv
-	TestPlatformStubAllowlist      = platformStubAllowlist
-	TestPlatformStubPlatforms      = platformStubPlatforms
-	TestRecordPlatformPresence     = recordPlatformPresence
-	TestRunGateAndPrint            = runGateAndPrint
-	TestRunNotice                  = runNotice
-	TestRunOneGate                 = runOneGate
+
+	TestGateStep        = gateStep
+	TestPlatformListEnv = platformListEnv
+
+	TestPlatformStubPlatforms       = platformStubPlatforms
+	RunPlatformStubCheckStepForTest = runPlatformStubCheckStep
+
+	TestRunGateAndPrint = runGateAndPrint
+	TestRunNotice       = runNotice
+	TestRunOneGate      = runOneGate
 )
-
-func PlatformCgoPresenceForTest(withCgo, withoutCgo bool) *TestPlatformCgoPresence {
-	return &platformCgoPresence{withCgo: withCgo, withoutCgo: withoutCgo}
-}
-
-func PlatformHasCgoForTest(presence *TestPlatformCgoPresence) bool {
-	return presence != nil && presence.withCgo
-}
 
 func SetGateCollectionForTest(active bool) {
 	gateCollecting = active

@@ -97,7 +97,7 @@ func rollupLines(all []Stats) []string {
 // One component uses a compact report. Multiple components use a summary
 // table.
 //
-//	text := RenderText(stats)
+//	fmt.Printf("%q", RenderText(nil)) // ""
 func RenderText(all []Stats) string {
 	if len(all) == 0 {
 		return ""
@@ -143,7 +143,10 @@ type document struct {
 //
 // The schema uses counts for each component and omits the update mode.
 //
-//	report, err := RenderJSON(stats)
+//	body, err := RenderJSON(nil)
+//	if err == nil {
+//		fmt.Println(strings.Contains(body, `"baselines": []`)) // true
+//	}
 func RenderJSON(all []Stats) (string, error) {
 	entries := make([]baselineEntry, 0, len(all))
 	scope := "all"

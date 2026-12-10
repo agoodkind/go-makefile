@@ -15,6 +15,8 @@ import (
 	fang "charm.land/fang/v2"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"goodkind.io/go-makefile/internal/checkrun"
 )
 
 // recordedExit carries the handler exit code out of a cobra RunE. The handlers
@@ -23,6 +25,14 @@ import (
 // error box over the handler's own output. A genuine cobra error (an unknown
 // command or a malformed flag) is handled separately in run.
 var recordedExit int
+
+func markQualityViolation() {
+	checkrun.MarkQualityViolation()
+}
+
+func runWithRuleHelp() int {
+	return checkrun.WithRuleHelp(run, writeStdout)
+}
 
 // run builds the command tree, answers the -flags capability probe directly,
 // then executes through fang on a terminal or plain cobra otherwise.
@@ -358,20 +368,6 @@ func errToCode(
 	}
 }
 
-// gateToCode adapts the gate handler: a real error prints a diagnostic and
-// exits 1, while new findings exit 1 with no extra line because the gate block
-// was already printed.
 func gateToCode(args []string) int {
-	passed, err := runGate(args)
-	if err != nil {
-		writeStderr("go-mk: " + err.Error() + "\n")
-
-		return 1
-	}
-
-	if !passed {
-		return 1
-	}
-
-	return 0
+	return checkrun.GateExitCode(args, runGate, writeStderr)
 }
