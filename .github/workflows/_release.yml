@@ -360,7 +360,7 @@ jobs:
           for binary in ${RELEASE_BINARIES}; do
             attempt=1
             while [ "${attempt}" -le 5 ]; do
-              if go run "goodkind.io/go-makefile/selfupdate/cmd/verify-release@${verify_ref}" --repo "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --binary "${binary}" --required-assets "${required_assets}" --checksums-asset "${CHECKSUMS_FILE}"; then
+              if go run "goodkind.io/go-makefile/selfupdate/cmd/verify-release@${verify_ref}" --repo "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --binary "${binary}" --required-assets "${required_assets}" --checksums-asset "${CHECKSUMS_FILE}" --commit "${GITHUB_SHA}"; then
                 break
               fi
               if [ "${attempt}" -eq 5 ]; then

@@ -51,6 +51,11 @@ func runVerifyRelease(
 		"",
 		"release checksums asset filename (defaults to checksums.txt)",
 	)
+	expectedCommit := flagSet.String(
+		"commit",
+		"",
+		"expected 40-character source commit SHA for build provenance verification",
+	)
 	if err := flagSet.Parse(args); err != nil {
 		return 1
 	}
@@ -85,6 +90,7 @@ func runVerifyRelease(
 		Log:            slog.New(handler),
 		RequiredAssets: strings.Fields(*requiredAssets),
 		ChecksumsAsset: *checksumsAsset,
+		ExpectedCommit: *expectedCommit,
 	}
 	if err := verify(ctx, options, *tag); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)

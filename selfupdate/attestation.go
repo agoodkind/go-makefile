@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -31,7 +32,10 @@ const (
 	tagRefPrefix              = "refs/tags/"
 )
 
-var goMakefileWorkflow = regexp.MustCompile(goMakefileWorkflowPattern)
+var (
+	goMakefileWorkflow      = regexp.MustCompile(goMakefileWorkflowPattern)
+	errSourceCommitMismatch = errors.New("source commit mismatch")
+)
 
 func verifyGitHubAttestations(
 	ctx context.Context,
@@ -184,7 +188,7 @@ func verifyBuildProvenanceBundle(
 	}
 
 	if err == nil {
-		err = validateReleaseTagBinding(result.Signature.Certificate, tag)
+		err = validateReleaseTagBinding(result.Signature.Certificate, tag, options.ExpectedCommit)
 	}
 
 	if err != nil {
@@ -330,9 +334,35 @@ func validateBuildProvenanceCertificate(
 	return nil
 }
 
-// Rolling tags include a short commit. Other tags require the certificate
+// Rolling tags include a short commit. When expectedCommit is set, the
+// certificate source digest must equal it. Other tags require the certificate
 // source reference to match the tag because they do not include a commit.
-func validateReleaseTagBinding(summary *fulciocert.Summary, tag string) error {
+func validateReleaseTagBinding(
+	summary *fulciocert.Summary,
+	tag string,
+	expectedCommit string,
+) error {
+	if pinnedCommit := strings.TrimSpace(expectedCommit); pinnedCommit != "" {
+		if summary.SourceRepositoryDigest != pinnedCommit {
+			err := fmt.Errorf(
+				"%w: %s did not match expected %s",
+				errSourceCommitMismatch,
+				summary.SourceRepositoryDigest,
+				pinnedCommit,
+			)
+			slog.Error(
+				"update build provenance commit mismatch",
+				slog.String("got", summary.SourceRepositoryDigest),
+				slog.String("want", pinnedCommit),
+				slog.Any("err", err),
+			)
+
+			return err
+		}
+
+		return nil
+	}
+
 	if shortCommit, found := tagShortCommit(tag); found {
 		if !strings.HasPrefix(summary.SourceRepositoryDigest, shortCommit) {
 			return fmt.Errorf(

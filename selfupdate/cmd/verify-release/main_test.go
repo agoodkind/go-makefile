@@ -28,6 +28,8 @@ func TestRunVerifyReleasePassesConfigAndPrintsCount(t *testing.T) {
 			"agent-gate",
 			"--api-base",
 			"https://api.example.invalid",
+			"--commit",
+			"9ebbe32fc58a4596288ab1ffb9ce351271a4fbdb",
 		},
 		&stdout,
 		&stderr,
@@ -75,6 +77,10 @@ func TestRunVerifyReleasePassesConfigAndPrintsCount(t *testing.T) {
 
 	if capturedOptions.Config.AuthToken != "test-token" {
 		t.Fatalf("AuthToken = %q", capturedOptions.Config.AuthToken)
+	}
+
+	if capturedOptions.ExpectedCommit != "9ebbe32fc58a4596288ab1ffb9ce351271a4fbdb" {
+		t.Fatalf("ExpectedCommit = %q", capturedOptions.ExpectedCommit)
 	}
 
 	if stdout.String() != "verified 2 assets for v1.2.3\n" {
