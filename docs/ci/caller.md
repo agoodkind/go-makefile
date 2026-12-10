@@ -22,6 +22,10 @@ The caller passes the same `cgo` value as the consumer's release caller, because
 
 The reusable workflow sets `GH_TOKEN` to the job token for every gate, including the Test gate. A consumer test that reads `GH_TOKEN` or `GITHUB_TOKEN` as a config fallback sees that token in CI even when the test expects none, so it clears those variables (for example with `t.Setenv("GH_TOKEN", "")`) to stay hermetic. The [reusable CI workflow](../../.github/workflows/_ci.yml) sets the variable at the workflow level.
 
+## Pull request labels
+
+`go-mk scaffold` adds a [separate workflow](../../cmd/go-mk/scaffold_assets/pr-labels.yml) for the Protected file labels check. An existing consumer starts running the check after it commits the workflow. Create `allow-baseline-changes` and `allow-makefile-changes` in the consumer repository to approve changes to the corresponding files.
+
 ## Run quality gates in a custom job
 
 After checkout and Go setup, call the [quality gate action](../../.github/actions/quality-gate/action.yml) once for each Make target the job needs. Set `working-directory` for modules outside the repository root. Use the same go-makefile revision for the action and the Makefile bootstrap.

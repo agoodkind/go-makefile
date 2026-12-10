@@ -1,0 +1,45 @@
+name: PR labels
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  workflow_call:
+
+concurrency:
+  group: pr-labels-${{ github.workflow }}-${{ github.event.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  protected-file-labels:
+    name: Protected file labels
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          path: pull-request
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: go-makefile
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go-makefile/go.mod
+          cache: false
+          check-latest: true
+      - name: Test label rules
+        working-directory: go-makefile
+        run: go test ./.github/pr-labels
+      - name: Check PR labels
+        working-directory: go-makefile
+        run: go run ./.github/pr-labels ../pull-request
+        env:
+          GH_TOKEN: ${{ github.token }}
