@@ -58,9 +58,8 @@ func writeStderr(text string) {
 //
 // It validates the advisory configuration before dispatching commands.
 //
-// Example:
-//
-//	func main() { os.Exit(gomakecmd.Run()) }
+// For example, invoking `go-mk vet` runs the vet subcommand and returns 0 when
+// vet passes or 1 when vet reports diagnostics.
 func Run() int {
 	if err := config.ValidateAdvisory(); err != nil {
 		slog.Error(config.InvalidAdvisoryMessage, slog.Any(logsummary.ErrorKey, err))

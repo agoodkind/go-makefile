@@ -107,18 +107,8 @@ type implementationListResponse struct {
 //
 // A configuration without a registry URL skips publication.
 //
-// This call returns nil without sending an HTTP request.
-//
-//	cfg := releaseconfig.Config{}
-//	err := release.PublishRegistry(
-//		context.Background(),
-//		nil,
-//		cfg,
-//		nil,
-//		"",
-//		release.GPGSignature{},
-//	)
-//	fmt.Println(err) // <nil>
+// For example, passing a Config with Registry.URL set to "" returns nil
+// without sending an HTTP request.
 func PublishRegistry(
 	ctx context.Context,
 	client *http.Client,

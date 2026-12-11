@@ -39,10 +39,8 @@ func CGOEnabledValue() string {
 //
 // A binary can require CGO independently of the build environment.
 //
-// This binary enables CGO regardless of the release environment.
-//
-//	binary := Binary{CGO: true}
-//	fmt.Println(binary.CGOEnabled()) // true
+// For example, a Binary with CGO set to true returns true even when
+// CGO_ENABLED is "0".
 func (binary Binary) CGOEnabled() bool {
 	return binary.CGO || CGOEnabledValue() != "0"
 }

@@ -12,10 +12,8 @@ import (
 // An incomplete analysis still fails after matching every observed finding.
 // Unseen baseline rows cannot prove that source findings were fixed.
 //
-// An incomplete run with matching findings still fails:
-//
-//	result := Result{Status: 1}
-//	Evaluate(result, nil, nil, nil, "Fix the analyzer error.").Passed == false
+// For example, a Result with Status 1 and zero new findings still returns
+// Passed false because the analyzer run did not finish.
 func Evaluate(
 	result Result,
 	baseline []string,

@@ -143,10 +143,8 @@ type document struct {
 //
 // The schema uses counts for each component and omits the update mode.
 //
-//	body, err := RenderJSON(nil)
-//	if err == nil {
-//		fmt.Println(strings.Contains(body, `"baselines": []`)) // true
-//	}
+// For example, passing zero Stats returns JSON containing `"baselines": []`
+// and `"scope": "all"`.
 func RenderJSON(all []Stats) (string, error) {
 	entries := make([]baselineEntry, 0, len(all))
 	scope := "all"

@@ -89,12 +89,8 @@ var (
 //
 // The directory uses the current Go version and host platform.
 //
-//	const spec = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
-//	binary, err := ManagedToolPath(spec, "gocyclo")
-//	if err != nil {
-//		return err
-//	}
-//	return runGocyclo(binary)
+// For example, passing "github.com/fzipp/gocyclo/cmd/gocyclo@latest" and
+// "gocyclo" returns a path ending in "/gocyclo" under ".make/tools/".
 func ManagedToolPath(spec string, binary string) (string, error) {
 	return managedToolPath(context.Background(), spec, binary)
 }
@@ -219,11 +215,8 @@ func InstallTool(spec string, env []string) error {
 //
 // It uses the same consumer directory as InstallTool.
 //
-//	path, err := ManagedPackagePath("golang.org/x/tools/cmd/deadcode@latest")
-//	if err != nil {
-//		return err
-//	}
-//	fmt.Println(filepath.Base(path))
+// For example, "golang.org/x/tools/cmd/deadcode@latest" resolves to a path
+// ending in "/deadcode" under ".make/tools/".
 func ManagedPackagePath(spec string) (string, error) {
 	return ManagedPackagePathContext(context.Background(), spec)
 }
@@ -232,12 +225,8 @@ func ManagedPackagePath(spec string) (string, error) {
 //
 // The context controls the Go toolchain lookup.
 //
-//	const spec = "goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main"
-//	path, err := ManagedPackagePathContext(context.Background(), spec)
-//	if err != nil {
-//		return err
-//	}
-//	fmt.Println(filepath.Base(path)) // staticcheck-extra
+// For example, "goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main"
+// resolves to a path ending in "/staticcheck-extra" under ".make/tools/".
 func ManagedPackagePathContext(ctx context.Context, spec string) (string, error) {
 	packagePath, _, _ := strings.Cut(spec, installVersionSeparator)
 
@@ -248,11 +237,8 @@ func ManagedPackagePathContext(ctx context.Context, spec string) (string, error)
 //
 // The path uses the active Go toolchain and selected install specification.
 //
-//	binary, err := ManagedGolangciPath(context.Background())
-//	if err != nil {
-//		return err
-//	}
-//	fmt.Println(filepath.Base(binary)) // golangci-lint
+// For example, under the pinned golangci-lint spec, ManagedGolangciPath returns
+// a path ending in "/golangci-lint" under ".make/tools/".
 func ManagedGolangciPath(ctx context.Context) (string, error) {
 	spec, err := GolangciInstallSpec()
 	if err != nil {
@@ -361,12 +347,8 @@ func RunTool(
 //
 // It reports failure before a caller can run the tool.
 //
-//	const spec = "golang.org/x/vuln/cmd/govulncheck@latest"
-//	scanner, err := InstallBinary(spec, "govulncheck", os.Environ())
-//	if err != nil {
-//		return err
-//	}
-//	return exec.CommandContext(ctx, scanner, "./...").Run()
+// For example, installing "golang.org/x/vuln/cmd/govulncheck@latest" with
+// binary "govulncheck" stages the binary and returns its path under ".make/tools/".
 func InstallBinary(spec string, binary string, env []string) (string, error) {
 	if err := InstallTool(spec, env); err != nil {
 		return "", err
@@ -379,11 +361,8 @@ func InstallBinary(spec string, binary string, env []string) (string, error) {
 //
 // It passes the requested analysis environment to the subprocess.
 //
-//	output, err := ToolOutput("go", []string{"version"}, os.Environ())
-//	if err != nil {
-//		return err
-//	}
-//	fmt.Print(string(output))
+// For example, running "go" with args "version" returns stdout bytes starting
+// with "go version" and a nil error.
 func ToolOutput(binary string, args []string, env []string) ([]byte, error) {
 	slog.Info(toolOutputRunOperation, slog.String(toolNameField, filepath.Base(binary)))
 	cmd := exec.CommandContext(context.Background(), binary, args...)

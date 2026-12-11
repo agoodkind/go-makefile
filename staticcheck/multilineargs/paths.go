@@ -32,11 +32,8 @@ var (
 // It parses source without loading packages or checking types.
 // Generated files remain unchanged.
 //
-// Report an error when a selected source file does not exist:
-//
-//	if err := FormatPaths([]string{"missing.go"}); err != nil {
-//	    fmt.Println(err) // inspect call-formatting path ...: no such file or directory
-//	}
+// For example, passing "missing.go" fails without modifying any files and
+// returns an error noting that "missing.go" does not exist.
 func FormatPaths(paths []string) error {
 	if len(paths) == 0 {
 		return errMissingPaths

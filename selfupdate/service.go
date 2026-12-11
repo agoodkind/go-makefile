@@ -74,11 +74,8 @@ var (
 //
 // Each entry needs a key and a value separated by an equals sign.
 //
-//	environment, err := ParseEnvironmentPairs([]string{"LOG_LEVEL=info"})
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(environment[0].Value) // info
+// For example, `"LOG_LEVEL=info"` parses to EnvironmentPair with Name
+// "LOG_LEVEL" and Value "info", while `"INVALID"` returns an error.
 func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 	pairs := make([]EnvironmentPair, 0, len(entries))
 	for _, entry := range entries {
@@ -266,15 +263,15 @@ func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 // It represents the executable, arguments, and environment supplied by the
 // caller.
 //
-//	options := LaunchdServiceOptions{
-//		Label:       "com.example.widget",
-//		ProgramPath: "/usr/local/bin/widget",
-//	}
-//	plist, err := RenderLaunchdPlist(options)
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(strings.Contains(plist, "<string>com.example.widget</string>")) // true
+// For example, Label "com.example.widget" and ProgramPath
+// "/usr/local/bin/widget" render a plist containing:
+//
+//	<key>Label</key>
+//	<string>com.example.widget</string>
+//	<key>ProgramArguments</key>
+//	<array>
+//	    <string>/usr/local/bin/widget</string>
+//	</array>
 func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err
@@ -318,15 +315,11 @@ func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 // It represents the executable, arguments, and environment supplied by the
 // caller.
 //
-//	options := SystemdUserServiceOptions{
-//		Unit:        "widget.service",
-//		ProgramPath: "/usr/local/bin/widget",
-//	}
-//	unit, err := RenderSystemdUserUnit(options)
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(strings.Contains(unit, "ExecStart=/usr/local/bin/widget")) // true
+// For example, Unit "widget.service" and ProgramPath "/usr/local/bin/widget"
+// render a unit file containing:
+//
+//	[Service]
+//	ExecStart=/usr/local/bin/widget
 func RenderSystemdUserUnit(options SystemdUserServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err

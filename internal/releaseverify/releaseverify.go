@@ -35,14 +35,8 @@ func Main() int {
 //
 // It supplies the release inputs to the verification operation.
 //
-//	status := Run(
-//		context.Background(),
-//		nil,
-//		io.Discard,
-//		io.Discard,
-//		selfupdate.VerifyReleaseAssets,
-//	)
-//	fmt.Println(status) // 1. Stderr reports "--repo is required".
+// For example, passing empty args writes "--repo is required" to stderr and
+// returns exit status 1 without invoking verify.
 func Run(
 	ctx context.Context,
 	args []string,

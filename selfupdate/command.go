@@ -12,14 +12,8 @@ import (
 // It reads the command flags and prints the result through the supplied
 // writers.
 //
-//	status := RunUpdateCommand(
-//		context.Background(),
-//		Options{},
-//		[]string{"extra"},
-//		io.Discard,
-//		io.Discard,
-//	)
-//	fmt.Println(status) // 1. Stderr reports "unexpected argument: extra".
+// For example, passing positional argument "extra" writes
+// `"unexpected argument: extra"` to stderr and returns exit status 1.
 func RunUpdateCommand(
 	ctx context.Context,
 	options Options,

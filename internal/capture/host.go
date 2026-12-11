@@ -14,8 +14,8 @@ import (
 //
 // It reads the host CPU count and one-minute load average.
 //
-//	slots := HostConcurrency()
-//	cmd.Env = append(cmd.Environ(), fmt.Sprintf("GOMAXPROCS=%d", slots))
+// For example, on an 8-CPU host with a load average of 2.0, HostConcurrency
+// returns 5 slots for GOMAXPROCS.
 func HostConcurrency() int {
 	return ResolveConcurrency(hostCPUCount(), hostLoadAverage())
 }

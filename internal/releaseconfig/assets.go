@@ -10,10 +10,8 @@ import (
 // A configuration with only a primary binary uses its main package,
 // which defaults to the current directory.
 //
-// This configuration uses the module root as the main package.
-//
-//	cfg := Config{Binary: "widget"}
-//	fmt.Println(cfg.ReleaseBinaries()[0].MainPkg) // .
+// For example, a Config with Binary "widget" and an empty MainPkg returns one
+// Binary with Name "widget" and MainPkg ".".
 func (cfg Config) ReleaseBinaries() []Binary {
 	if len(cfg.Binaries) > 0 {
 		return cfg.Binaries
@@ -35,10 +33,8 @@ func (cfg Config) ReleaseBinaries() []Binary {
 //
 // Each line identifies one binary and one supported platform.
 //
-// This release lists one Linux archive.
-//
-//	cfg := Config{Binary: "widget", Platforms: []string{"linux/arm64"}}
-//	fmt.Print(cfg.AssetNames()) // widget_linux_arm64.tar.gz
+// For example, Binary "widget" targeting "linux/arm64" with default tar.gz
+// packaging returns "widget_linux_arm64.tar.gz\n".
 func (cfg Config) AssetNames() string {
 	var lines strings.Builder
 
