@@ -44,12 +44,12 @@ func BuildContext() (build.Context, error) {
 //	configured := build.Default
 //	configured.GOROOT = ""
 //	sdk, err := gosdk.Resolve(configured, func() (string, error) {
-//		return installDirectory, nil
+//		return "/usr/local/go", nil
 //	})
 //	if err != nil {
-//		return "", fmt.Errorf("verify Go installation: %w", err)
+//		return err
 //	}
-//	return sdk.GOROOT, nil
+//	fmt.Println(sdk.GOROOT) // /usr/local/go
 func Resolve(
 	buildContext build.Context,
 	lookupRoot func() (string, error),

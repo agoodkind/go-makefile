@@ -589,6 +589,14 @@ func HeadingMultiParagraphExample(ctx context.Context, listener net.Listener) er
 // For example, uploading a 10MB payload exceeds the limit and returns an error.
 func UppercaseByteUnit(size int) error { return nil }
 
+// WrappedQuotedProse checks a comment.
+//
+// Short comments fail validation.
+//
+// For example, passing a short declaration comment returns "add an introduction,
+// explanation, and example or layout".
+func WrappedQuotedProse(comment string) string { return "" }
+
 // Run executes test suites.
 //
 // Output follows standard Go test formatting.

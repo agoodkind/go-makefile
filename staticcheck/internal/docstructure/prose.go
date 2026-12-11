@@ -24,7 +24,7 @@ func validateProseBlock(
 	previous comment.Block,
 	inExampleSection bool,
 ) (bool, bool) {
-	text := strings.TrimSpace(docBlockText(paragraph))
+	text := normalizeProseText(docBlockText(paragraph))
 	if !inExampleSection && !hasExampleCue(text, previous) {
 		return false, false
 	}
@@ -37,7 +37,12 @@ func validateProseBlock(
 	return hasConcreteExampleValue(remainder, info), true
 }
 
+func normalizeProseText(text string) string {
+	return strings.Join(strings.Fields(text), " ")
+}
+
 func validateEmbeddedBacktickCalls(text string, info functionInfo) string {
+	text = normalizeProseText(text)
 	for _, match := range proseBacktickPattern.FindAllStringSubmatch(text, -1) {
 		inner := strings.TrimSpace(match[1])
 		if inner == "" {
@@ -297,7 +302,7 @@ func validateListItem(block comment.Block, info functionInfo) (string, bool) {
 		return diagnostic, diagnostic == ""
 	}
 
-	if statesOutcome(text) || hasConcreteExampleValue(text, info) {
+	if statesOutcome(text) || hasConcreteExampleValue(normalizeProseText(text), info) {
 		return "", true
 	}
 
