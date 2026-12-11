@@ -72,8 +72,7 @@ func (cache) Placeholder(string) string { return "" }
 //
 // Example:
 //
-//	c := cache{}
-//	c.Bare("missing")
+//	cache{}.Bare("missing")
 func (cache) Bare(string) string { return "" }
 
 // URL returns a cached entry. // want `doc_structure: show an example result`
@@ -82,8 +81,7 @@ func (cache) Bare(string) string { return "" }
 //
 // Example:
 //
-//	c := cache{}
-//	c.URL("https://result:443")
+//	cache{}.URL("https://result:443")
 func (cache) URL(string) string { return "" }
 
 // Discarded returns a cached entry. // want `doc_structure: show an example result`
@@ -92,11 +90,10 @@ func (cache) URL(string) string { return "" }
 //
 // Example:
 //
-//	c := cache{}
-//	_ = c.Discarded("missing")
+//	_ = cache{}.Discarded("missing")
 func (cache) Discarded(string) string { return "" }
 
-// Unused returns a cached entry. // want `doc_structure: show an example result`
+// Unused returns a cached entry. // want `doc_structure: replace multi-statement Go code`
 //
 // A missing entry returns an empty string.
 //
@@ -109,7 +106,7 @@ func (cache) Unused(string) string { return "" }
 
 type entry struct{ Key string }
 
-// IgnoredField returns a cache entry. // want `doc_structure: show an example result`
+// IgnoredField returns a cache entry. // want `doc_structure: replace multi-statement Go code`
 //
 // A missing entry has an empty key.
 //
@@ -126,11 +123,10 @@ func (cache) IgnoredField(string) entry { return entry{} }
 //
 // Example:
 //
-//	c := cache{}
-//	key := c.UnusedField("missing").Key
+//	key := cache{}.UnusedField("missing").Key
 func (cache) UnusedField(string) entry { return entry{} }
 
-// UnrelatedValue returns a cache entry. // want `doc_structure: show an example result`
+// UnrelatedValue returns a cache entry. // want `doc_structure: replace multi-statement Go code`
 //
 // A missing entry has an empty key.
 //
@@ -147,8 +143,7 @@ func (cache) UnrelatedValue(string) entry { return entry{} }
 //
 // Example:
 //
-//	c := cache{}
-//	_ = len(c.UnusedLength("missing").Key)
+//	_ = len(cache{}.UnusedLength("missing").Key)
 func (cache) UnusedLength(string) entry { return entry{} }
 
 // PrintedField returns a cache entry.
@@ -157,10 +152,18 @@ func (cache) UnusedLength(string) entry { return entry{} }
 //
 // Example:
 //
-//	c := cache{}
-//	key := c.PrintedField("missing").Key
-//	println(len(key)) // 0
+//	println(len(cache{}.PrintedField("missing").Key)) // 0
 func (cache) PrintedField(string) entry { return entry{} }
+
+// MultiStmtSetup returns a cache entry. // want `doc_structure: replace multi-statement Go code`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	c := cache{}
+//	println(c.MultiStmtSetup("missing").Key)
+func (cache) MultiStmtSetup(string) entry { return entry{} }
 
 // ParameterList returns a cache entry. // want `doc_structure: show an example result`
 //
@@ -177,8 +180,7 @@ func (cache) ParameterList(key string, fallback entry) entry { return fallback }
 //
 // Example:
 //
-//	c := cache{}
-//	c.PlaceholderOutput("missing")
+//	cache{}.PlaceholderOutput("missing")
 //	// Output: ...
 //	// Result: TODO
 func (cache) PlaceholderOutput(string) entry { return entry{} }
@@ -208,29 +210,26 @@ func (cache) EmptyOutput(string) entry { return entry{} }
 // A missing entry returns an empty string.
 //
 // Examples:
-//   - c := cache{}; c.BareList("missing")
+//   - cache{}.BareList("missing")
 func (cache) BareList(string) string { return "" }
 
 // Lookup returns a cached entry and reports whether the key exists.
 //
 // A missing entry returns an empty string and false.
 //
-// Example:
-//
-//	c := cache{}
-//	_, found := c.Lookup("missing")
-//	println(found) // false
+// Examples:
+//   - Cache {"color": "blue"} with key "color" returns "blue", true.
+//   - Cache {"color": "blue"} with key "missing" returns "", false.
 func (cache) Lookup(string) (string, bool) { return "", false }
 
-// UnexportedZeroArgCtor returns a cached entry.
+// CompactMethodCall returns a cached entry.
 //
 // A missing entry returns an empty string.
 //
 // Example:
 //
-//	c := newCache()
-//	println(c.UnexportedZeroArgCtor("missing")) // ""
-func (cache) UnexportedZeroArgCtor(string) string { return "" }
+//	newCache().CompactMethodCall("missing") == ""
+func (cache) CompactMethodCall(string) string { return "" }
 
 // UnboundReceiver returns a cached entry. // want `doc_structure: use concrete values`
 //
@@ -247,8 +246,7 @@ func (cache) UnboundReceiver(string) string { return "" }
 //
 // Example:
 //
-//	c := cache{}
-//	c.Reset()
+//	cache{}.Reset()
 //	// Effect:
 //	// A lookup for a previously cached key reports false.
 func (cache) Reset() {}
@@ -261,6 +259,16 @@ func (cache) Reset() {}
 //
 //	{"key": "blue"}
 func Layout() string { return `{"key":"blue"}` }
+
+// RenderPlist renders a launchd property list.
+//
+// Label and ProgramPath identify the service entry.
+//
+// For example, Label "com.example.widget" produces:
+//
+//	<key>Label</key>
+//	<string>com.example.widget</string>
+func RenderPlist(label string) string { return label }
 
 // ServeMirror runs an HTTP handler on a listener. // want `doc_structure: use concrete values`
 //
@@ -321,7 +329,7 @@ func ServeNilParam(
 	return nil
 }
 
-// ConcreteBareReturn checks a key. // want `doc_structure: show an example result`
+// ConcreteBareReturn checks a key. // want `doc_structure: replace multi-statement Go code`
 //
 // It returns an error when the key is invalid.
 //
@@ -330,7 +338,7 @@ func ServeNilParam(
 //	return ConcreteBareReturn("bad")
 func ConcreteBareReturn(key string) error { return nil }
 
-// ConcreteErrForward checks a key. // want `doc_structure: show an example result`
+// ConcreteErrForward checks a key. // want `doc_structure: replace multi-statement Go code`
 //
 // It returns an error when the key is invalid.
 //
@@ -341,7 +349,7 @@ func ConcreteBareReturn(key string) error { return nil }
 //	}
 func ConcreteErrForward(key string) error { return nil }
 
-// ConcreteErrWrap checks a key. // want `doc_structure: show an example result`
+// ConcreteErrWrap checks a key. // want `doc_structure: replace multi-statement Go code`
 //
 // It returns an error when the key is invalid.
 //
@@ -352,7 +360,7 @@ func ConcreteErrForward(key string) error { return nil }
 //	}
 func ConcreteErrWrap(key string) error { return nil }
 
-// UnaryNotReturn checks a key. // want `doc_structure: show an example result`
+// UnaryNotReturn checks a key. // want `doc_structure: replace multi-statement Go code`
 //
 // It returns false when the key is invalid.
 //
@@ -361,7 +369,7 @@ func ConcreteErrWrap(key string) error { return nil }
 //	return !UnaryNotReturn("bad")
 func UnaryNotReturn(key string) bool { return false }
 
-// UnaryNotIfReturn checks a key. // want `doc_structure: show an example result`
+// UnaryNotIfReturn checks a key. // want `doc_structure: replace multi-statement Go code`
 //
 // It returns false when the key is invalid.
 //
@@ -442,7 +450,7 @@ func CompoundAssignUnbound(key string) string { return key }
 //	}
 func InnerShadowUninitialized(key string) string { return key }
 
-// EmptyIfBody checks whether a feature is enabled. // want `doc_structure: show an example result`
+// EmptyIfBody checks whether a feature is enabled. // want `doc_structure: replace multi-statement Go code`
 //
 // Empty settings disable the feature.
 //
@@ -457,7 +465,7 @@ func EmptyIfBody(name string) bool { return false }
 //
 // It uses readTimeout for request reads.
 //
-// For example, listening on `127.0.0.1:8080` with a 2s read timeout:
+// For example, listening on `[::1]:8080` with a 2s read timeout:
 //
 //	err := ProsePlusBadCode(ctx, listener)
 //	if err != nil {
@@ -469,7 +477,7 @@ func ProsePlusBadCode(ctx context.Context, listener net.Listener) error { return
 //
 // It uses readTimeout for request reads.
 //
-// For example, listening on `127.0.0.1:8080` with a 2s read timeout stops on cancel.
+// For example, listening on `[::1]:8080` with a 2s read timeout stops on cancel.
 //
 //   - err := ProsePlusBadListCall(ctx)
 func ProsePlusBadListCall(ctx context.Context) error { return nil }
@@ -481,17 +489,7 @@ func ProsePlusBadListCall(ctx context.Context) error { return nil }
 // For example, calling `ProseWithBadBacktickCall(ctx)` with a 2s timeout stops.
 func ProseWithBadBacktickCall(ctx context.Context) error { return nil }
 
-// LocalClosureArg accepts a concrete value from a local closure.
-//
-// Empty keys return false.
-//
-// Example:
-//
-//	fn := func() string { return "x" }
-//	println(LocalClosureArg(fn())) // true
-func LocalClosureArg(key string) bool { return key != "" }
-
-// MultiReturnUsed loads a path.
+// MultiReturnUsed loads a path. // want `doc_structure: replace multi-statement Go code`
 //
 // It returns an error when the spec is empty.
 //
@@ -504,7 +502,7 @@ func LocalClosureArg(key string) bool { return key != "" }
 //	println(path)
 func MultiReturnUsed(spec string) (string, error) { return "", nil }
 
-// ConcreteErrPrinted validates a file.
+// ConcreteErrPrinted validates a file. // want `doc_structure: replace multi-statement Go code`
 //
 // Missing files return an error.
 //
@@ -529,7 +527,7 @@ func InlineFuncLiteral(list func() []string) error { return nil }
 //
 // It uses readTimeout for request reads and shutdownTimeout during shutdown.
 //
-// For example, a local server listens on `127.0.0.1:8080` with a 2s read
+// For example, a local server listens on `[::1]:8080` with a 2s read
 // timeout and a 5s shutdown timeout, giving active requests up to 5s to finish
 // when the caller cancels the context.
 func ServeProseInline(
@@ -548,7 +546,7 @@ func ServeProseInline(
 //
 // Example:
 //
-// A local server listens on 127.0.0.1:8080 with a 2-second read timeout and
+// A local server listens on [::1]:8080 with a 2-second read timeout and
 // returns nil after active requests finish within 5 seconds of cancellation.
 func ServeProseCueParagraph(ctx context.Context, listener net.Listener) error { return nil }
 
@@ -556,7 +554,7 @@ func ServeProseCueParagraph(ctx context.Context, listener net.Listener) error { 
 //
 // It uses readTimeout for request reads and shutdownTimeout during shutdown. For example:
 //
-// A local server listens on 127.0.0.1:8080 with a 2s read timeout and returns
+// A local server listens on [::1]:8080 with a 2s read timeout and returns
 // nil after active requests finish.
 func CueAtEndOfParagraphTwo(ctx context.Context, listener net.Listener) error { return nil }
 
@@ -567,7 +565,7 @@ func CueAtEndOfParagraphTwo(ctx context.Context, listener net.Listener) error { 
 // # Example
 //
 // With readTimeout set to 2s and shutdownTimeout set to 5s, active requests on
-// 127.0.0.1:8080 have 5s to finish after context cancellation.
+// [::1]:8080 have 5s to finish after context cancellation.
 func ServeProseHeading(ctx context.Context, listener net.Listener) error { return nil }
 
 // HeadingMultiParagraphExample runs an HTTP handler on an existing listener.
@@ -578,7 +576,7 @@ func ServeProseHeading(ctx context.Context, listener net.Listener) error { retur
 //
 // A local server starts on a loopback listener and waits for cancellation.
 //
-// When listening on 127.0.0.1:8080 with a 2s read timeout, active requests have
+// When listening on [::1]:8080 with a 2s read timeout, active requests have
 // 5s to finish before shutdown returns.
 func HeadingMultiParagraphExample(ctx context.Context, listener net.Listener) error { return nil }
 

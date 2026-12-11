@@ -38,11 +38,47 @@ func validateCodeBlock(source string, info functionInfo, following string) strin
 		return concreteArgs
 	}
 
+	if hasMultiStatementOrControlFlow(root) {
+		return multiStatementCode
+	}
+
 	if used || commentOutcome(source) || statesOutcome(following) {
 		return ""
 	}
 
 	return showOutcome
+}
+
+func hasMultiStatementOrControlFlow(root ast.Node) bool {
+	switch typed := root.(type) {
+	case ast.Expr:
+		return false
+	case *ast.FuncDecl:
+		if typed.Body == nil || len(typed.Body.List) == 0 {
+			return false
+		}
+
+		if len(typed.Body.List) > 1 {
+			return true
+		}
+
+		return isTopLevelControlFlow(typed.Body.List[0])
+	case *ast.File:
+		return true
+	default:
+		return false
+	}
+}
+
+func isTopLevelControlFlow(stmt ast.Stmt) bool {
+	switch stmt.(type) {
+	case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt,
+		*ast.SelectStmt, *ast.ReturnStmt, *ast.DeferStmt, *ast.GoStmt, *ast.BlockStmt,
+		*ast.LabeledStmt:
+		return true
+	default:
+		return false
+	}
 }
 
 func validateUnparsedCode(source, name string) string {

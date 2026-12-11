@@ -11,17 +11,18 @@ import (
 // DocStructureAnalyzer checks the layout of exported function and
 // method comments.
 //
-// The analyzer requires a summary paragraph, a separate explanation, and a
-// concrete example or layout. A concrete prose scenario, a bulleted scenario
-// list, a data layout, or a Go code snippet with concrete values and an
-// observable outcome satisfies the example requirement.
+// The analyzer requires a summary paragraph, a separate explanation, and an
+// illustrative example. Prefer a concrete prose scenario, a bulleted scenario
+// list, a data or output layout, or a CLI command over a Go code block. A
+// compact single-statement Go expression with concrete values and an observable
+// outcome also qualifies.
 //
 // Run this check by itself with:
 //
 //	staticcheck-extra -doc_structure ./...
 var DocStructureAnalyzer = &analysis.Analyzer{
 	Name: "doc_structure",
-	Doc:  "require an introduction, explanation, and a concrete prose, list, layout, or code example",
+	Doc:  "require an introduction, explanation, and an illustrative prose, list, layout, or single-expression example",
 	Run:  runDocStructure,
 }
 

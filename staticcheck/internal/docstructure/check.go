@@ -12,6 +12,8 @@ const (
 	missingMessage = "add an introduction, explanation, and example or layout"
 	concreteArgs   = "use concrete values instead of undefined or parameter-named arguments, " +
 		"or replace the code block with a concrete prose example"
+	multiStatementCode = "replace multi-statement Go code with an illustrative prose example, " +
+		"scenario list, data layout, or a single compact expression"
 	showOutcome = "show an example result, error, effect, or non-trivial use of the result"
 	proseValues = "include concrete values in the example"
 )
@@ -25,10 +27,10 @@ type functionInfo struct {
 
 // Diagnostic validates the comment structure of an exported function or method.
 //
-// It requires an introduction paragraph, an explanation paragraph, and a
-// concrete prose, list, layout, or Go code example. Any Go code snippet that
-// calls the documented function must pass concrete inputs and demonstrate an
-// observable outcome or non-trivial use.
+// It requires an introduction paragraph, an explanation paragraph, and an
+// illustrative example such as concrete prose, a scenario list, a data layout,
+// or a compact single-statement Go expression. Multi-statement Go call blocks,
+// control flow, and parameter-named arguments fail.
 //
 // For example, passing a FuncDecl with a one-paragraph doc comment returns
 // "add an introduction, explanation, and example or layout".
