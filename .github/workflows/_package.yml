@@ -178,9 +178,9 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_PLATFORMS: ${{ matrix.goos }}/${{ matrix.goarch }}
           RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version && '1' || '' }}
-          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version && '1' || '' }}
-          REQUIRE_DARWIN_CODESIGN: ${{ inputs.require_darwin_codesign && '1' || '' }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
+          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version }}
+          REQUIRE_DARWIN_CODESIGN: ${{ inputs.require_darwin_codesign }}
           QUILL_SIGN_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
           QUILL_SIGN_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
           QUILL_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}

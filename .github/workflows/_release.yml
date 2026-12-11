@@ -299,10 +299,10 @@ jobs:
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
           RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
           RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version && '1' || '' }}
-          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version && '1' || '' }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
+          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version }}
           RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
-          RELEASE_REQUIRE_GPG_SIGN: ${{ inputs.require_gpg_sign && '1' || '' }}
+          RELEASE_REQUIRE_GPG_SIGN: ${{ inputs.require_gpg_sign }}
           RELEASE_REGISTRY_URL: ${{ inputs.registry_url }}
           RELEASE_REGISTRY_ORG_ID: ${{ inputs.registry_org_id }}
           RELEASE_REGISTRY_PACKAGE_NAME: ${{ inputs.registry_package_name }}
@@ -346,7 +346,7 @@ jobs:
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
           RELEASE_PLATFORMS: ${{ needs.tag.outputs.platforms }}
           RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version && '1' || '' }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
           CHECKSUMS_FILE: ${{ needs.tag.outputs.checksums_file }}
           MODULE_DIRECTORY: ${{ inputs.working_directory }}
         run: |

@@ -214,3 +214,72 @@ func TestRegistryConfigLoading(t *testing.T) {
 		t.Fatalf("Registry.TrustSignature = %q, want empty", cfg.Registry.TrustSignature)
 	}
 }
+
+func TestBooleanReleaseEnvStrings(t *testing.T) {
+	t.Setenv("BINARY", "widget")
+	t.Setenv("RELEASE_BINS", "")
+	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
+
+	cases := []struct {
+		name   string
+		envVar string
+		read   func(releaseconfig.Config) bool
+	}{
+		{
+			name:   "RELEASE_ARCHIVE_INCLUDE_VERSION",
+			envVar: "RELEASE_ARCHIVE_INCLUDE_VERSION",
+			read: func(cfg releaseconfig.Config) bool {
+				return cfg.ArchiveIncludeVersion
+			},
+		},
+		{
+			name:   "RELEASE_BINARY_INCLUDE_VERSION",
+			envVar: "RELEASE_BINARY_INCLUDE_VERSION",
+			read: func(cfg releaseconfig.Config) bool {
+				return cfg.BinaryIncludeVersion
+			},
+		},
+		{
+			name:   "RELEASE_REQUIRE_GPG_SIGN",
+			envVar: "RELEASE_REQUIRE_GPG_SIGN",
+			read: func(cfg releaseconfig.Config) bool {
+				return cfg.RequireGPGSign
+			},
+		},
+		{
+			name:   "REQUIRE_DARWIN_CODESIGN",
+			envVar: "REQUIRE_DARWIN_CODESIGN",
+			read: func(cfg releaseconfig.Config) bool {
+				return cfg.RequireDarwinCodesign
+			},
+		},
+	}
+
+	values := []struct {
+		raw  string
+		want bool
+	}{
+		{raw: "true", want: true},
+		{raw: "false", want: false},
+	}
+
+	for _, testCase := range cases {
+		for _, valueCase := range values {
+			t.Run(
+				testCase.name+"/"+valueCase.raw,
+				func(t *testing.T) {
+					t.Setenv(testCase.envVar, valueCase.raw)
+
+					cfg, err := releaseconfig.Load(gitRevision, defaultPlatforms)
+					if err != nil {
+						t.Fatalf("releaseconfig.Load() error = %v", err)
+					}
+
+					if got := testCase.read(cfg); got != valueCase.want {
+						t.Fatalf("%s = %t, want %t", testCase.envVar, got, valueCase.want)
+					}
+				},
+			)
+		}
+	}
+}
