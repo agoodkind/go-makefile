@@ -137,8 +137,8 @@ type IncompleteError struct {
 //
 // Observed lint diagnostics remain separate for baseline comparison.
 //
-// For example, Status 1 formats as
-// `"The staticcheck-extra analysis did not complete (exit status 1)."`.
+// For example, Status 1 with empty PackageErrors and ToolErrors formats as
+// "The staticcheck-extra analysis did not complete (exit status 1).".
 func (failure *IncompleteError) Error() string {
 	return strings.Join(failure.Result.FailureLines(), "\n")
 }

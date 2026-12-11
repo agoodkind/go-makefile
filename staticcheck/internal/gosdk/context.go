@@ -22,8 +22,9 @@ var ErrUnavailable = errors.New(
 // BuildContext uses the embedded SDK when that SDK contains the standard
 // library. It runs go env GOROOT when it needs to locate the installed SDK.
 //
-// For example, when the binary embeds an empty GOROOT and "go env GOROOT"
-// reports "/usr/local/go", BuildContext returns a [build.Context] using
+// For example, when the binary embeds an empty GOROOT, "go env GOROOT"
+// succeeds and reports "/usr/local/go", and "/usr/local/go" contains the
+// standard library, BuildContext returns a [build.Context] using
 // "/usr/local/go".
 func BuildContext() (build.Context, error) {
 	return Resolve(build.Default, installedGoRoot)
@@ -35,9 +36,10 @@ func BuildContext() (build.Context, error) {
 // load the standard library from that GOROOT. The callback can select an
 // installation independently of the one embedded by the compiler.
 //
-// For example, with GOROOT empty and lookupRoot returning "/usr/local/go",
-// Resolve verifies standard library packages there and returns a context with
-// GOROOT set to "/usr/local/go".
+// For example, with GOROOT empty, lookupRoot returning "/usr/local/go"
+// without error, and "/usr/local/go" containing the standard library, Resolve
+// verifies standard library packages there and returns a context with GOROOT
+// set to "/usr/local/go".
 func Resolve(
 	buildContext build.Context,
 	lookupRoot func() (string, error),

@@ -15,8 +15,9 @@ import (
 // The gate saves extracted findings before applying the scope. BASELINE
 // controls whether it compares the selected findings with saved findings.
 //
-// For example, when the only diagnostic points to a file outside "cmd/app.go",
-// ScopedGate retains 0 findings and returns true, nil.
+// For example, when extract and write succeed, rangesFile is empty,
+// files selects "cmd/app.go", and the only diagnostic points outside
+// "cmd/app.go", ScopedGate retains 0 findings and returns true, nil.
 func ScopedGate(
 	name string,
 	rawPath string,

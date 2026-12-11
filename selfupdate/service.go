@@ -185,8 +185,10 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 //
 // It renders the unit and invokes systemctl to enable or restart the service.
 //
-// For example, setting Unit to "widget.service" and Restart to "on-failure"
-// writes the unit file, reloads systemd, and enables restart after failures.
+// For example, when the unit changes and file writes and systemctl succeed,
+// setting Unit to "widget.service", ProgramPath to "/usr/local/bin/widget",
+// UnitPath to "/tmp/widget.service", and Restart to "on-failure" writes the
+// unit file, reloads systemd, and enables restart after failures.
 func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 	slog.Info(
 		"install systemd user service",
