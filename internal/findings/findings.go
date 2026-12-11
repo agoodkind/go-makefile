@@ -79,8 +79,8 @@ func Key(line, pwd, cwd string) string {
 // It identifies the first line and column location and returns false when the
 // finding lacks one.
 //
-//	path, ok := FindingPath("main.go:5:1: note")
-//	fmt.Println(path, ok) // main.go true
+// For example, "main.go:5:1: note" returns "main.go", true, while "plain note"
+// returns "", false.
 func FindingPath(line string) (string, bool) {
 	location := locationPattern.FindStringIndex(line)
 	if location == nil {
@@ -95,9 +95,8 @@ func FindingPath(line string) (string, bool) {
 // It skips blank rows and comments. It removes the metadata suffix for the
 // supplied label and normalizes the remaining finding.
 //
-//	raw := "main.go:5:1: note\t# gocyclo: accepted"
-//	line, ok := Baseline(raw, "gocyclo", "", "")
-//	fmt.Println(line, ok) // main.go:5:1: note true
+// For example, `"main.go:5:1: note\t# gocyclo: accepted"` with label "gocyclo"
+// returns "main.go:5:1: note", true.
 func Baseline(line, label, pwd, cwd string) (string, bool) {
 	if blankPattern.MatchString(line) || strings.HasPrefix(line, "#") {
 		return "", false
@@ -116,9 +115,8 @@ func Baseline(line, label, pwd, cwd string) (string, bool) {
 //
 // It reads saved keys exactly as supplied and preserves the finding order.
 //
-//	line := "pkg/source.go:1:1: finding"
-//	savedKeys := map[string]struct{}{Key(line, "", ""): {}}
-//	fmt.Println(Map([]string{line}, savedKeys, "", "")[0]) // Prints line.
+// For example, when savedKeys contains the key for "pkg/source.go:1:1: finding",
+// Map retains that line and drops lines with keys absent from savedKeys.
 func Map(lines []string, savedKeys map[string]struct{}, pwd, cwd string) []string {
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -135,8 +133,10 @@ func Map(lines []string, savedKeys map[string]struct{}, pwd, cwd string) []strin
 // It uses a separate indented message line when the finding includes a source
 // location. The returned string ends with a newline.
 //
-//	text := Print("main.go:5:1: note", "", "")
-//	fmt.Printf("%q", text) // "  main.go:5:1\n    note\n"
+// For example, "main.go:5:1: note" renders as:
+//
+//	  main.go:5:1
+//	    note
 func Print(line, pwd, cwd string) string {
 	out := NormalizePath(line, pwd, cwd)
 	location := locationPattern.FindStringIndex(out)
@@ -170,9 +170,8 @@ const diffRangeCountGroup = 2
 // It ignores deleted files and zero-length hunks. A hunk without an explicit
 // count covers one line.
 //
-//	diff := []string{"+++ b/main.go", "@@ -4 +4,2 @@"}
-//	span := Ranges(diff)[0]
-//	fmt.Println(span.File, span.Start, span.End) // main.go 4 5
+// For example, `"+++ b/main.go"` followed by `"@@ -4 +4,2 @@"` produces one
+// Range for "main.go" covering lines 4 through 5.
 func Ranges(lines []string) []Range {
 	ranges := make([]Range, 0, len(lines))
 	currentFile := ""
@@ -241,9 +240,8 @@ func parseDiffFile(line string) string {
 //
 // It reads the file and line from each finding and preserves input order.
 //
-//	lines := []string{"main.go:5:1: inside", "main.go:10:1: outside"}
-//	ranges := []Range{{File: "main.go", Start: 4, End: 6}}
-//	fmt.Println(LineFilter(lines, ranges)) // [main.go:5:1: inside]
+// For example, filtering "main.go:5:1: inside" and "main.go:10:1: outside"
+// against lines 4 through 6 of "main.go" keeps only "main.go:5:1: inside".
 func LineFilter(lines []string, ranges []Range) []string {
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {

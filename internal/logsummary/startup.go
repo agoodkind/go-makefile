@@ -13,7 +13,7 @@ const (
 //
 // Capability probes write machine-readable output without log setup.
 //
-//	RunCLI(func() bool { return true }, setupLogging, func() int { return 7 })
+//	RunCLI(func() bool { return true }, func() {}, func() int { return 7 })
 //	// Result: 7. RunCLI skips setupLogging during the probe.
 func RunCLI(
 	capabilityProbe func() bool,

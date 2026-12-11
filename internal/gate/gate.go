@@ -27,8 +27,9 @@ var affirmativeConfirmValues = map[string]struct{}{
 //
 // It accepts the affirmative values supported by the command.
 //
-//	fmt.Println(ConfirmAccepted("yes")) // true
-//	fmt.Println(ConfirmAccepted("no"))  // false
+// Examples:
+//   - "yes" and "Y" return true.
+//   - "no" and "" return false.
 func ConfirmAccepted(confirmValue string) bool {
 	_, ok := affirmativeConfirmValues[confirmValue]
 

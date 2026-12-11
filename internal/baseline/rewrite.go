@@ -35,8 +35,8 @@ var errUnknownMode = errors.New("unknown baseline update mode")
 //
 // It accepts supported aliases and returns an error for unknown values.
 //
-//	mode, err := ParseMode("sync")
-//	fmt.Println(err == nil && mode == ModeSync) // true
+// For example, "sync" returns ModeSync, nil, while "unknown" returns an error
+// wrapping errUnknownMode.
 func ParseMode(value string) (Mode, error) {
 	if mode, ok := modeByName[value]; ok {
 		return mode, nil
@@ -94,10 +94,9 @@ type RewriteInput struct {
 // It preserves insertion order, first-added metadata, and rows outside the
 // update scope. The caller adds the generated header.
 //
-//	lines, err := RewriteBody(input)
-//	if err == nil {
-//		fmt.Print(RenderFile("Lint", input.Now, lines))
-//	}
+// For example, ModeSync with finding "main.go:3:1: unused", label
+// "golangci-lint", and timestamp "2026-12-10T00:00:00Z" returns one row with
+// `# golangci-lint:first_added=2026-12-10T00:00:00Z last_seen=2026-12-10T00:00:00Z`.
 func RewriteBody(input RewriteInput) ([]string, error) {
 	scopeRegexp, err := compileFilter(input.ScopePattern)
 	if err != nil {
@@ -208,8 +207,10 @@ func previousRows(lines []string, label string) ([]string, map[string]previousRo
 //
 // It writes the generated timestamp first and appends the supplied rows.
 //
-//	body := RenderFile("Lint", "2026-12-09T00:00:00Z", nil)
-//	fmt.Print(body) // # Lint: generated_at=2026-12-09T00:00:00Z
+// For example, title "Lint" and timestamp "2026-12-09T00:00:00Z" with 0 rows
+// produces:
+//
+//	# Lint: generated_at=2026-12-09T00:00:00Z
 func RenderFile(title, now string, body []string) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "# %s: generated_at=%s\n", title, now)

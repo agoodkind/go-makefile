@@ -74,11 +74,8 @@ var (
 //
 // Each entry needs a key and a value separated by an equals sign.
 //
-//	environment, err := ParseEnvironmentPairs([]string{"LOG_LEVEL=info"})
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(environment[0].Value) // info
+// For example, `"LOG_LEVEL=info"` parses to EnvironmentPair with Name
+// "LOG_LEVEL" and Value "info", while `"INVALID"` returns an error.
 func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 	pairs := make([]EnvironmentPair, 0, len(entries))
 	for _, entry := range entries {
@@ -98,11 +95,12 @@ func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 //
 // It renders the property list and loads the service with launchctl.
 //
-//	options.LogPath = "/Users/alex/Library/Logs/widget.log"
-//	if err := InstallLaunchdService(options); err != nil {
-//	    return err
-//	}
-//	// Effect: launchd sends stdout and stderr to widget.log.
+// For example, when the plist changes or the service is not loaded and file
+// writes and launchctl succeed, setting Label to "com.example.widget",
+// ProgramPath to "/usr/local/bin/widget", PlistPath to
+// "/Users/alex/Library/LaunchAgents/com.example.widget.plist", and LogPath to
+// "/Users/alex/Library/Logs/widget.log" writes the plist, bootstraps it with
+// launchctl, and routes stdout and stderr to that log file.
 func InstallLaunchdService(options LaunchdServiceOptions) error {
 	slog.Info(
 		"install launchd service",
@@ -190,11 +188,10 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 //
 // It renders the unit and invokes systemctl to enable or restart the service.
 //
-//	options.Restart = "on-failure"
-//	if err := InstallSystemdUserService(options); err != nil {
-//	    return err
-//	}
-//	// Effect: systemd restarts the user service after a failure.
+// For example, when the unit changes and file writes and systemctl succeed,
+// setting Unit to "widget.service", ProgramPath to "/usr/local/bin/widget",
+// UnitPath to "/tmp/widget.service", and Restart to "on-failure" writes the
+// unit file, reloads systemd, and enables restart after failures.
 func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 	slog.Info(
 		"install systemd user service",
@@ -271,12 +268,15 @@ func InstallSystemdUserService(options SystemdUserServiceOptions) error {
 // It represents the executable, arguments, and environment supplied by the
 // caller.
 //
-//	options.Label = "com.example.widget"
-//	plist, err := RenderLaunchdPlist(options)
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(strings.Contains(plist, "<string>com.example.widget</string>")) // true
+// For example, Label "com.example.widget" and ProgramPath
+// "/usr/local/bin/widget" render a plist containing:
+//
+//	<key>Label</key>
+//	<string>com.example.widget</string>
+//	<key>ProgramArguments</key>
+//	<array>
+//	    <string>/usr/local/bin/widget</string>
+//	</array>
 func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err
@@ -320,13 +320,11 @@ func RenderLaunchdPlist(options LaunchdServiceOptions) (string, error) {
 // It represents the executable, arguments, and environment supplied by the
 // caller.
 //
-//	options.ProgramPath = "/usr/local/bin/widget"
-//	options.Arguments = nil
-//	unit, err := RenderSystemdUserUnit(options)
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(strings.Contains(unit, "ExecStart=/usr/local/bin/widget")) // true
+// For example, Unit "widget.service" and ProgramPath "/usr/local/bin/widget"
+// render a unit file containing:
+//
+//	[Service]
+//	ExecStart=/usr/local/bin/widget
 func RenderSystemdUserUnit(options SystemdUserServiceOptions) (string, error) {
 	if err := validateEnvironmentPairs(options.Environment); err != nil {
 		return "", err

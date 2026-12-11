@@ -16,12 +16,8 @@ const errorExpressionMarker = "do not define dynamic errors, use wrapped static 
 //
 // Source whitespace does not affect the key; literal contents remain exact.
 //
-// Concatenated string literals produce the same key as one literal.
-//
-//	prefix := "do not define dynamic errors, use wrapped static errors instead: "
-//	split := prefix + `"fmt.Errorf(\"disk \" + \"full\")" (err113)`
-//	joined := prefix + `"fmt.Errorf(\"disk full\")" (err113)`
-//	ErrorExpressionKey(split) == ErrorExpressionKey(joined)
+// For example, `fmt.Errorf("disk " + "full")` and `fmt.Errorf("disk full")`
+// produce the same normalized key in an `(err113)` diagnostic.
 func ErrorExpressionKey(diagnostic string) string {
 	if !strings.HasSuffix(diagnostic, " (err113)") {
 		return diagnostic

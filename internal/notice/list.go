@@ -24,12 +24,8 @@ const goListFileTemplate = `{{$dir := .Dir}}` +
 // Historical capture compares every selected file with the current platform.
 // Cross compilation disables cgo unless the caller supplies GO_MK_CC.
 //
-// A Linux source listing maps a selected file to its package directory.
-//
-//	files, err := Files(".", "linux", "amd64", os.Environ())
-//	if err == nil {
-//	    fmt.Println(files["cmd/widget/main_linux.go"]) // cmd/widget
-//	}
+// For example, listing "." for "linux" and "amd64" maps
+// "cmd/widget/main_linux.go" to its package directory "cmd/widget".
 func Files(
 	root string,
 	goos string,

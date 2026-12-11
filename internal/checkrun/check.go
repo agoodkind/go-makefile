@@ -20,7 +20,8 @@ type Check struct {
 // Run enables gate collection during execution and chooses terminal or
 // streamed output.
 //
-//	Run("lint", nil, &collecting, stdout) // Result: 0 for an empty check list.
+// For example, passing title "lint" with zero checks returns 0 and resets
+// collecting to false before returning.
 func Run(
 	title string,
 	checks []Check,
@@ -40,7 +41,8 @@ func Run(
 //
 // Findings and the verdict follow the status rows in report.Render order.
 //
-//	Stream("lint", nil, stdout) // Output: All checks passed.
+// For example, streaming title "lint" with zero checks writes "All checks
+// passed." and returns 0.
 func Stream(
 	title string,
 	checks []Check,
@@ -71,7 +73,8 @@ func Stream(
 // The return value contains the last nonzero status. The callback must not
 // be nil.
 //
-//	Execute(checks, onDone) // Result: 2 when the checks return 1, 2, and 0.
+// For example, running three checks that exit with 1, 2, and 0 invokes onDone
+// for each check and returns 2.
 func Execute(
 	checks []Check,
 	onDone func(int, report.StepResult),

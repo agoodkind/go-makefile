@@ -49,9 +49,8 @@ func exitStatus(result report.StepResult) int {
 //
 // The report includes any findings before the command exits.
 //
-//	step := report.StepResult{Name: "vet", Status: report.StatusOK}
-//	PrintStep("go-mk vet", step, stdout)
-//	// Output: the report lists vet as ok and ends with All checks passed.
+// For example, printing title "go-mk vet" with StatusOK for "vet" writes the
+// rendered report ending in "All checks passed." and returns 0.
 func PrintStep(
 	title string,
 	result report.StepResult,

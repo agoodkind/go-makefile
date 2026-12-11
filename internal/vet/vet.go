@@ -26,12 +26,8 @@ type Result struct {
 // The first failure stops the run. Go vet can print diagnostics in JSON and
 // exit with status zero. Run returns status one when it finds a diagnostic.
 //
-// This example prints a message when vet reports a source violation.
-//
-//	result := Run(commands, capture)
-//	if result.Violation {
-//	    fmt.Println("Fix the vet findings.")
-//	}
+// For example, when go vet writes one JSON diagnostic and exits 0, Run sets
+// Violation to true and returns Status 1.
 func Run(
 	commands func() ([][]string, error),
 	capture func([]string) ([]byte, []byte, error),

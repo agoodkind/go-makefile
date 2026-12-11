@@ -39,10 +39,8 @@ func CGOEnabledValue() string {
 //
 // A binary can require CGO independently of the build environment.
 //
-// This binary enables CGO regardless of the release environment.
-//
-//	binary := Binary{CGO: true}
-//	fmt.Println(binary.CGOEnabled()) // true
+// For example, a Binary with CGO set to true returns true even when
+// CGO_ENABLED is "0".
 func (binary Binary) CGOEnabled() bool {
 	return binary.CGO || CGOEnabledValue() != "0"
 }
@@ -52,11 +50,8 @@ func (binary Binary) CGOEnabled() bool {
 // Intel Mac dependencies that require CGO produce a warning. Dependencies that
 // require CGO on other platforms cause the check to fail.
 //
-// Stop the build when a required dependency cannot work without CGO.
-//
-//	if err := cfg.CheckCGO(requiringPackages, writeWarning); err != nil {
-//	    return err
-//	}
+// For example, when a binary targeting "linux/amd64" imports a cgo package,
+// CheckCGO returns an error instead of writing a warning.
 func (cfg Config) CheckCGO(
 	requiringPackages func(mainPkg, goos, goarch string) ([]string, error),
 	writeWarning func(string),

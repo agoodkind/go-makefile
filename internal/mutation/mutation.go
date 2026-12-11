@@ -60,12 +60,10 @@ type Summary struct {
 //
 // It counts timed-out mutants using the per-file lists in the report.
 //
-//	data := []byte(`{"files":[{"mutations":[{"status":"TIMED OUT"}]}]}`)
-//	received, err := ParseReport(data)
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Println(received.MutantsTimedOut) // 1
+// For example, a JSON report containing one file with one "TIMED OUT" mutant
+// returns MutantsTimedOut equal to 1:
+//
+//	{"files":[{"mutations":[{"status":"TIMED OUT"}]}]}
 func ParseReport(data []byte) (Report, error) {
 	var report Report
 	if err := json.Unmarshal(data, &report); err != nil {
@@ -102,11 +100,8 @@ func ParseReport(data []byte) (Report, error) {
 //
 // It preserves report order and totals the package counts.
 //
-//	reports := []PackageReport{
-//	    {Package: "one", Report: Report{MutantsKilled: 2}},
-//	    {Package: "two", Report: Report{MutantsKilled: 3}},
-//	}
-//	fmt.Println(Summarize(reports).Killed) // 5
+// For example, combining package "one" (2 killed) and package "two" (3 killed)
+// returns a Summary with Killed equal to 5.
 func Summarize(reports []PackageReport) Summary {
 	summary := Summary{
 		Packages:   reports,
@@ -134,9 +129,9 @@ func Summarize(reports []PackageReport) Summary {
 // It returns false for the validity result when the run has zero covered
 // mutants.
 //
-//	summary := Summary{Killed: 3, Lived: 1}
-//	score, valid := summary.Score()
-//	fmt.Println(score, valid) // 75 true
+// Examples:
+//   - Killed 3 and Lived 1 returns 75, true.
+//   - Killed 0 and Lived 0 returns 0, false.
 func (summary Summary) Score() (float64, bool) {
 	return score(summary.Killed, summary.Lived)
 }
@@ -155,8 +150,8 @@ func score(killed, lived int) (float64, bool) {
 // A zero or negative threshold always passes. A positive threshold requires a
 // defined score.
 //
-//	summary := Summary{Killed: 3, Lived: 1}
-//	fmt.Println(summary.MeetsMinimum(80)) // false
+// For example, a summary with Killed 3 and Lived 1 (75%) returns false for
+// minimum 80 and true for minimum 75.
 func (summary Summary) MeetsMinimum(minimum float64) bool {
 	if minimum <= 0 {
 		return true
@@ -172,8 +167,8 @@ func (summary Summary) MeetsMinimum(minimum float64) bool {
 // The table includes one row per package, a total row, and the threshold
 // result.
 //
-//	text := RenderMarkdown(Summary{Killed: 3, Lived: 1}, 80)
-//	fmt.Println(strings.Contains(text, "The run is below the minimum score of 80.00%.")) // true
+// For example, a summary with Killed 3 and Lived 1 (75%) against minimum 80
+// appends "The run is below the minimum score of 80.00%." below the table.
 func RenderMarkdown(summary Summary, minimum float64) string {
 	var builder strings.Builder
 	builder.WriteString("## Mutation test summary\n\n")

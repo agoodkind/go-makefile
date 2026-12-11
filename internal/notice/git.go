@@ -16,12 +16,8 @@ var errMissingGitOperation = errors.New("notice history requires a Git operation
 // A successful checkout initializes the exact submodule revisions
 // recorded in that commit.
 //
-// Stop historical source preparation if checkout or submodule setup fails.
-//
-//	args := []string{"checkout", "--detach", revision}
-//	if err := HistoryGit(ctx, directory, args); err != nil {
-//	    return err
-//	}
+// For example, passing directory "/tmp/history" with args "checkout",
+// "--detach", and "a1b2c3d" checks out that commit and updates its submodules.
 func HistoryGit(ctx context.Context, directory string, args []string) error {
 	if len(args) == 0 {
 		return errMissingGitOperation

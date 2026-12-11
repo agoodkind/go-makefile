@@ -38,10 +38,9 @@ type settings struct {
 // Each operation retains its tool, capture, or file-write responsibility.
 // The constructor does not execute an operation.
 //
-// This caller returns the notice command's exit status.
-//
-//	runner := New(git, tools, analyzer, format, golangci, staticcheck, write)
-//	return runner.RunDefault("", baselines, ci, golangciExclude, staticcheckExclude)
+// For example, wiring the CLI tool callbacks through New constructs a Runner;
+// calling RunDefault on it with gate "staticcheck-extra" and ciRun false runs
+// only matching notices.
 func New(
 	git history.GitOutput,
 	tools func() error,
@@ -67,9 +66,8 @@ func New(
 // A gate selects only matching automatic notices. A full pass also announces
 // changes and records the highest notice number.
 //
-// The notice command can pass its exit status to the process entry point.
-//
-//	return runner.RunDefault("", baselines, ci, golangciExclude, staticcheckExclude)
+// For example, calling RunDefault with gate "" and ciRun false processes every
+// pending notice and returns exit status 0 on success.
 func (runner *Runner) RunDefault(
 	gate string,
 	baselines []string,
@@ -94,12 +92,9 @@ func (runner *Runner) RunDefault(
 // The returned component contains only findings eligible before introduced.
 // A nonzero status leaves the caller's collector unchanged.
 //
-// Append the component after successful planning.
-//
-//	component, status := runner.PlanGolangciDefault(gate, rule, introduced, exclude)
-//	if status == 0 {
-//	    components = append(components, component)
-//	}
+// For example, when planning succeeds, gate "golangci" with rule "revive"
+// before "2026-05-25T19:38:46-07:00" returns status 0 and a Component of
+// matching rows.
 func (runner *Runner) PlanGolangciDefault(
 	gate string,
 	rule string,
@@ -121,12 +116,8 @@ func (runner *Runner) PlanGolangciDefault(
 // The returned component contains only findings eligible before introduced.
 // A nonzero status leaves the caller's collector unchanged.
 //
-// Append the component after successful planning.
-//
-//	component, status := runner.PlanStaticcheckDefault(gate, rule, introduced, exclude)
-//	if status == 0 {
-//	    components = append(components, component)
-//	}
+// For example, planning gate "staticcheck-extra" with pattern "doc_structure:"
+// returns status 0 and a Component containing only pre-cutoff findings.
 func (runner *Runner) PlanStaticcheckDefault(
 	gate string,
 	rule string,

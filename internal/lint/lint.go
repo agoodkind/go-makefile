@@ -54,8 +54,8 @@ func StaticcheckFlagsText() string {
 // It splits the supplied comma-separated patterns, drops empty fields, and
 // joins the result as a regular expression alternation.
 //
-//	pattern := ExcludePattern("vendor,generated", "third_party")
-//	fmt.Println(pattern) // vendor|generated|third_party
+// For example, defaultPatterns "vendor,generated" and extraPatterns
+// "third_party" produce "vendor|generated|third_party".
 func ExcludePattern(defaultPatterns, extraPatterns string) string {
 	combined := defaultPatterns + "," + extraPatterns
 	fields := make([]string, 0)
@@ -90,8 +90,8 @@ var staticcheckTestFileFlags = map[string]struct{}{
 // It removes the test-file exclusion when an enabled analyzer reports
 // findings in tests. Other entries retain their order.
 //
-//	defaults := "vendor,_test\\.go:"
-//	fmt.Println(StaticcheckDefaultExcludePaths(defaults, "-testassert")) // vendor
+// For example, defaultPatterns `vendor,_test\.go:` with flags "-testassert"
+// drops the test exclusion and returns "vendor".
 func StaticcheckDefaultExcludePaths(defaultPatterns, flagsText string) string {
 	if !staticcheckTestFileFlagEnabled(flagsText) {
 		return defaultPatterns
@@ -132,8 +132,8 @@ func staticcheckTestFileFlagEnabled(flagsText string) bool {
 // An explicit regular expression takes priority. Otherwise it uses the
 // supplied rule or linter to select matching findings.
 //
-//	pattern := GolangciScopePattern("", "", "errcheck")
-//	fmt.Println(regexp.MustCompile(pattern).MatchString("unhandled error (errcheck)")) // true
+// For example, linter "errcheck" with empty explicit and rule strings returns
+// `\(errcheck\)$`, matching "unhandled error (errcheck)".
 func GolangciScopePattern(explicit, rule, linter string) string {
 	if explicit != "" {
 		return explicit
@@ -159,9 +159,8 @@ func GolangciScopePattern(explicit, rule, linter string) string {
 // It parses the complexity, symbol, and location from each line. It skips
 // lines with fewer than four fields and preserves input order.
 //
-//	lines := []string{"31 app Read src.go:19:2"}
-//	fmt.Println(GocycloTransform(lines, 30)[0])
-//	// src.go:19:2: gocyclo: complexity 31 over 30 in app Read
+// For example, `"31 app Read src.go:19:2"` with threshold 30 becomes
+// `"src.go:19:2: gocyclo: complexity 31 over 30 in app Read"`.
 func GocycloTransform(lines []string, threshold int) []string {
 	out := make([]string, 0, len(lines))
 	thresholdText := strconv.Itoa(threshold)
@@ -188,8 +187,8 @@ func GocycloTransform(lines []string, threshold int) []string {
 //
 // It sorts and deduplicates the directories and prefixes each target with ./.
 //
-//	files := []string{"cmd/main.go", "cmd/run.go", "internal/parse.go"}
-//	fmt.Println(ScopedPackagesFromFiles(files)) // [./cmd ./internal]
+// For example, "cmd/main.go", "cmd/run.go", and "internal/parse.go" return
+// "./cmd" and "./internal".
 func ScopedPackagesFromFiles(files []string) []string {
 	seen := make(map[string]struct{}, len(files))
 	for _, file := range files {
@@ -216,8 +215,8 @@ func ScopedPackagesFromFiles(files []string) []string {
 // It matches each exact file path followed by a colon and preserves input
 // order.
 //
-//	lines := []string{"main.go:5:1: note", "main_test.go:9:1: note"}
-//	fmt.Println(FilterScopedFindings(lines, []string{"main.go"})) // [main.go:5:1: note]
+// For example, scoping "main.go:5:1: note" and "main_test.go:9:1: note" to
+// "main.go" returns only "main.go:5:1: note".
 func FilterScopedFindings(lines, files []string) []string {
 	keep := make([]string, 0)
 
@@ -250,8 +249,8 @@ var makeErrorLine = regexp.MustCompile(`^make(\[[0-9]+\])?: \*\*\* \[[^]]+\] Err
 //
 // It leaves the original lint diagnostics in their input order.
 //
-//	output := []string{"main.go:5:1: note", "make[1]: *** [lint] Error 1"}
-//	fmt.Println(FilterMakeErrorLines(output)) // [main.go:5:1: note]
+// For example, given "main.go:5:1: note" and "make[1]: *** [lint] Error 1",
+// FilterMakeErrorLines returns only "main.go:5:1: note".
 func FilterMakeErrorLines(lines []string) []string {
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -269,8 +268,8 @@ func FilterMakeErrorLines(lines []string) []string {
 //
 // It preserves the order in which the gates first failed.
 //
-//	names := []string{"vet", "lint-format", "vet", ""}
-//	fmt.Println(DedupeFailedGates(names)) // [vet lint-format]
+// For example, passing "vet", "lint-format", "vet", and "" returns "vet"
+// followed by "lint-format".
 func DedupeFailedGates(names []string) []string {
 	seen := make(map[string]struct{}, len(names))
 

@@ -134,13 +134,10 @@ type ApplyResult struct {
 //
 // It records the latest allowed release in the updater state.
 //
-//	result, err := Check(ctx, options)
-//	if err != nil {
-//	    return err
-//	}
-//	if result.UpdateAvailable {
-//	    fmt.Println(result.LatestTag)
-//	}
+// For example, when CurrentVersion is "v1.2.0", CurrentDirty is false, the
+// latest release is "v1.3.0", and release lookup, archive selection, and
+// state saving succeed, Check records the state file and returns
+// UpdateAvailable true with LatestTag "v1.3.0".
 func Check(ctx context.Context, options Options) (CheckResult, error) {
 	resolvedOptions := resolveOptions(options)
 	cfg := resolvedOptions.Config
@@ -195,14 +192,9 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 //
 // It stages and verifies a candidate before replacing the installed binary.
 //
-//	options.DryRun = true
-//	result, err := Apply(ctx, options)
-//	if err != nil {
-//	    return err
-//	}
-//	if result.LaunchCheckSkipped {
-//	    fmt.Println("candidate verified without launching it")
-//	}
+// For example, with DryRun set to true and release lookup, download,
+// verification, and temporary staging successful, Apply leaves the install
+// directory unchanged and returns LaunchCheckSkipped true.
 func Apply(ctx context.Context, options Options) (ApplyResult, error) {
 	results, err := ApplyAll(ctx, []Options{options})
 

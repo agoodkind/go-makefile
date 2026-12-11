@@ -33,10 +33,8 @@ type Result struct {
 // The driver prints package errors, then analyzer errors, then located
 // diagnostics. An incomplete run can report findings from successful analyzers.
 //
-// A partial run retains both kinds of output:
-//
-//	result := Parse(1, []string{"check: analyzer stopped", "widget.go:3:1: other: use a constant"})
-//	fmt.Println(len(result.Findings), len(result.ToolErrors)) // 1 1
+// For example, exit status 1 with `"check: analyzer stopped"` and
+// `"widget.go:3:1: other: use a constant"` returns 1 ToolError and 1 Finding.
 func Parse(status int, lines []string) Result {
 	result := Result{Status: status, Findings: nil, PackageErrors: nil, ToolErrors: nil}
 	if result.Complete() {
@@ -106,10 +104,8 @@ func (result Result) Complete() bool {
 //
 // Compiler and package-loading errors remain separate from analyzer failures.
 //
-// A caller can print the reason an analysis failed:
-//
-//	result := Result{Status: 1, ToolErrors: []string{"analyzer stopped"}}
-//	fmt.Println(result.FailureLines()[2]) // analyzer stopped
+// For example, Status 1 with ToolErrors `"analyzer stopped"` returns the header
+// line, `"Analyzer or tool errors:"`, and `"analyzer stopped"`.
 func (result Result) FailureLines() []string {
 	if result.Complete() {
 		return nil
@@ -141,10 +137,8 @@ type IncompleteError struct {
 //
 // Observed lint diagnostics remain separate for baseline comparison.
 //
-// A caller can report the capture error with:
-//
-//	failure := &IncompleteError{Result: Result{Status: 1}}
-//	fmt.Println(failure.Error()) // The staticcheck-extra analysis did not complete (exit status 1).
+// For example, Status 1 with empty PackageErrors and ToolErrors formats as
+// "The staticcheck-extra analysis did not complete (exit status 1).".
 func (failure *IncompleteError) Error() string {
 	return strings.Join(failure.Result.FailureLines(), "\n")
 }

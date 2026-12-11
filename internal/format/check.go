@@ -24,14 +24,9 @@ type Verification struct {
 // and multiline formatting modify temporary copies; original bytes must remain
 // equal to the captured input before a file can pass.
 //
-// For example, print each path that still needs formatting:
-//
-//	result, err := Verify(command, output, resolve, selectAnalyzer, capture)
-//	if err == nil {
-//	    for _, file := range result.Changed {
-//	        fmt.Println(file)
-//	    }
-//	}
+// For example, when "cmd/app/main.go" differs after multiline formatting,
+// Verify returns "cmd/app/main.go" in Verification.Changed without modifying
+// the file on disk.
 func Verify(
 	command Command,
 	output string,

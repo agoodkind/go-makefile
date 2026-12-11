@@ -52,12 +52,10 @@ type InstallReleaseBinaryResult struct {
 // It resolves the requested release, verifies its archive, and returns the
 // installed path.
 //
-//	options.Version = "v1.2.3"
-//	result, err := InstallReleaseBinary(ctx, options)
-//	if err != nil {
-//	    return err
-//	}
-//	fmt.Printf("installed %s at %s\n", result.Tag, result.InstallPath)
+// For example, requesting Version "v1.2.3" for binary "widget" with a
+// non-empty Repo into "/usr/local/bin" when release resolution, asset
+// selection, verification, extraction, and installation succeed returns
+// InstallPath "/usr/local/bin/widget".
 func InstallReleaseBinary(
 	ctx context.Context,
 	installOptions InstallReleaseBinaryOptions,
@@ -154,14 +152,10 @@ type InstallSymlink struct {
 // It stages and verifies every binary before replacing any installed file.
 // All installation options must use the same repository.
 //
-//	options.Channel = ReleaseChannelStable
-//	results, err := InstallReleaseBinaries(ctx, options)
-//	if err != nil {
-//	    return err
-//	}
-//	for _, result := range results {
-//	    fmt.Println(result.InstallPath)
-//	}
+// For example, when repository options and BinDir are valid, both "widget"
+// and "widgetd" have matching platform archives in one repository on
+// ReleaseChannelStable, and downloads, verification, and installation succeed,
+// InstallReleaseBinaries returns two results under "/usr/local/bin".
 func InstallReleaseBinaries(
 	ctx context.Context,
 	installOptions InstallReleaseBinariesOptions,

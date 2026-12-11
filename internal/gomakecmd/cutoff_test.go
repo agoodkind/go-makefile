@@ -409,6 +409,89 @@ func TestDocStructureNoticeRejectsChangedAndNewComments(t *testing.T) {
 	}
 }
 
+func TestDocStructureNotice24BaselinesHistoricalMirroredCall(t *testing.T) {
+	t.Parallel()
+
+	consumerDir := newConsumerRepositoryWithNotice(t, "24")
+	historical := strings.Join(
+		[]string{
+			"package widget",
+			"",
+			"// Historical runs work.",
+			"//",
+			"// It returns an error when work fails.",
+			"//",
+			"// Example:",
+			"//",
+			"//\terr := Historical(name)",
+			"//\tif err != nil {",
+			"//\t\treturn err",
+			"//\t}",
+			"func Historical(name string) error { return nil }",
+			"",
+		},
+		"\n",
+	)
+	writeConsumerFile(t, consumerDir, "widget/historical.go", historical)
+	runConsumerGit(t, consumerDir, beforeNoticeDate, "add", ".")
+	runConsumerGit(
+		t,
+		consumerDir,
+		beforeNoticeDate,
+		"commit",
+		"--quiet",
+		"--message",
+		"Add historical mirrored call comment",
+	)
+
+	later := strings.Join(
+		[]string{
+			"package widget",
+			"",
+			"// Later runs work.",
+			"//",
+			"// It returns an error when work fails.",
+			"//",
+			"// Example:",
+			"//",
+			"//\terr := Later(name)",
+			"//\tif err != nil {",
+			"//\t\treturn err",
+			"//\t}",
+			"func Later(name string) error { return nil }",
+			"",
+		},
+		"\n",
+	)
+	writeConsumerFile(t, consumerDir, "widget/later.go", later)
+	runConsumerGit(t, consumerDir, afterNoticeDate, "add", ".")
+	runConsumerGit(
+		t,
+		consumerDir,
+		afterNoticeDate,
+		"commit",
+		"--quiet",
+		"--message",
+		"Add later mirrored call comment",
+	)
+
+	output, err := runConsumerMake(
+		consumerDir,
+		"staticcheck-extra",
+		"STATICCHECK_EXTRA_FLAGS=-doc_structure",
+		"STATICCHECK_EXTRA_TEST_FLAGS=",
+	)
+	if err == nil || !strings.Contains(output, "later.go") ||
+		!strings.Contains(output, "doc_structure: use concrete values") {
+		t.Fatalf("notice 24 did not reject the later mirrored call comment: %v\n%s", err, output)
+	}
+
+	baseline := readConsumerFile(t, consumerDir, baselineFileName)
+	if !strings.Contains(baseline, "historical.go") || strings.Contains(baseline, "later.go") {
+		t.Fatalf("notice 24 must baseline only historical.go:\n%s\n%s", baseline, output)
+	}
+}
+
 func newConsumerRepositoryWithNotice(t *testing.T, noticeID string) string {
 	t.Helper()
 	consumer := newConsumerRepository(t, beforeNoticeDate)

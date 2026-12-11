@@ -36,9 +36,7 @@ var (
 //
 // Check the policy before executing a command.
 //
-//	if err := ValidateAdvisory(); err != nil {
-//	    return 1
-//	}
+//	ValidateAdvisory() == nil // Result: nil for the bundled policy.
 func ValidateAdvisory() error {
 	return advisoryError
 }

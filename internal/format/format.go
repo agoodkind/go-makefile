@@ -23,10 +23,11 @@ var (
 // Callbacks reuse the existing tool preparation and module discovery.
 // Only the selected module files receive fixes.
 //
-// The command sequence is:
-//  1. Apply whitespace fixes to the selected files.
-//  2. Run the configured Go formatters.
-//  3. Apply the supplied multiline argument formatter.
+// For example, with GOLANGCI_FMT_FILES="cmd/app/main.go", Run formats that
+// file in order:
+//  1. Run `golangci-lint run --fix` for whitespace fixes.
+//  2. Run `golangci-lint fmt` for configured Go formatters.
+//  3. Run `staticcheck-extra --format-multilineargs` on the selected files.
 func Run(
 	prepare func() error,
 	resolve func() error,

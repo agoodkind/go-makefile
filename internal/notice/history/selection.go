@@ -51,11 +51,9 @@ func (sources sourceCache) identity(finding, root string) (string, error) {
 // Ordinary notices use their original cutoff.
 // Each committed occurrence can accept only one current occurrence.
 //
-// Propagate comparison errors before writing the baseline.
-//
-//	if err := RestrictFindings(ctx, "findings.txt", cutoff, gate, rule, git, capture); err != nil {
-//	    return err
-//	}
+// For example, for gate "staticcheck-extra" and cutoff "2026-11-07T13:41:31-08:00",
+// RestrictFindings drops findings from "findings.txt" that did not exist before
+// that cutoff.
 func RestrictFindings(
 	ctx context.Context,
 	path string,
@@ -82,11 +80,8 @@ func RestrictFindings(
 // The formatter and analyzer use the workflow's actual IO operations. The
 // isolated committed copy receives the same formatting as the working tree.
 //
-// Propagate comparison errors before writing the upgrade baseline.
-//
-//	if err := RestrictUpgradeFindings(ctx, path, gate, rule, git, capture, format); err != nil {
-//	    return err
-//	}
+// For example, during an upgrade notice for "golangci", RestrictUpgradeFindings
+// formats the historical checkout and keeps only matching findings in "findings.txt".
 func RestrictUpgradeFindings(
 	ctx context.Context,
 	path string,

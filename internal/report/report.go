@@ -62,17 +62,13 @@ func (step StepResult) showsFindings() bool {
 // It returns the status table, visible findings, and verdict with a final
 // newline.
 //
-//	rep := Report{
-//	    Title: "Build",
-//	    Steps: []StepResult{{Name: "vet", Status: StatusOK}},
-//	}
-//	fmt.Print(Render(rep))
-//	// Output:
-//	// Build
-//	//
-//	//   vet  ok
-//	//
-//	//   All checks passed.
+// For example, a report titled "Build" with one passing "vet" step renders:
+//
+//	Build
+//
+//	  vet  ok
+//
+//	  All checks passed.
 func Render(rep Report) string {
 	var builder strings.Builder
 	if rep.Title != "" {
@@ -110,8 +106,7 @@ func Render(rep Report) string {
 //
 // It uses the longest name to align rows in batch and streaming reports.
 //
-//	steps := []StepResult{{Name: "vet"}, {Name: "staticcheck"}}
-//	fmt.Println(NameWidth(steps)) // 11
+// For example, steps named "vet" and "staticcheck" produce width 11.
 func NameWidth(steps []StepResult) int {
 	width := 0
 
@@ -138,8 +133,8 @@ func Row(width int, name, statusCell string) string {
 // It uses the resolved status and optional note from the step and omits the
 // trailing newline.
 //
-//	step := StepResult{Name: "vet", Status: StatusFailed, Note: "1 finding"}
-//	fmt.Printf("%q", StepRow(3, step)) // "  vet  FAILED  (1 finding)"
+// For example, width 3 with failed step "vet" and note "1 finding" produces
+// "  vet  FAILED  (1 finding)".
 func StepRow(width int, step StepResult) string {
 	return Row(width, step.Name, StatusLabel(step))
 }
@@ -147,14 +142,14 @@ func StepRow(width int, step StepResult) string {
 // FindingsBlock formats a step's visible findings.
 //
 // It separates successive detail blocks with a leading blank line. A step
-// with no visible findings returns an empty string.
+// with zero visible findings returns an empty string.
 //
-//	step := StepResult{
-//	    Name: "vet", Status: StatusFailed,
-//	    Findings: []string{"unused result"}, Remediation: "use the result",
-//	}
-//	fmt.Printf("%q", FindingsBlock(step))
-//	// Output: "\n  vet\n  unused result\n    Fix: use the result\n"
+// For example, a failed "vet" step with finding "unused result" and
+// remediation "use the result" renders:
+//
+//	  vet
+//	  unused result
+//	    Fix: use the result
 func FindingsBlock(step StepResult) string {
 	if !step.showsFindings() || len(step.Findings) == 0 {
 		return ""
@@ -207,8 +202,8 @@ func Footer(failedNames []string, advisoryCount int) string {
 //
 // It adds a parenthetical note when the step supplies one.
 //
-//	step := StepResult{Status: StatusAdvisory, Note: "2 findings"}
-//	fmt.Println(StatusLabel(step)) // ADVISORY  (2 findings)
+// For example, StatusAdvisory with note "2 findings" formats as
+// "ADVISORY  (2 findings)".
 func StatusLabel(step StepResult) string {
 	if step.Status == StatusAdvisory {
 		if step.Note == "" {

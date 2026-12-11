@@ -64,8 +64,8 @@ func newCheckModel(title string, width int, checks []Check) *checkModel {
 //
 // Bubble Tea invokes this method before processing model updates.
 //
-//	command := model.Init()
-//	command() // Result: a spinner tick message.
+// For example, starting a checkModel titled "lint" returns a non-nil tea.Cmd
+// that emits the initial spinner tick message.
 func (m *checkModel) Init() tea.Cmd {
 	return m.spinner.Tick
 }
@@ -75,9 +75,8 @@ func (m *checkModel) Init() tea.Cmd {
 //
 // Each completion message updates one row before the final message quits.
 //
-//	result := report.StepResult{Name: "vet", Status: report.StatusFailed}
-//	model.Update(gateDoneMsg{index: 0, result: result})
-//	// Effect: the first check row displays FAILED.
+// For example, sending a gateDoneMsg at index 0 with StatusFailed for "vet"
+// marks row 0 complete so View renders FAILED.
 func (m *checkModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch message := msg.(type) {
 	case gateDoneMsg:
@@ -105,8 +104,7 @@ func (m *checkModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 //
 // The view includes the title and status rows without completion findings.
 //
-//	model := newCheckModel("lint", 0, nil)
-//	model.View().Content == "lint"
+// For example, a checkModel titled "lint" with 0 steps renders Content "lint".
 func (m *checkModel) View() tea.View {
 	var builder strings.Builder
 	builder.WriteString(m.title)

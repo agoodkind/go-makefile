@@ -69,10 +69,10 @@ func readLines(path string) ([]string, error) {
 // It returns the planned file content and compares the existing keys with the
 // rewritten keys.
 //
-//	planned, err := PlanComponent(component, timestamp)
-//	if err == nil {
-//		fmt.Println(planned.Path) // The baseline file to update.
-//	}
+// For example, when component settings are valid and BaselineFile and
+// FindingsFile read and parse without error, planning
+// ".staticcheck-extra-baseline.txt" at "2026-12-10T00:00:00Z" returns a
+// PlannedWrite with updated rows and counts.
 func PlanComponent(component Component, now string) (PlannedWrite, error) {
 	mode, err := ParseMode(component.Mode)
 	if err != nil {

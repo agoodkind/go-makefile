@@ -17,11 +17,8 @@ const gateName = "lint-format"
 // Existing command operations prepare tools and render the gate result.
 // Formatter and temporary patch failures always fail the gate.
 //
-// For example, a module without Go files passes the gate:
-//
-//	RunGate(directory, ensure, tools, command, resolve, analyzer, capture,
-//	    collecting, marker, failed, failure, stdout, status)
-//	// Result: 0 after tool setup succeeds and command returns ErrNoFiles.
+// For example, when a module contains 0 Go files and command returns
+// ErrNoFiles, RunGate reports the gate passing and returns exit status 0.
 func RunGate(
 	directory string,
 	ensure func() error,

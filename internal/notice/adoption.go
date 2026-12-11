@@ -18,10 +18,8 @@ var errNoRepository = errors.New("not a Git repository")
 // Tracked bootstrap files establish adoption directly. Legacy Makefiles must
 // define and fetch the shared include before they establish adoption.
 //
-// A shallow clone does not provide enough history to establish adoption.
-//
-//	_, found, err := Adoption(ctx, shallowClone)
-//	fmt.Println(found, err) // false <nil>
+// For example, a shallow clone at "/tmp/shallow-repo" lacks full history, so
+// Adoption returns a zero time, false, and nil.
 func Adoption(ctx context.Context, directory string) (time.Time, bool, error) {
 	shallow, err := adoptionGit(ctx, directory, "rev-parse", "--is-shallow-repository")
 	if errors.Is(err, errNoRepository) {

@@ -16,12 +16,8 @@ const checkName = "vet"
 //
 // It reports command failures and signals when an analyzer finds a violation.
 //
-// A caller can print the findings after a failed check.
-//
-//	step, status := Step(expand, environment, markViolation)
-//	if status != 0 {
-//	    fmt.Println(step.Findings)
-//	}
+// For example, when vet reports a printf mismatch, Step calls markViolation
+// and returns StatusFailed with exit status 1.
 func Step(
 	expand func([]string) ([]string, error),
 	environment func() []string,
@@ -51,9 +47,8 @@ func Step(
 //
 // It returns an error when vet finds a violation or cannot complete the check.
 //
-// A command can exit after writing vet's output to stderr.
-//
-//	return Print(expand, environment, markViolation, writeStderr)
+// For example, when vet finds a diagnostic, Print writes each line to stderr
+// and returns an error reporting exit status 1.
 func Print(
 	expand func([]string) ([]string, error),
 	environment func() []string,
