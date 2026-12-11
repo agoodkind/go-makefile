@@ -27,7 +27,9 @@ type Command struct {
 //
 //	Select(func([]string) ([]string, error) { return nil, nil })
 //	// Expected error: ErrNoFiles.
-func Select(listFiles func([]string) ([]string, error)) (Command, error) {
+func Select(
+	listFiles func([]string) ([]string, error),
+) (Command, error) {
 	files := strings.Fields(os.Getenv(lint.GolangciFmtFilesEnv))
 	if len(files) == 0 {
 		targets := strings.Fields(os.Getenv(lint.GolangciTargetsEnv))

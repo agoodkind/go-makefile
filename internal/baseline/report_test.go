@@ -1,9 +1,11 @@
-package baseline
+package baseline_test
 
 import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/baseline"
 )
 
 // forbiddenTokens are words the output contract bans from any user-facing
@@ -36,8 +38,8 @@ func assertNeutral(t *testing.T, text string) {
 	}
 }
 
-func makeStats(label string, added, removed, refreshed, remaining int) Stats {
-	return Stats{
+func makeStats(label string, added, removed, refreshed, remaining int) baseline.Stats {
+	return baseline.Stats{
 		Label:        label,
 		BaselinePath: "." + label + "-baseline.txt",
 		Added:        added,
@@ -49,7 +51,7 @@ func makeStats(label string, added, removed, refreshed, remaining int) Stats {
 
 func TestChangePhraseIsNeutral(t *testing.T) {
 	cases := []struct {
-		stats Stats
+		stats baseline.Stats
 		want  string
 	}{
 		{makeStats("a", 0, 2, 0, 0), "2 removed"},
@@ -59,14 +61,16 @@ func TestChangePhraseIsNeutral(t *testing.T) {
 		{makeStats("a", 0, 0, 0, 0), "no change"},
 	}
 	for _, testCase := range cases {
-		if got := changePhrase(testCase.stats); got != testCase.want {
-			t.Errorf("changePhrase = %q, want %q", got, testCase.want)
+		text := baseline.RenderText([]baseline.Stats{testCase.stats})
+		want := "  " + testCase.want + ", 0 remaining.\n"
+		if !strings.HasSuffix(text, want) {
+			t.Errorf("report = %q, want ending %q", text, want)
 		}
 	}
 }
 
 func TestRenderTextSingleIsNeutral(t *testing.T) {
-	text := RenderText([]Stats{makeStats("golangci-lint", 0, 2, 0, 17)})
+	text := baseline.RenderText([]baseline.Stats{makeStats("golangci-lint", 0, 2, 0, 17)})
 	if !strings.Contains(text, "golangci-lint baseline") {
 		t.Errorf("missing header: %s", text)
 	}
@@ -79,7 +83,7 @@ func TestRenderTextSingleIsNeutral(t *testing.T) {
 }
 
 func TestRenderTextRollupListsEachAndSummary(t *testing.T) {
-	text := RenderText([]Stats{
+	text := baseline.RenderText([]baseline.Stats{
 		makeStats("golangci-lint", 0, 2, 0, 17),
 		makeStats("gocyclo", 0, 0, 4, 0),
 		makeStats("deadcode", 0, 0, 0, 0),
@@ -109,7 +113,7 @@ func TestRenderTextRollupListsEachAndSummary(t *testing.T) {
 }
 
 func TestRenderJSONHasNeutralFieldsAndNoMode(t *testing.T) {
-	stats := []Stats{
+	stats := []baseline.Stats{
 		{
 			Label:            "golangci-lint",
 			BaselinePath:     ".golangci-lint-baseline.txt",
@@ -122,7 +126,7 @@ func TestRenderJSONHasNeutralFieldsAndNoMode(t *testing.T) {
 		},
 		{Label: "gocyclo", BaselinePath: ".gocyclo-baseline.txt"},
 	}
-	text, err := RenderJSON(stats)
+	text, err := baseline.RenderJSON(stats)
 	if err != nil {
 		t.Fatal(err)
 	}

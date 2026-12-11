@@ -120,7 +120,8 @@ func markLocalAssignedPathTildes(file *ast.File, flagged map[*ast.BasicLit]bool)
 	)
 }
 
-// markLocalTildesInBody resolves tilde-bound local identifiers in body and marks
+// markLocalTildesInBody resolves tilde-bound local identifiers in body and
+// marks
 // the bound literal when that identifier reaches a path API call.
 func markLocalTildesInBody(body *ast.BlockStmt, flagged map[*ast.BasicLit]bool) {
 	bindings := tildeLocalBindings(body)

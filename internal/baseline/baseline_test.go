@@ -1,6 +1,10 @@
-package baseline
+package baseline_test
 
-import "testing"
+import (
+	"testing"
+
+	"goodkind.io/go-makefile/internal/baseline"
+)
 
 func TestKeyStripsDotDotAndCollapsesLineCol(t *testing.T) {
 	cases := map[string]string{
@@ -10,7 +14,7 @@ func TestKeyStripsDotDotAndCollapsesLineCol(t *testing.T) {
 		"no-coordinate line":       "no-coordinate line",
 	}
 	for input, want := range cases {
-		if got := Key(input); got != want {
+		if got := baseline.Key(input); got != want {
 			t.Errorf("Key(%q) = %q, want %q", input, got, want)
 		}
 	}
@@ -18,15 +22,17 @@ func TestKeyStripsDotDotAndCollapsesLineCol(t *testing.T) {
 
 func TestParseModeAcceptsRemoveFixedAlias(t *testing.T) {
 	for _, value := range []string{"prune-fixed", "remove-fixed"} {
-		mode, err := ParseMode(value)
+		mode, err := baseline.ParseMode(value)
 		if err != nil {
 			t.Fatalf("ParseMode(%q) error: %v", value, err)
 		}
-		if mode != ModePruneFixed {
+
+		if mode != baseline.ModePruneFixed {
 			t.Errorf("ParseMode(%q) = %v, want ModePruneFixed", value, mode)
 		}
 	}
-	if _, err := ParseMode("bogus"); err == nil {
+
+	if _, err := baseline.ParseMode("bogus"); err == nil {
 		t.Error("ParseMode(bogus) expected error")
 	}
 }

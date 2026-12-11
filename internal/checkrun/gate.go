@@ -12,6 +12,8 @@ import (
 	"goodkind.io/go-makefile/internal/report"
 )
 
+const linesPerFinding = 2
+
 // BaselineGate reports findings absent from the saved baseline.
 //
 // The gate records a blocking violation before returning a failed verdict.
@@ -77,15 +79,21 @@ func BaselineGate(
 // For a successful comparison with a new blocking finding:
 //
 //	GateExitCode(args, gate, stderr) == 1
-func GateExitCode(args []string, gate func([]string) (bool, error), stderr func(string)) int {
+func GateExitCode(
+	args []string,
+	gate func([]string) (bool, error),
+	stderr func(string),
+) int {
 	passed, err := gate(args)
 	if err != nil {
 		stderr("go-mk: " + err.Error() + "\n")
+
 		return 1
 	}
 
 	if !passed {
 		MarkQualityViolation()
+
 		return 1
 	}
 
@@ -105,11 +113,17 @@ func GateStep(
 	status int,
 	rest []string,
 ) report.StepResult {
-	if found {
-		if marker.Passed && len(marker.Findings) == 0 {
-			return report.StepResult{Name: gateName, Status: report.StatusOK}
+	if (found && marker.Passed && len(marker.Findings) == 0) || (!found && status == 0) {
+		return report.StepResult{
+			Name:        gateName,
+			Status:      report.StatusOK,
+			Note:        "",
+			Findings:    nil,
+			Remediation: "",
 		}
+	}
 
+	if found {
 		resultStatus := report.StatusFailed
 		remediation := marker.Remediation
 		if marker.Passed {
@@ -133,19 +147,17 @@ func GateStep(
 		}
 	}
 
-	if status == 0 {
-		return report.StepResult{Name: gateName, Status: report.StatusOK}
-	}
-
 	return report.StepResult{
-		Name:     gateName,
-		Status:   report.StatusFailed,
-		Findings: lint.FilterMakeErrorLines(rest),
+		Name:        gateName,
+		Status:      report.StatusFailed,
+		Findings:    lint.FilterMakeErrorLines(rest),
+		Note:        "",
+		Remediation: "",
 	}
 }
 
 func formatFindings(raw []string) []string {
-	out := make([]string, 0, len(raw)*2)
+	out := make([]string, 0, len(raw)*linesPerFinding)
 	for _, finding := range raw {
 		rendered := strings.TrimSuffix(findings.Print(finding, "", ""), "\n")
 		out = append(out, strings.Split(rendered, "\n")...)

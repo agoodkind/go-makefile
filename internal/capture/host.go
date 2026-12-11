@@ -1,10 +1,7 @@
-// Host-environment probes for capture: the CPU count and the 1-minute load
-// average. These mirror the processor_count and load_average reads in
-// go_mk_resolve_lint_concurrency, preferring /proc/loadavg on Linux and
-// sysctl -n vm.loadavg on Darwin/BSD, and routing read failures through slog.
 package capture
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -13,8 +10,12 @@ import (
 	"strings"
 )
 
-// HostConcurrency resolves the effective lint concurrency from the host CPU
-// count and 1-minute load average, mirroring go_mk_run_lint_cpu's auto path.
+// HostConcurrency estimates the available lint concurrency.
+//
+// It reads the host CPU count and one-minute load average.
+//
+//	slots := HostConcurrency()
+//	cmd.Env = append(cmd.Environ(), fmt.Sprintf("GOMAXPROCS=%d", slots))
 func HostConcurrency() int {
 	return ResolveConcurrency(hostCPUCount(), hostLoadAverage())
 }
@@ -47,7 +48,7 @@ func hostLoadAverage() float64 {
 		slog.Warn("capture.hostLoadAverage could not parse /proc/loadavg", "raw", string(raw))
 	}
 
-	out, execErr := exec.Command("sysctl", "-n", "vm.loadavg").Output()
+	out, execErr := exec.CommandContext(context.Background(), "sysctl", "-n", "vm.loadavg").Output()
 	if execErr != nil {
 		slog.Warn(
 			"capture.hostLoadAverage sysctl vm.loadavg failed, defaulting to 0",
@@ -58,7 +59,8 @@ func hostLoadAverage() float64 {
 		return 0
 	}
 
-	// sysctl prints "{ N.NN N.NN N.NN }"; the 1-minute average is field index 1.
+	// sysctl places the opening brace in the first field and the
+	// one-minute load average in the second field.
 	fields := strings.Fields(string(out))
 	if len(fields) > 1 {
 		value, parseErr := strconv.ParseFloat(fields[1], 64)

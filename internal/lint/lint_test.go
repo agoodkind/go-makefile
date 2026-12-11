@@ -1,8 +1,10 @@
-package lint
+package lint_test
 
 import (
 	"reflect"
 	"testing"
+
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 func TestExcludePattern(t *testing.T) {
@@ -20,7 +22,7 @@ func TestExcludePattern(t *testing.T) {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				got := ExcludePattern(testCase.defs, testCase.extra)
+				got := lint.ExcludePattern(testCase.defs, testCase.extra)
 				if got != testCase.want {
 					t.Fatalf("ExcludePattern = %q, want %q", got, testCase.want)
 				}
@@ -52,7 +54,7 @@ func TestGolangciScopePattern(t *testing.T) {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				got := GolangciScopePattern(testCase.explicit, testCase.rule, testCase.linter)
+				got := lint.GolangciScopePattern(testCase.explicit, testCase.rule, testCase.linter)
 				if got != testCase.want {
 					t.Fatalf("GolangciScopePattern = %q, want %q", got, testCase.want)
 				}
@@ -67,7 +69,7 @@ func TestGocycloTransform(t *testing.T) {
 		"too short",
 		"31 pkg (T) Method internal/lint/lint.go:99:1",
 	}
-	got := GocycloTransform(lines, 30)
+	got := lint.GocycloTransform(lines, 30)
 	want := []string{
 		"cmd/go-mk/lint.go:12:1: gocyclo: complexity 42 over 30 in main run",
 		"internal/lint/lint.go:99:1: gocyclo: complexity 31 over 30 in pkg (T) Method",
@@ -78,7 +80,7 @@ func TestGocycloTransform(t *testing.T) {
 }
 
 func TestScopedPackagesFromFiles(t *testing.T) {
-	got := ScopedPackagesFromFiles([]string{"a/b/c.go", "a/b/d.go", "x/y.go"})
+	got := lint.ScopedPackagesFromFiles([]string{"a/b/c.go", "a/b/d.go", "x/y.go"})
 	want := []string{"./a/b", "./x"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ScopedPackagesFromFiles = %#v, want %#v", got, want)
@@ -91,7 +93,7 @@ func TestFilterScopedFindings(t *testing.T) {
 		"a/b/other.go:1:1: finding",
 		"x/y.go:3:1: finding",
 	}
-	got := FilterScopedFindings(lines, []string{"a/b/c.go", "x/y.go"})
+	got := lint.FilterScopedFindings(lines, []string{"a/b/c.go", "x/y.go"})
 	want := []string{"a/b/c.go:12:1: finding", "x/y.go:3:1: finding"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FilterScopedFindings = %#v, want %#v", got, want)
@@ -105,7 +107,7 @@ func TestFilterMakeErrorLines(t *testing.T) {
 		"make[1]: *** [lint-format] Error 2",
 		"keep this",
 	}
-	got := FilterMakeErrorLines(lines)
+	got := lint.FilterMakeErrorLines(lines)
 	want := []string{"golangci-lint: OK", "keep this"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FilterMakeErrorLines = %#v, want %#v", got, want)
@@ -113,7 +115,7 @@ func TestFilterMakeErrorLines(t *testing.T) {
 }
 
 func TestDedupeFailedGates(t *testing.T) {
-	got := DedupeFailedGates([]string{"lint-format", "lint-format", "", "lint-gocyclo"})
+	got := lint.DedupeFailedGates([]string{"lint-format", "lint-format", "", "lint-gocyclo"})
 	want := []string{"lint-format", "lint-gocyclo"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("DedupeFailedGates = %#v, want %#v", got, want)
@@ -155,7 +157,7 @@ func TestStaticcheckScopePattern(t *testing.T) {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				got := StaticcheckScopePattern(testCase.explicit, testCase.flags)
+				got := lint.StaticcheckScopePattern(testCase.explicit, testCase.flags)
 				if got != testCase.want {
 					t.Fatalf("StaticcheckScopePattern = %q, want %q", got, testCase.want)
 				}
@@ -189,7 +191,7 @@ func TestStaticcheckSuppressFixed(t *testing.T) {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				got := StaticcheckSuppressFixed(testCase.flags, testCase.scope)
+				got := lint.StaticcheckSuppressFixed(testCase.flags, testCase.scope)
 				if got != testCase.want {
 					t.Fatalf("StaticcheckSuppressFixed = %v, want %v", got, testCase.want)
 				}
@@ -199,11 +201,11 @@ func TestStaticcheckSuppressFixed(t *testing.T) {
 }
 
 func TestSlugify(t *testing.T) {
-	if got := Slugify("Hello, World! 123"); got != "helloworld123" {
+	if got := lint.Slugify("Hello, World! 123"); got != "helloworld123" {
 		t.Fatalf("Slugify = %q", got)
 	}
 
-	if got := Slugify("Foo-Bar_baz"); got != "foo-bar_baz" {
+	if got := lint.Slugify("Foo-Bar_baz"); got != "foo-bar_baz" {
 		t.Fatalf("Slugify = %q", got)
 	}
 }

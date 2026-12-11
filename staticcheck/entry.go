@@ -1,6 +1,7 @@
 package staticcheck
 
 import (
+	"fmt"
 	"go/ast"
 	"go/build"
 	"go/token"
@@ -10,6 +11,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/types/typeutil"
+	"goodkind.io/go-makefile/staticcheck/internal/gosdk"
 )
 
 // CommandEntryAnalyzer requires command packages to delegate implementation.
@@ -43,9 +45,9 @@ func runCommandEntry(pass *analysis.Pass) (any, error) {
 		return nil, nil
 	}
 
-	buildContext, err := commandEntryBuildContext()
+	buildContext, err := gosdk.BuildContext()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve Go SDK: %w", err)
 	}
 
 	check := &entryCheck{
@@ -234,7 +236,7 @@ func entryExpression(pass *entryCheck, expression ast.Expr, handling bool) bool 
 		if pass.standardPackage(path) || handling {
 			name := path + "." + function.Name()
 			allowed := " errors.Is errors.As errors.Join fmt.Errorf os.Exit "
-			logging := path == "log/slog" && slices.Contains(
+			logging := path == slogPackagePath && slices.Contains(
 				strings.Fields(
 					"Debug Info Warn Error Log LogAttrs DebugContext InfoContext WarnContext ErrorContext "+
 						"Any String Int Int64 Uint64 Bool Duration Float64 Time Group GroupAttrs",

@@ -1,26 +1,18 @@
-// Package logsummary keeps the repetitive INFO boundary logs that the go-mk
-// lint chain emits off the stderr stream. The lint command layer logs a
-// structured slog event at every file read, directory creation, tool install,
-// and process launch to satisfy the missing_boundary_log analyzer, which would
-// otherwise flood stderr with the same handful of messages dozens of times per
-// run. This package installs a slog.Handler that drops those INFO records from
-// the stderr stream while passing WARN and ERROR through to a text handler in
-// real time. The full INFO records still reach the per-concern JSONL files
-// through the router this handler nests under, so nothing is lost; only the
-// stderr stream is kept clean. Actual lint findings never travel on this stream;
-// they render through internal/lintgate to stdout.
+// Package logsummary filters repetitive lint diagnostics on standard error.
+//
+// The [slog.Handler] writes warnings and errors through its base handler.
+// The log router separately records every diagnostic in the JSONL files.
 package logsummary
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 )
 
-// Mode selects how the handler treats INFO boundary logs. ModeSummary and
-// ModeQuiet both drop INFO from the stderr stream, and ModeDebug passes the full
-// stream through unchanged (the historical behaviour). WARN and ERROR always
-// reach the underlying text handler regardless of mode.
+// Mode selects which records the handler writes to standard error.
+// Summary and quiet write warnings and errors. Debug writes every record.
 type Mode int
 
 const (
@@ -32,73 +24,104 @@ const (
 	ModeQuiet
 )
 
-// ParseMode maps the GO_MK_LOG value to a Mode. The default for an empty or
-// unrecognized value is summary: INFO boundary logs are dropped from stderr,
-// GO_MK_LOG=quiet does the same, and GO_MK_LOG=debug streams the full raw log.
-// It uses an if chain rather than a switch so the string_switch_should_be_enum
-// analyzer stays satisfied without a named string type for what is only an
-// environment value.
+// ParseMode resolves the logging mode.
+//
+// An empty or unrecognized value selects summary mode. Debug mode streams
+// records at every enabled level.
+//
+//	fmt.Println(ParseMode("off") == ModeQuiet) // true
 func ParseMode(value string) Mode {
 	if value == "debug" || value == "verbose" {
 		return ModeDebug
 	}
+
 	if value == "quiet" || value == "off" || value == "silent" {
 		return ModeQuiet
 	}
+
 	return ModeSummary
 }
 
-// Handler wraps a base slog.Handler. In summary and quiet modes it drops INFO
-// records from the stderr stream and routes WARN and ERROR to the base handler;
-// in debug mode it delegates every record to the base handler.
+// Handler filters records before forwarding them to its [slog.Handler].
 type Handler struct {
 	base slog.Handler
 	mode Mode
 }
 
-// Enabled reports whether a record at level should be processed. Debug mode
-// defers to the base handler; summary and quiet modes accept INFO and above so
-// WARN and ERROR reach Handle to be forwarded.
+// Enabled checks whether the handler accepts a level.
+//
+// Debug mode delegates the check. Summary and quiet accept records at INFO or
+// above for filtering by Handle.
+//
+//	handler := New(io.Discard, ModeSummary)
+//	fmt.Println(handler.Enabled(ctx, slog.LevelDebug)) // false
 func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 	if h.mode == ModeDebug {
 		return h.base.Enabled(ctx, level)
 	}
+
 	return level >= slog.LevelInfo
 }
 
-// Handle forwards WARN and ERROR (and, in debug mode, every record) to the base
-// handler. In summary and quiet modes an INFO record is dropped from the stderr
-// stream; the router this handler nests under still writes it to the per-concern
-// JSONL file.
+const handleLogError = "write diagnostic log: %w"
+
+// Handle forwards permitted records to the base handler.
+//
+// Summary and quiet omit INFO records from stderr. Debug mode forwards all
+// enabled records.
+//
+//	var output bytes.Buffer
+//	handler := New(&output, ModeSummary)
+//	record := slog.NewRecord(time.Time{}, slog.LevelWarn, "lint failed", 0)
+//	if err := handler.Handle(ctx, record); err != nil {
+//	    return err
+//	}
+//	fmt.Println(strings.Contains(output.String(), "lint failed")) // true
 func (h *Handler) Handle(ctx context.Context, record slog.Record) error {
-	if h.mode == ModeDebug {
-		return h.base.Handle(ctx, record)
+	if h.mode == ModeDebug || record.Level >= slog.LevelWarn {
+		if err := h.base.Handle(ctx, record); err != nil {
+			// The base handler itself failed, so return its error to the caller.
+			return fmt.Errorf(handleLogError, err)
+		}
 	}
-	if record.Level >= slog.LevelWarn {
-		return h.base.Handle(ctx, record)
-	}
+
 	return nil
 }
 
-// WithAttrs returns a clone whose base carries attrs.
+// WithAttrs creates a handler with additional attributes.
+//
+// It retains the current mode and passes the attributes to the base handler.
+//
+//	logger := slog.New(handler.WithAttrs([]slog.Attr{slog.String("path", "go.mod")}))
+//	logger.Warn("lint incomplete") // Adds path=go.mod to the event.
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return &Handler{base: h.base.WithAttrs(attrs), mode: h.mode}
 }
 
-// WithGroup returns a clone whose base opens the named group.
+// WithGroup creates a handler with an attribute group.
+//
+// It retains the current mode and opens the group on the base handler.
+//
+//	logger := slog.New(handler.WithGroup("lint"))
+//	logger.Warn("lint incomplete", "path", "go.mod") // Includes lint.path=go.mod.
 func (h *Handler) WithGroup(name string) slog.Handler {
 	return &Handler{base: h.base.WithGroup(name), mode: h.mode}
 }
 
-// New builds the summary handler over writer for mode and returns it so a caller
-// can nest it under another handler, such as a per-concern router, as the
-// stderr-facing sink. It keeps stderr clean by dropping INFO records while a
-// nesting parent fans the full records out to its own sinks.
+// New creates a handler for the stderr log stream.
+//
+// The selected mode determines which log levels the handler writes to the
+// supplied writer.
+//
+//	logger := slog.New(New(os.Stderr, ModeDebug))
+//	logger.Info("build started") // Writes the event to stderr.
 func New(writer io.Writer, mode Mode) slog.Handler {
 	level := slog.LevelInfo
 	if mode == ModeDebug {
 		level = slog.LevelDebug
 	}
+
 	base := slog.NewTextHandler(writer, &slog.HandlerOptions{Level: level})
+
 	return &Handler{base: base, mode: mode}
 }

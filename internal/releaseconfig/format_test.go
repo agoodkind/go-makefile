@@ -92,8 +92,11 @@ func TestSemverTagRejectsInvalidSettings(t *testing.T) {
 		func(t *testing.T) {
 			t.Setenv("RELEASE_TAG_FORMAT", "calendar")
 
-			if _, err := releaseconfig.Load(gitRevision, defaultPlatforms); err == nil {
-				t.Fatal("releaseconfig.Load() error = nil, want unknown tag format error")
+			if _, err := releaseconfig.Load(
+				gitRevision,
+				defaultPlatforms,
+			); err == nil || !strings.Contains(err.Error(), "unknown RELEASE_TAG_FORMAT") {
+				t.Fatalf("releaseconfig.Load() error = %v, want unknown RELEASE_TAG_FORMAT", err)
 			}
 		},
 	)
@@ -104,8 +107,14 @@ func TestSemverTagRejectsInvalidSettings(t *testing.T) {
 			t.Setenv("RELEASE_TAG_FORMAT", "semver")
 			t.Setenv("RELEASE_SEMVER_INITIAL", "1.0.0")
 
-			if _, err := releaseconfig.Load(gitRevision, defaultPlatforms); err == nil {
-				t.Fatal("releaseconfig.Load() error = nil, want invalid initial semver error")
+			if _, err := releaseconfig.Load(
+				gitRevision,
+				defaultPlatforms,
+			); err == nil || !strings.Contains(err.Error(), "invalid RELEASE_SEMVER_INITIAL") {
+				t.Fatalf(
+					"releaseconfig.Load() error = %v, want invalid RELEASE_SEMVER_INITIAL",
+					err,
+				)
 			}
 		},
 	)
@@ -150,8 +159,11 @@ func TestRejectsUnknownArchiveFormat(t *testing.T) {
 	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
 	t.Setenv("RELEASE_ARCHIVE_FORMAT", "rar")
 
-	if _, err := releaseconfig.Load(gitRevision, defaultPlatforms); err == nil {
-		t.Fatal("releaseconfig.Load() error = nil, want unknown archive format error")
+	if _, err := releaseconfig.Load(
+		gitRevision,
+		defaultPlatforms,
+	); err == nil || !strings.Contains(err.Error(), "unknown RELEASE_ARCHIVE_FORMAT") {
+		t.Fatalf("releaseconfig.Load() error = %v, want unknown RELEASE_ARCHIVE_FORMAT", err)
 	}
 }
 

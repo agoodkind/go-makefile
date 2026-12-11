@@ -1,14 +1,7 @@
-// Package report renders the single, clean run report the go-mk monolith prints
-// for a lint or build-check run. The command layer collects one StepResult per
-// check (gate, vet, govulncheck), and this package turns them into one scannable
-// block: an aligned status table, visible findings shown once under each failed
-// or advisory check, and a single verdict line. It is pure string formatting
-// with no I/O, so it is fully unit tested and never decides pass or fail; the
-// caller supplies the status it computed from the gate.
+// Package report renders lint and build-check results.
 //
-// Render composes the same exported helpers (NameWidth, Row, StepRow,
-// FindingsBlock, Footer) that the live progress display and the non-TTY streamer
-// reuse, so a streamed run and a batch run emit byte-identical text.
+// The status table and findings use outcomes from the caller. Interactive
+// and noninteractive output share the same table and findings format.
 package report
 
 import (
@@ -64,7 +57,22 @@ func (step StepResult) showsFindings() bool {
 	return step.Status == StatusFailed || step.Status == StatusAdvisory
 }
 
-// Render returns the one clean report as a single string ending in a newline.
+// Render formats the complete check report.
+//
+// It returns the status table, visible findings, and verdict with a final
+// newline.
+//
+//	rep := Report{
+//	    Title: "Build",
+//	    Steps: []StepResult{{Name: "vet", Status: StatusOK}},
+//	}
+//	fmt.Print(Render(rep))
+//	// Output:
+//	// Build
+//	//
+//	//   vet  ok
+//	//
+//	//   All checks passed.
 func Render(rep Report) string {
 	var builder strings.Builder
 	if rep.Title != "" {
@@ -98,9 +106,12 @@ func Render(rep Report) string {
 	return builder.String()
 }
 
-// NameWidth returns the column width for the status table: the longest step
-// name. The streamer precomputes this from the full step list so the first
-// streamed row aligns with the last.
+// NameWidth computes the width of the step name column.
+//
+// It uses the longest name to align rows in batch and streaming reports.
+//
+//	steps := []StepResult{{Name: "vet"}, {Name: "staticcheck"}}
+//	fmt.Println(NameWidth(steps)) // 11
 func NameWidth(steps []StepResult) int {
 	width := 0
 
@@ -113,23 +124,37 @@ func NameWidth(steps []StepResult) int {
 	return width
 }
 
-// Row formats one status-table line without a trailing newline: two leading
-// spaces, the name left-padded to width, two spaces, then the status cell. The
-// live display passes a spinner frame or a pending marker as the cell; the batch
-// and streaming paths pass the resolved status label.
+// Row formats one status row.
+//
+// It pads the step name to the column width and omits the trailing newline.
+//
+//	fmt.Printf("%q", Row(5, "vet", "OK")) // "  vet    OK"
 func Row(width int, name, statusCell string) string {
 	return fmt.Sprintf("  %-*s  %s", width, name, statusCell)
 }
 
-// StepRow formats a resolved step's status-table line without a trailing
-// newline, using the step's own status label as the cell.
+// StepRow formats one completed step.
+//
+// It uses the resolved status and optional note from the step and omits the
+// trailing newline.
+//
+//	step := StepResult{Name: "vet", Status: StatusFailed, Note: "1 finding"}
+//	fmt.Printf("%q", StepRow(3, step)) // "  vet  FAILED  (1 finding)"
 func StepRow(width int, step StepResult) string {
 	return Row(width, step.Name, StatusLabel(step))
 }
 
-// FindingsBlock returns the failure or advisory detail block for one step, or
-// the empty string when it carries no visible findings. The block leads with a
-// blank line so successive blocks stay separated, matching the batch report.
+// FindingsBlock formats a step's visible findings.
+//
+// It separates successive detail blocks with a leading blank line. A step
+// with no visible findings returns an empty string.
+//
+//	step := StepResult{
+//	    Name: "vet", Status: StatusFailed,
+//	    Findings: []string{"unused result"}, Remediation: "use the result",
+//	}
+//	fmt.Printf("%q", FindingsBlock(step))
+//	// Output: "\n  vet\n  unused result\n    Fix: use the result\n"
 func FindingsBlock(step StepResult) string {
 	if !step.showsFindings() || len(step.Findings) == 0 {
 		return ""
@@ -155,8 +180,12 @@ func FindingsBlock(step StepResult) string {
 	return builder.String()
 }
 
-// Footer returns the trailing blank line and the single verdict line for the
-// given failed step names and advisory count.
+// Footer formats the final verdict.
+//
+// It uses the failed step names and advisory count to select the verdict
+// line.
+//
+//	fmt.Printf("%q", Footer(nil, 1)) // "\n  All blocking checks passed.\n"
 func Footer(failedNames []string, advisoryCount int) string {
 	if len(failedNames) == 0 {
 		if advisoryCount > 0 {
@@ -174,7 +203,12 @@ func Footer(failedNames []string, advisoryCount int) string {
 	)
 }
 
-// StatusLabel renders one step's status cell and optional parenthetical note.
+// StatusLabel formats a step's status cell.
+//
+// It adds a parenthetical note when the step supplies one.
+//
+//	step := StepResult{Status: StatusAdvisory, Note: "2 findings"}
+//	fmt.Println(StatusLabel(step)) // ADVISORY  (2 findings)
 func StatusLabel(step StepResult) string {
 	if step.Status == StatusAdvisory {
 		if step.Note == "" {

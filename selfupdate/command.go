@@ -7,13 +7,30 @@ import (
 	"io"
 )
 
-// RunUpdateCommand runs a small flag-based update command.
+// RunUpdateCommand runs the supplied update command.
+//
+// It reads the command flags and prints the result through the supplied
+// writers.
+//
+//	status := RunUpdateCommand(ctx, options, []string{"extra"}, stdout, stderr)
+//	fmt.Println(status) // 1. Stderr reports "unexpected argument: extra".
 func RunUpdateCommand(
 	ctx context.Context,
 	options Options,
 	args []string,
 	stdout io.Writer,
 	stderr io.Writer,
+) int {
+	return runUpdateCommand(ctx, options, args, stdout, stderr, Apply)
+}
+
+func runUpdateCommand(
+	ctx context.Context,
+	options Options,
+	args []string,
+	stdout io.Writer,
+	stderr io.Writer,
+	apply func(context.Context, Options) (ApplyResult, error),
 ) int {
 	flagSet := flag.NewFlagSet("update", flag.ContinueOnError)
 	flagSet.SetOutput(stderr)
@@ -25,6 +42,7 @@ func RunUpdateCommand(
 
 	if flagSet.NArg() != 0 {
 		fmt.Fprintf(stderr, "unexpected argument: %s\n", flagSet.Arg(0))
+
 		return 1
 	}
 
@@ -32,6 +50,7 @@ func RunUpdateCommand(
 		result, err := Check(ctx, options)
 		if err != nil {
 			fmt.Fprintf(stderr, "error: %v\n", err)
+
 			return 1
 		}
 
@@ -41,9 +60,10 @@ func RunUpdateCommand(
 	}
 
 	options.DryRun = options.DryRun || *dryRun
-	result, err := Apply(ctx, options)
+	result, err := apply(ctx, options)
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
+
 		return 1
 	}
 

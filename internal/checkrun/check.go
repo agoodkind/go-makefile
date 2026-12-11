@@ -21,7 +21,12 @@ type Check struct {
 // streamed output.
 //
 //	Run("lint", nil, &collecting, stdout) // Result: 0 for an empty check list.
-func Run(title string, checks []Check, collecting *bool, stdout func(string)) int {
+func Run(
+	title string,
+	checks []Check,
+	collecting *bool,
+	stdout func(string),
+) int {
 	*collecting = true
 	defer func() { *collecting = false }()
 	if term.IsTerminal(int(os.Stdout.Fd())) {
@@ -36,7 +41,11 @@ func Run(title string, checks []Check, collecting *bool, stdout func(string)) in
 // Findings and the verdict follow the status rows in report.Render order.
 //
 //	Stream("lint", nil, stdout) // Output: All checks passed.
-func Stream(title string, checks []Check, stdout func(string)) int {
+func Stream(
+	title string,
+	checks []Check,
+	stdout func(string),
+) int {
 	stdout(title + "\n\n")
 	width := NameWidth(checks)
 	results := make([]report.StepResult, len(checks))
@@ -63,7 +72,10 @@ func Stream(title string, checks []Check, stdout func(string)) int {
 // be nil.
 //
 //	Execute(checks, onDone) // Result: 2 when the checks return 1, 2, and 0.
-func Execute(checks []Check, onDone func(int, report.StepResult)) int {
+func Execute(
+	checks []Check,
+	onDone func(int, report.StepResult),
+) int {
 	status := 0
 
 	for index, current := range checks {

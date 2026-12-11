@@ -29,8 +29,8 @@ func runOsExitOutsideMain(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, matched := decl.(*ast.FuncDecl)
-			if !matched || fn.Body == nil {
+			function, matched := decl.(*ast.FuncDecl)
+			if !matched || function.Body == nil {
 				continue
 			}
 
@@ -38,16 +38,17 @@ func runOsExitOutsideMain(pass *analysis.Pass) (any, error) {
 			// main() is only special in package main; a function named
 			// main in any other package is just a regular function and
 			// should not get the os.Exit exemption (laundering vector).
-			if fn.Name.Name == "init" {
+			if function.Name.Name == "init" {
 				continue
 			}
 
-			if fn.Name.Name == "main" && pass.Pkg != nil && pass.Pkg.Name() == "main" {
+			if function.Name.Name == mainPackageName && pass.Pkg != nil &&
+				pass.Pkg.Name() == mainPackageName {
 				continue
 			}
 
 			ast.Inspect(
-				fn.Body,
+				function.Body,
 				func(node ast.Node) bool {
 					call, matched := node.(*ast.CallExpr)
 					if !matched {
@@ -105,7 +106,7 @@ func runContextTODO(pass *analysis.Pass) (any, error) {
 					return true
 				}
 
-				if recv == "context" && name == "TODO" {
+				if recv == contextPackagePath && name == "TODO" {
 					reportAtf(
 						pass,
 						file,
@@ -139,7 +140,7 @@ func runTimeSleepInProduction(pass *analysis.Pass) (any, error) {
 			continue
 		}
 
-		if pass.Pkg != nil && pass.Pkg.Name() == "main" {
+		if pass.Pkg != nil && pass.Pkg.Name() == mainPackageName {
 			continue
 		}
 
@@ -197,21 +198,21 @@ func runPanicInProduction(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, matched := decl.(*ast.FuncDecl)
-			if !matched || fn.Body == nil {
+			function, matched := decl.(*ast.FuncDecl)
+			if !matched || function.Body == nil {
 				continue
 			}
 
-			if fn.Name.Name == "init" {
+			if function.Name.Name == "init" {
 				continue
 			}
 
-			if isStdlibMustShape(pass, fn) {
+			if isStdlibMustShape(pass, function) {
 				continue
 			}
 
 			ast.Inspect(
-				fn.Body,
+				function.Body,
 				func(node ast.Node) bool {
 					call, valid := node.(*ast.CallExpr)
 					if !valid {
@@ -223,7 +224,7 @@ func runPanicInProduction(pass *analysis.Pass) (any, error) {
 						return true
 					}
 
-					if ident.Name == "panic" {
+					if ident.Name == panicBuiltinName {
 						reportAtf(
 							pass,
 							file,
@@ -264,7 +265,7 @@ func runTimeNowOutsideClock(pass *analysis.Pass) (any, error) {
 			continue
 		}
 
-		if pass.Pkg != nil && pass.Pkg.Name() == "main" {
+		if pass.Pkg != nil && pass.Pkg.Name() == mainPackageName {
 			continue
 		}
 
@@ -309,6 +310,7 @@ func isWallClockRead(name string) bool {
 
 func isCanonicalClockPackage(pass *analysis.Pass) bool {
 	path := packagePath(pass)
+
 	return path == "internal/clock" || strings.HasSuffix(path, "/internal/clock")
 }
 
@@ -324,12 +326,12 @@ func isCanonicalClockPackage(pass *analysis.Pass) bool {
 // carrying error returns, which suggests the panic is being used
 // as a control-flow shortcut and should be replaced with proper
 // error handling.
-func isStdlibMustShape(pass *analysis.Pass, fn *ast.FuncDecl) bool {
-	if fn == nil || fn.Name == nil {
+func isStdlibMustShape(pass *analysis.Pass, function *ast.FuncDecl) bool {
+	if function == nil || function.Name == nil {
 		return false
 	}
 
-	if !strings.HasPrefix(fn.Name.Name, "Must") {
+	if !strings.HasPrefix(function.Name.Name, "Must") {
 		return false
 	}
 
@@ -337,7 +339,7 @@ func isStdlibMustShape(pass *analysis.Pass, fn *ast.FuncDecl) bool {
 		return false
 	}
 
-	obj := pass.TypesInfo.Defs[fn.Name]
+	obj := pass.TypesInfo.Defs[function.Name]
 	if obj == nil {
 		return false
 	}

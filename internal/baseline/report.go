@@ -3,6 +3,7 @@ package baseline
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -54,10 +55,9 @@ func rollupLines(all []Stats) []string {
 		plural = ""
 	}
 
-	lines := []string{
-		fmt.Sprintf("Updating %d baseline%s", count, plural),
-		"",
-	}
+	const framingLines = 4
+	lines := make([]string, 0, count+framingLines)
+	lines = append(lines, fmt.Sprintf("Updating %d baseline%s", count, plural), "")
 	labelWidth := 0
 	changeWidth := 0
 
@@ -92,8 +92,12 @@ func rollupLines(all []Stats) []string {
 	return lines
 }
 
-// RenderText writes the human-readable report to the writer. A single component
-// gets the compact form; multiple components get the roll-up.
+// RenderText formats the baseline update report.
+//
+// One component uses a compact report. Multiple components use a summary
+// table.
+//
+//	fmt.Printf("%q", RenderText(nil)) // ""
 func RenderText(all []Stats) string {
 	if len(all) == 0 {
 		return ""
@@ -135,9 +139,14 @@ type document struct {
 	Totals    totals          `json:"totals"`
 }
 
-// RenderJSON returns the machine-readable report. The document carries neutral
-// count fields and no mode name. Field names match the Swift implementation so
-// the two repos share one schema.
+// RenderJSON formats the baseline update report as JSON.
+//
+// The schema uses counts for each component and omits the update mode.
+//
+//	body, err := RenderJSON(nil)
+//	if err == nil {
+//		fmt.Println(strings.Contains(body, `"baselines": []`)) // true
+//	}
 func RenderJSON(all []Stats) (string, error) {
 	entries := make([]baselineEntry, 0, len(all))
 	scope := "all"
@@ -179,7 +188,9 @@ func RenderJSON(all []Stats) (string, error) {
 		"  ",
 	)
 	if err != nil {
-		return "", err
+		slog.Error("encode baseline report", slog.Any("err", err))
+
+		return "", fmt.Errorf("encode baseline report: %w", err)
 	}
 
 	return string(encoded) + "\n", nil

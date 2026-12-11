@@ -38,9 +38,9 @@ func StaticcheckFlagsText() string {
 	)
 	scope := os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN")
 	if analyzer, exact := strings.CutSuffix(scope, ":"); exact && token.IsIdentifier(analyzer) {
-		for _, word := range strings.Fields(configured) {
+		for word := range strings.FieldsSeq(configured) {
 			name, value, flag := parseStaticcheckFlagWord(word)
-			if flag && name == analyzer && value != "false" && value != "0" {
+			if flag && name == analyzer && value != falseFlagValue && value != "0" {
 				return "-" + analyzer
 			}
 		}
@@ -49,18 +49,18 @@ func StaticcheckFlagsText() string {
 	return configured
 }
 
-// ExcludePattern joins the default and extra exclude path patterns into a
-// single alternation, mirroring go_mk_exclude_pattern: the two comma-separated
-// lists are concatenated with a comma, split on commas, the non-empty fields
-// are kept, and the result is joined with "|". An all-empty input yields the
-// empty string, which the caller treats as the no-filter pass-through.
+// ExcludePattern joins the default and extra exclude patterns.
 //
-// ---- ExcludePattern ----
+// It splits the supplied comma-separated patterns, drops empty fields, and
+// joins the result as a regular expression alternation.
+//
+//	pattern := ExcludePattern("vendor,generated", "third_party")
+//	fmt.Println(pattern) // vendor|generated|third_party
 func ExcludePattern(defaultPatterns, extraPatterns string) string {
 	combined := defaultPatterns + "," + extraPatterns
 	fields := make([]string, 0)
 
-	for _, field := range strings.Split(combined, ",") {
+	for field := range strings.SplitSeq(combined, ",") {
 		if field != "" {
 			fields = append(fields, field)
 		}
@@ -69,7 +69,11 @@ func ExcludePattern(defaultPatterns, extraPatterns string) string {
 	return strings.Join(fields, "|")
 }
 
-const testFileExcludePath = `_test\.go:`
+const (
+	testFileExcludePath  = `_test\.go:`
+	falseFlagValue       = "false"
+	gocycloMinimumFields = 4
+)
 
 var staticcheckTestFileFlags = map[string]struct{}{
 	"filenameprefix": {},
@@ -81,13 +85,13 @@ var staticcheckTestFileFlags = map[string]struct{}{
 	"testseam":       {},
 }
 
-// StaticcheckDefaultExcludePaths returns the staticcheck-extra default exclude
-// list for the enabled flags. It removes the _test.go entry when flagsText
-// enables an analyzer that reports in test files. The _test.go entry would drop
-// every finding of such an analyzer. The other analyzers skip test files
-// themselves. Every other entry is returned unchanged, in order.
+// StaticcheckDefaultExcludePaths computes the default test exclusion.
 //
-// ---- StaticcheckDefaultExcludePaths ----
+// It removes the test-file exclusion when an enabled analyzer reports
+// findings in tests. Other entries retain their order.
+//
+//	defaults := "vendor,_test\\.go:"
+//	fmt.Println(StaticcheckDefaultExcludePaths(defaults, "-testassert")) // vendor
 func StaticcheckDefaultExcludePaths(defaultPatterns, flagsText string) string {
 	if !staticcheckTestFileFlagEnabled(flagsText) {
 		return defaultPatterns
@@ -95,7 +99,7 @@ func StaticcheckDefaultExcludePaths(defaultPatterns, flagsText string) string {
 
 	kept := make([]string, 0)
 
-	for _, field := range strings.Split(defaultPatterns, ",") {
+	for field := range strings.SplitSeq(defaultPatterns, ",") {
 		if field == testFileExcludePath {
 			continue
 		}
@@ -109,7 +113,7 @@ func StaticcheckDefaultExcludePaths(defaultPatterns, flagsText string) string {
 // A flag is enabled unless its value is false or 0, matching
 // StaticcheckScopePattern.
 func staticcheckTestFileFlagEnabled(flagsText string) bool {
-	for _, word := range strings.Fields(flagsText) {
+	for word := range strings.FieldsSeq(flagsText) {
 		name, value, isFlag := parseStaticcheckFlagWord(word)
 		if !isFlag || value == "false" || value == "0" {
 			continue
@@ -123,15 +127,13 @@ func staticcheckTestFileFlagEnabled(flagsText string) bool {
 	return false
 }
 
-// GolangciScopePattern resolves the grep -E scope regex for a scoped
-// golangci-lint baseline or run, mirroring go_mk_golangci_baseline_scope_pattern.
-// An explicit pattern wins; otherwise a RULE name is the narrowest scope and
-// matches a meta-linter sub-rule via its "name:" message prefix, bound to the
-// linter tag when LINTER is also set; otherwise a LINTER name matches the whole
-// linter via its trailing "(name)" tag. RULE wins over LINTER. The regex is
-// built from the supplied names, so this never needs the set of known linters.
+// GolangciScopePattern computes the scope for a GolangCI lint run.
 //
-// ---- GolangciScopePattern ----
+// An explicit regular expression takes priority. Otherwise it uses the
+// supplied rule or linter to select matching findings.
+//
+//	pattern := GolangciScopePattern("", "", "errcheck")
+//	fmt.Println(regexp.MustCompile(pattern).MatchString("unhandled error (errcheck)")) // true
 func GolangciScopePattern(explicit, rule, linter string) string {
 	if explicit != "" {
 		return explicit
@@ -152,21 +154,21 @@ func GolangciScopePattern(explicit, rule, linter string) string {
 	return ""
 }
 
-// GocycloTransform reproduces the gocyclo awk transform: each raw gocyclo line
-// with at least four fields becomes "<location>: gocyclo: complexity <c> over
-// <threshold> in <symbol>", where the complexity is the first field, the
-// location is the last field, and the symbol is the fields in between joined by
-// single spaces. Lines with fewer than four fields are dropped. The returned
-// slice preserves input order and is never nil.
+// GocycloTransform converts complexity output into findings.
 //
-// ---- GocycloTransform ----
+// It parses the complexity, symbol, and location from each line. It skips
+// lines with fewer than four fields and preserves input order.
+//
+//	lines := []string{"31 app Read src.go:19:2"}
+//	fmt.Println(GocycloTransform(lines, 30)[0])
+//	// src.go:19:2: gocyclo: complexity 31 over 30 in app Read
 func GocycloTransform(lines []string, threshold int) []string {
 	out := make([]string, 0, len(lines))
 	thresholdText := strconv.Itoa(threshold)
 
 	for _, line := range lines {
 		fields := strings.Fields(line)
-		if len(fields) < 4 {
+		if len(fields) < gocycloMinimumFields {
 			continue
 		}
 
@@ -182,12 +184,12 @@ func GocycloTransform(lines []string, threshold int) []string {
 	return out
 }
 
-// ScopedPackagesFromFiles maps a list of file paths to the sorted, unique set
-// of "./<dir>" package directories, mirroring scoped_packages_from_files: each
-// file's directory is taken, deduplicated, sorted, and prefixed with "./". The
-// returned slice is never nil.
+// ScopedPackagesFromFiles selects package targets from file paths.
 //
-// ---- ScopedPackagesFromFiles ----
+// It sorts and deduplicates the directories and prefixes each target with ./.
+//
+//	files := []string{"cmd/main.go", "cmd/run.go", "internal/parse.go"}
+//	fmt.Println(ScopedPackagesFromFiles(files)) // [./cmd ./internal]
 func ScopedPackagesFromFiles(files []string) []string {
 	seen := make(map[string]struct{}, len(files))
 	for _, file := range files {
@@ -209,13 +211,13 @@ func ScopedPackagesFromFiles(files []string) []string {
 	return packages
 }
 
-// FilterScopedFindings keeps the finding lines whose path begins with one of
-// the listed files followed by a colon, mirroring filter_scoped_findings: the
-// awk keeps a line when index($0, file ":") == 1, i.e. the line starts with the
-// file path and a colon. The returned slice preserves input order and is never
-// nil.
+// FilterScopedFindings selects findings from the specified files.
 //
-// ---- FilterScopedFindings ----
+// It matches each exact file path followed by a colon and preserves input
+// order.
+//
+//	lines := []string{"main.go:5:1: note", "main_test.go:9:1: note"}
+//	fmt.Println(FilterScopedFindings(lines, []string{"main.go"})) // [main.go:5:1: note]
 func FilterScopedFindings(lines, files []string) []string {
 	keep := make([]string, 0)
 
@@ -230,6 +232,7 @@ func FilterScopedFindings(lines, files []string) []string {
 		for _, prefix := range keep {
 			if strings.HasPrefix(line, prefix) {
 				kept = append(kept, line)
+
 				break
 			}
 		}
@@ -243,11 +246,12 @@ func FilterScopedFindings(lines, files []string) []string {
 // !/^make(\[[0-9]+\])?: \*\*\* \[[^]]+\] Error [0-9]+$/.
 var makeErrorLine = regexp.MustCompile(`^make(\[[0-9]+\])?: \*\*\* \[[^]]+\] Error [0-9]+$`)
 
-// FilterMakeErrorLines drops the recursive-make "*** [target] Error N" summary
-// lines from the aggregated lint output, mirroring the awk filter in
-// run_lint_chain. The returned slice preserves input order and is never nil.
+// FilterMakeErrorLines removes recursive make error summaries.
 //
-// ---- FilterMakeErrorLines ----
+// It leaves the original lint diagnostics in their input order.
+//
+//	output := []string{"main.go:5:1: note", "make[1]: *** [lint] Error 1"}
+//	fmt.Println(FilterMakeErrorLines(output)) // [main.go:5:1: note]
 func FilterMakeErrorLines(lines []string) []string {
 	kept := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -261,11 +265,12 @@ func FilterMakeErrorLines(lines []string) []string {
 	return kept
 }
 
-// DedupeFailedGates returns the failed gate names in first-seen order with
-// duplicates removed, mirroring the awk that builds the "Failed gates:" list
-// from .make/lint.failed. The returned slice is never nil.
+// DedupeFailedGates lists each failed gate once.
 //
-// ---- DedupeFailedGates ----
+// It preserves the order in which the gates first failed.
+//
+//	names := []string{"vet", "lint-format", "vet", ""}
+//	fmt.Println(DedupeFailedGates(names)) // [vet lint-format]
 func DedupeFailedGates(names []string) []string {
 	seen := make(map[string]struct{}, len(names))
 
@@ -295,14 +300,12 @@ var staticcheckFlagScopePatterns = map[string]string{
 	"time_now_outside_clock": "time_now_outside_clock",
 }
 
-// StaticcheckScopePattern resolves the staticcheck-extra baseline scope regex,
-// mirroring go_mk_staticcheck_baseline_scope_pattern. An explicit pattern wins.
-// Otherwise, with no flags it is empty; with flags it is the "|"-joined scope
-// patterns of the enabled flags, but if any enabled flag has no scope mapping
-// the whole pattern is empty so the gate runs unscoped. A flag is enabled unless
-// its value is false or 0. A non-flag word (no leading dash) is skipped.
+// StaticcheckScopePattern computes the scope for a staticcheck-extra run.
 //
-// ---- StaticcheckScopePattern ----
+// An explicit regular expression takes priority. When any enabled analyzer
+// lacks a scope mapping, the function returns an empty scope.
+//
+//	fmt.Printf("%q", StaticcheckScopePattern("", "-testassert")) // ""
 func StaticcheckScopePattern(explicit, flagsText string) string {
 	if explicit != "" {
 		return explicit
@@ -314,7 +317,7 @@ func StaticcheckScopePattern(explicit, flagsText string) string {
 
 	patterns := make([]string, 0)
 
-	for _, word := range strings.Fields(flagsText) {
+	for word := range strings.FieldsSeq(flagsText) {
 		name, value, isFlag := parseStaticcheckFlagWord(word)
 		if !isFlag {
 			continue
@@ -339,9 +342,8 @@ func StaticcheckScopePattern(explicit, flagsText string) string {
 	return strings.Join(patterns, "|")
 }
 
-// parseStaticcheckFlagWord splits a flag word into its name and value, mirroring
-// the shell case arms: --name=value and -name=value carry an explicit value;
-// --name and -name default to "true"; a word without a leading dash is not a
+// parseStaticcheckFlagWord splits the flag name from its value. The forms
+// --name and -name default to true. A word without a leading dash is not a
 // flag.
 func parseStaticcheckFlagWord(word string) (name, value string, isFlag bool) {
 	trimmed := strings.TrimLeft(word, "-")
@@ -349,31 +351,28 @@ func parseStaticcheckFlagWord(word string) (name, value string, isFlag bool) {
 		return "", "", false
 	}
 
-	if equals := strings.IndexByte(trimmed, '='); equals >= 0 {
-		return trimmed[:equals], trimmed[equals+1:], true
+	if before, after, ok := strings.Cut(trimmed, "="); ok {
+		return before, after, true
 	}
 
 	return trimmed, "true", true
 }
 
-// StaticcheckSuppressFixed reports whether the staticcheck-extra gate suppresses
-// the "Saved findings now fixed" count, mirroring
-// go_mk_staticcheck_suppress_fixed_count: it suppresses when flags are set but
-// the resolved scope pattern is empty, so an unscoped full-flag run does not
-// report fixed counts it cannot attribute to a scope.
+// StaticcheckSuppressFixed reports whether to omit the fixed finding count.
 //
-// ---- StaticcheckSuppressFixed ----
+// It returns true when flags select analyzers without a resolved scope.
+//
+//	fmt.Println(StaticcheckSuppressFixed("-testassert", "")) // true
 func StaticcheckSuppressFixed(flagsText, scopePattern string) bool {
 	return strings.TrimSpace(flagsText) != "" && scopePattern == ""
 }
 
-// Slugify reproduces go_mk_slugify for the bypass-token comparison: it keeps
-// only ASCII letters, digits, underscore, and hyphen, and lowercases letters.
-// The shell first transliterates UTF-8 to ASCII via iconv, which this
-// approximates by dropping any byte outside the kept set; for the ASCII tokens
-// the gate compares this matches the shell exactly.
+// Slugify prepares a bypass token for comparison.
 //
-// ---- Slugify ----
+// It lowercases ASCII letters and preserves ASCII digits, underscores, and
+// hyphens.
+//
+//	fmt.Println(Slugify("Build: Tar_1-rc")) // buildtar_1-rc
 func Slugify(text string) string {
 	var builder strings.Builder
 

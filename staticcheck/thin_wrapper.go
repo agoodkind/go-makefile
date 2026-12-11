@@ -23,8 +23,10 @@ import (
 // a metric, or a precondition check all defeat the rule.
 var ThinWrapperAnalyzer = &analysis.Analyzer{
 	Name: "thin_wrapper_to_launderable_call",
-	Doc:  "rejects single-statement wrappers around wrapcheck-ignored constructors (e.g. status.Error/Errorf); call the constructor directly so wrapcheck sees the real call site",
-	Run:  runThinWrapper,
+	Doc: "rejects single-statement wrappers around wrapcheck-ignored constructors " +
+		"(e.g. status.Error/Errorf); call the constructor directly so wrapcheck " +
+		"sees the real call site",
+	Run: runThinWrapper,
 }
 
 // thinWrapperWatchedTargets enumerates qualified call targets that
@@ -32,16 +34,16 @@ var ThinWrapperAnalyzer = &analysis.Analyzer{
 // forwards to one of these is dead indirection.
 var thinWrapperWatchedTargets = map[string]map[string]struct{}{
 	"status": {
-		"Error":  {},
-		"Errorf": {},
-		"New":    {},
-		"Newf":   {},
+		errorMethodName:  {},
+		errorfMethodName: {},
+		"New":            {},
+		"Newf":           {},
 	},
 	"errors": {
 		"New":  {},
 		"Wrap": {},
 	},
-	"fmt": {
+	fmtPackagePath: {
 		"Errorf": {},
 	},
 }
@@ -53,22 +55,22 @@ func runThinWrapper(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
+			function, isFunction := decl.(*ast.FuncDecl)
+			if !isFunction {
 				continue
 			}
 
-			if fn.Body == nil || len(fn.Body.List) != 1 {
+			if function.Body == nil || len(function.Body.List) != 1 {
 				continue
 			}
 
-			ret, ok := fn.Body.List[0].(*ast.ReturnStmt)
-			if !ok || len(ret.Results) != 1 {
+			ret, isReturn := function.Body.List[0].(*ast.ReturnStmt)
+			if !isReturn || len(ret.Results) != 1 {
 				continue
 			}
 
-			call, ok := ret.Results[0].(*ast.CallExpr)
-			if !ok {
+			call, isCall := ret.Results[0].(*ast.CallExpr)
+			if !isCall {
 				continue
 			}
 
@@ -76,16 +78,18 @@ func runThinWrapper(pass *analysis.Pass) (any, error) {
 				continue
 			}
 
-			if !forwardsAllParams(fn, call) {
+			if !forwardsAllParams(function, call) {
 				continue
 			}
 
 			reportAtf(
 				pass,
 				file,
-				fn.Pos(),
-				"function %q is a thin wrapper around a wrapcheck-ignored constructor; call it directly at the use site so wrapcheck sees the real call (or add real logic to the wrapper)",
-				fn.Name.Name,
+				function.Pos(),
+				"function %q is a thin wrapper around a wrapcheck-ignored constructor; "+
+					"call it directly at the use site so wrapcheck sees the real call (or add "+
+					"real logic to the wrapper)",
+				function.Name.Name,
 			)
 		}
 	}
@@ -94,24 +98,24 @@ func runThinWrapper(pass *analysis.Pass) (any, error) {
 }
 
 func isWatchedLaunderableCall(call *ast.CallExpr) bool {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
+	sel, isSelector := call.Fun.(*ast.SelectorExpr)
+	if !isSelector {
 		return false
 	}
 
-	pkgIdent, ok := sel.X.(*ast.Ident)
-	if !ok {
+	pkgIdent, isIdentifier := sel.X.(*ast.Ident)
+	if !isIdentifier {
 		return false
 	}
 
-	names, ok := thinWrapperWatchedTargets[pkgIdent.Name]
-	if !ok {
+	names, watchesPackage := thinWrapperWatchedTargets[pkgIdent.Name]
+	if !watchesPackage {
 		return false
 	}
 
-	_, ok = names[sel.Sel.Name]
+	_, watchesCall := names[sel.Sel.Name]
 
-	return ok
+	return watchesCall
 }
 
 // forwardsAllParams returns true when every argument to the wrapped
@@ -166,6 +170,7 @@ func collectParamNames(fields *ast.FieldList) []string {
 func unwrapVariadic(arg ast.Expr, ellipsis token.Pos, isLast bool) (*ast.Ident, bool) {
 	if isLast && ellipsis.IsValid() {
 		ident, ok := arg.(*ast.Ident)
+
 		return ident, ok
 	}
 

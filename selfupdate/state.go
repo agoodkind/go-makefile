@@ -2,12 +2,15 @@ package selfupdate
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 )
+
+var errStatePathRequired = errors.New("update state path is required")
 
 // State stores the latest updater observation and result.
 type State struct {
@@ -22,12 +25,22 @@ type State struct {
 	LastError          string    `json:"last_error,omitempty"`
 }
 
-// LoadState reads the persisted updater state file.
+// LoadState reads persisted updater state.
+//
+// It decodes the JSON state at the supplied path. A missing file returns
+// empty state.
+//
+//	state, err := LoadState(path)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Println(state.AppliedTag) // The last release installed by the updater.
 func LoadState(path string) (State, error) {
 	log := slog.Default()
 	if path == "" {
-		return State{}, fmt.Errorf("update state path is required")
+		return State{}, errStatePathRequired
 	}
+
 	content, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -43,55 +56,79 @@ func LoadState(path string) (State, error) {
 				LastError:          "",
 			}, nil
 		}
+
 		log.Warn("update state read failed", "path", path, "err", err)
+
 		return State{}, fmt.Errorf("read update state: %w", err)
 	}
+
 	var state State
 	if err := json.Unmarshal(content, &state); err != nil {
 		log.Warn("update state decode failed", "path", path, "err", err)
+
 		return State{}, fmt.Errorf("decode update state: %w", err)
 	}
+
 	return state, nil
 }
 
-// SaveState writes the persisted updater state file atomically.
+// SaveState writes updater state atomically.
+//
+// It replaces the state file only after writing the new JSON.
+//
+//	state.AppliedTag = "v1.2.3"
+//	return SaveState(path, state)
+//	// Effect: the next read of path reports v1.2.3 as the applied tag.
 func SaveState(path string, state State) error {
 	log := slog.Default()
 	if path == "" {
-		return fmt.Errorf("update state path is required")
+		return errStatePathRequired
 	}
+
 	log.Info("update state save", "path", path)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		log.Warn("update state create dir failed", "path", path, "err", err)
+
 		return fmt.Errorf("create update state dir: %w", err)
 	}
+
 	content, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		log.Warn("update state encode failed", "path", path, "err", err)
+
 		return fmt.Errorf("encode update state: %w", err)
 	}
+
 	content = append(content, '\n')
 	tempFile, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		log.Warn("update state temp create failed", "path", path, "err", err)
+
 		return fmt.Errorf("create update state temp: %w", err)
 	}
+
 	tmpPath := tempFile.Name()
 	if _, err := tempFile.Write(content); err != nil {
 		_ = tempFile.Close()
 		_ = os.Remove(tmpPath)
 		log.Warn("update state temp write failed", "path", tmpPath, "err", err)
+
 		return fmt.Errorf("write update state temp: %w", err)
 	}
+
 	if err := tempFile.Close(); err != nil {
 		_ = os.Remove(tmpPath)
 		log.Warn("update state temp close failed", "path", tmpPath, "err", err)
+
 		return fmt.Errorf("close update state temp: %w", err)
 	}
+
 	if err := os.Rename(tmpPath, path); err != nil {
 		_ = os.Remove(tmpPath)
 		log.Warn("update state replace failed", "path", path, "err", err)
+
 		return fmt.Errorf("replace update state: %w", err)
 	}
+
 	return nil
 }

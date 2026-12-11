@@ -72,8 +72,7 @@ func (result *Result) recordProcess(stderr []byte, err error) {
 		return
 	}
 
-	var exitError *exec.ExitError
-	if errors.As(err, &exitError) {
+	if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
 		result.Status = exitError.ExitCode()
 
 		if len(result.Output) > previousLines {
@@ -115,6 +114,7 @@ type sourceMessage struct {
 
 type diagnostic struct {
 	sourceMessage
+
 	Related []sourceMessage `json:"related"`
 }
 

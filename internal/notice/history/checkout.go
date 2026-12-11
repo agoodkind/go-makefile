@@ -53,6 +53,7 @@ func (check comparison) captureHistory(ctx context.Context, revision string) ([]
 	}()
 	checkout := filepath.Join(temporaryDir, "checkout")
 	if err := notice.HistoryGit(
+		ctx,
 		"",
 		[]string{"clone", "--shared", "--no-checkout", "--quiet", "--", repository, checkout},
 	); err != nil {
@@ -60,6 +61,7 @@ func (check comparison) captureHistory(ctx context.Context, revision string) ([]
 	}
 
 	if err := notice.HistoryGit(
+		ctx,
 		checkout,
 		[]string{"checkout", "--quiet", "--detach", revision},
 	); err != nil {

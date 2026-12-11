@@ -2,9 +2,11 @@ package staticcheck
 
 import (
 	"go/ast"
+	"go/types"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 // GrpcHandlerWithoutPeerEnrichmentAnalyzer warns when a gRPC handler
@@ -37,30 +39,30 @@ func runGrpcHandlerWithoutPeerEnrichment(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || fn.Recv == nil {
+			function, ok := decl.(*ast.FuncDecl)
+			if !ok || function.Body == nil || function.Recv == nil {
 				continue
 			}
 
-			if !isLikelyGrpcServerMethod(fn) {
+			if !isLikelyGrpcServerMethod(function) {
 				continue
 			}
 
-			if funcReferencesPeerHelper(fn.Body) {
+			if funcReferencesPeerHelper(function.Body) {
 				continue
 			}
 
-			if !funcContainsAnySlogCall(fn.Body) {
+			if !funcContainsAnySlogCall(function.Body) {
 				continue
 			}
 
 			reportAtf(
 				pass,
 				file,
-				fn.Pos(),
+				function.Pos(),
 				"gRPC handler %s logs without enriching context with peer info; call "+
 					"peer.FromContext or metadata.FromIncomingContext",
-				fn.Name.Name,
+				function.Name.Name,
 			)
 		}
 	}
@@ -68,21 +70,21 @@ func runGrpcHandlerWithoutPeerEnrichment(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func isLikelyGrpcServerMethod(fn *ast.FuncDecl) bool {
-	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+func isLikelyGrpcServerMethod(function *ast.FuncDecl) bool {
+	if function.Recv == nil || len(function.Recv.List) == 0 {
 		return false
 	}
 
-	recvName := receiverTypeName(fn.Recv.List[0])
+	recvName := receiverTypeName(function.Recv.List[0])
 	if !strings.HasSuffix(recvName, "Server") && !strings.HasSuffix(recvName, "Service") {
 		return false
 	}
 
-	if fn.Type.Params == nil || len(fn.Type.Params.List) < 2 {
+	if function.Type.Params == nil || len(function.Type.Params.List) < 2 {
 		return false
 	}
 
-	first := fn.Type.Params.List[0]
+	first := function.Type.Params.List[0]
 	sel, valid := first.Type.(*ast.SelectorExpr)
 	if !valid {
 		return false
@@ -93,11 +95,11 @@ func isLikelyGrpcServerMethod(fn *ast.FuncDecl) bool {
 		return false
 	}
 
-	if x.Name != "context" || sel.Sel.Name != "Context" {
+	if x.Name != contextPackagePath || sel.Sel.Name != "Context" {
 		return false
 	}
 
-	if fn.Type.Results == nil || len(fn.Type.Results.List) < 2 {
+	if function.Type.Results == nil || len(function.Type.Results.List) < 2 {
 		return false
 	}
 
@@ -177,6 +179,7 @@ func funcContainsAnySlogCall(body *ast.BlockStmt) bool {
 
 			if isAnyLevelSlogCall(call) {
 				found = true
+
 				return false
 			}
 
@@ -273,32 +276,13 @@ func runSensitiveFieldInLog(pass *analysis.Pass) (any, error) {
 		ast.Inspect(
 			file,
 			func(node ast.Node) bool {
-				call, ok := node.(*ast.CallExpr)
-				if !ok || !isAnyLevelSlogCall(call) {
+				call, valid := node.(*ast.CallExpr)
+				if !valid {
 					return true
 				}
 
-				for _, arg := range call.Args {
-					lit, ok := stringLiteral(arg)
-					if !ok {
-						continue
-					}
-
-					lower := strings.ToLower(lit)
-
-					for _, prefix := range sensitiveKeyPrefixes {
-						if strings.Contains(lower, prefix) {
-							reportAtf(
-								pass,
-								file,
-								arg.Pos(),
-								"slog key %q looks sensitive; redact or log a summary",
-								lit,
-							)
-							break
-						}
-					}
-				}
+				fields := slogCallFields(pass.TypesInfo, call)
+				reportSensitiveSlogKeys(pass, file, fields)
 
 				return true
 			},
@@ -306,6 +290,140 @@ func runSensitiveFieldInLog(pass *analysis.Pass) (any, error) {
 	}
 
 	return nil, nil
+}
+
+func slogCallFields(info *types.Info, call *ast.CallExpr) []ast.Expr {
+	function := slogCallee(info, call)
+	if function == nil || call.Ellipsis.IsValid() {
+		return nil
+	}
+
+	switch function.Name() {
+	case debugMethodName, infoMethodName, warnMethodName, errorMethodName,
+		debugContextMethodName, infoContextMethodName, warnContextMethodName,
+		errorContextMethodName, logMethodName, logAttrsMethodName:
+		signature, valid := info.TypeOf(call.Fun).(*types.Signature)
+		if !valid || !signature.Variadic() {
+			return nil
+		}
+
+		// The call site signature includes a receiver for method expressions.
+		firstField := signature.Params().Len() - 1
+		if firstField < len(call.Args) {
+			return call.Args[firstField:]
+		}
+	}
+
+	return nil
+}
+
+func slogCallee(info *types.Info, call *ast.CallExpr) *types.Func {
+	function := typeutil.StaticCallee(info, call)
+	if function == nil || function.Pkg() == nil || function.Pkg().Path() != slogPackagePath {
+		return nil
+	}
+
+	return function
+}
+
+func reportSensitiveSlogKeys(pass *analysis.Pass, file *ast.File, fields []ast.Expr) {
+	for len(fields) != 0 {
+		field := ast.Unparen(fields[0])
+		fields = fields[1:]
+		isString := types.Identical(pass.TypesInfo.TypeOf(field), types.Typ[types.String])
+		if isString && len(fields) != 0 {
+			reportSensitiveSlogKey(pass, file, field)
+			fields = fields[1:]
+
+			continue
+		}
+
+		switch attribute := field.(type) {
+		case *ast.CallExpr:
+			reportSensitiveAttributeCall(pass, file, attribute)
+		case *ast.CompositeLit:
+			reportSensitiveAttributeLiteral(pass, file, attribute)
+		}
+	}
+}
+
+func reportSensitiveAttributeCall(pass *analysis.Pass, file *ast.File, call *ast.CallExpr) {
+	function := slogCallee(pass.TypesInfo, call)
+	if function == nil || len(call.Args) == 0 {
+		return
+	}
+
+	signature := function.Signature()
+	results := signature.Results()
+	if results.Len() != 1 || !isSlogAttrType(results.At(0).Type()) {
+		return
+	}
+
+	reportSensitiveSlogKey(pass, file, call.Args[0])
+	if signature.Variadic() && !call.Ellipsis.IsValid() {
+		reportSensitiveSlogKeys(pass, file, call.Args[1:])
+	}
+}
+
+func reportSensitiveAttributeLiteral(
+	pass *analysis.Pass,
+	file *ast.File,
+	attribute *ast.CompositeLit,
+) {
+	if !isSlogAttrType(pass.TypesInfo.TypeOf(attribute)) || len(attribute.Elts) == 0 {
+		return
+	}
+
+	if _, keyed := attribute.Elts[0].(*ast.KeyValueExpr); !keyed {
+		reportSensitiveSlogKey(pass, file, attribute.Elts[0])
+
+		return
+	}
+
+	for _, element := range attribute.Elts {
+		field, valid := element.(*ast.KeyValueExpr)
+		if valid && types.ExprString(field.Key) == slogAttrKeyField {
+			reportSensitiveSlogKey(pass, file, field.Value)
+
+			return
+		}
+	}
+}
+
+func isSlogAttrType(valueType types.Type) bool {
+	named, valid := types.Unalias(valueType).(*types.Named)
+	if !valid {
+		return false
+	}
+
+	declaration := named.Obj()
+
+	return declaration.Pkg() != nil &&
+		declaration.Pkg().Path() == slogPackagePath &&
+		declaration.Name() == slogAttrTypeName
+}
+
+func reportSensitiveSlogKey(pass *analysis.Pass, file *ast.File, expression ast.Expr) {
+	key, valid := constantString(pass, expression)
+	if !valid {
+		return
+	}
+
+	lower := strings.ToLower(key)
+
+	for _, prefix := range sensitiveKeyPrefixes {
+		if strings.Contains(lower, prefix) {
+			reportAtf(
+				pass,
+				file,
+				expression.Pos(),
+				"slog key %q looks sensitive; redact or log a summary",
+				key,
+			)
+
+			return
+		}
+	}
 }
 
 func packageImports(pass *analysis.Pass, importPath string) bool {

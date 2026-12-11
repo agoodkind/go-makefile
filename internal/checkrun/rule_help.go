@@ -26,7 +26,10 @@ func MarkQualityViolation() {
 //
 //	status := WithRuleHelp(run, stdout)
 //	// Effect: stdout receives the help line once, after both findings.
-func WithRuleHelp(run func() int, stdout func(string)) int {
+func WithRuleHelp(
+	run func() int,
+	stdout func(string),
+) int {
 	ruleViolation.Store(false)
 	status := run()
 	if ruleViolation.Load() {

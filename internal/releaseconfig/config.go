@@ -2,6 +2,7 @@
 package releaseconfig
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -36,7 +37,9 @@ type Config struct {
 	Prerelease            bool
 }
 
-// Load reads the release settings from the environment and resolves the Git revision.
+var errMissingReleaseBinary = errors.New("release: BINARY is not set")
+
+// Load reads release settings and resolves the Git revision.
 //
 // It uses the declared platforms when the build omits RELEASE_PLATFORMS.
 // The Git command supplies the short commit ID for generated release tags.
@@ -54,7 +57,7 @@ func Load(
 ) (Config, error) {
 	binary := strings.TrimSpace(os.Getenv("BINARY"))
 	if binary == "" {
-		return Config{}, fmt.Errorf("release: BINARY is not set")
+		return Config{}, errMissingReleaseBinary
 	}
 
 	mainPkg := strings.TrimSpace(os.Getenv("CMD"))

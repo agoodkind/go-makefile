@@ -3,7 +3,7 @@ package baseline
 import (
 	"errors"
 	"fmt"
-	"regexp"
+	"log/slog"
 	"strings"
 )
 
@@ -29,20 +29,32 @@ var modeByName = map[string]Mode{
 	"accept-new":   ModeAcceptNew,
 }
 
-// ParseMode maps a mode string to a Mode. The error text names no maintenance
-// action.
+var errUnknownMode = errors.New("unknown baseline update mode")
+
+// ParseMode converts a mode string to a Mode.
+//
+// It accepts supported aliases and returns an error for unknown values.
+//
+//	mode, err := ParseMode("sync")
+//	fmt.Println(err == nil && mode == ModeSync) // true
 func ParseMode(value string) (Mode, error) {
 	if mode, ok := modeByName[value]; ok {
 		return mode, nil
 	}
 
-	return 0, errors.New("unknown baseline update mode: " + value)
+	slog.Error(
+		"parse baseline update mode",
+		slog.String("mode", value),
+		slog.Any("err", errUnknownMode),
+	)
+
+	return 0, fmt.Errorf("%w: %s", errUnknownMode, value)
 }
 
 // isBlank reports whether a line is empty or only spaces and tabs, matching the
 // awk /^[ \t]*$/ test.
 func isBlank(line string) bool {
-	for index := 0; index < len(line); index++ {
+	for index := range len(line) {
 		if line[index] != ' ' && line[index] != '\t' {
 			return false
 		}
@@ -58,7 +70,7 @@ func skipInput(line string) bool {
 }
 
 func firstAddedFrom(metadata string) string {
-	for _, field := range strings.Fields(metadata) {
+	for field := range strings.FieldsSeq(metadata) {
 		if strings.HasPrefix(field, "first_added=") {
 			return field[len("first_added="):]
 		}
@@ -77,141 +89,127 @@ type RewriteInput struct {
 	Mode         Mode
 }
 
-// RewriteBody returns the baseline body lines (without the generated_at
-// header), in insertion order, preserving first_added metadata and out-of-scope
-// rows. The caller writes the header and joins the body with newlines.
+// RewriteBody returns the updated baseline rows.
+//
+// It preserves insertion order, first-added metadata, and rows outside the
+// update scope. The caller adds the generated header.
+//
+//	lines, err := RewriteBody(input)
+//	if err == nil {
+//		fmt.Print(RenderFile("Lint", input.Now, lines))
+//	}
 func RewriteBody(input RewriteInput) ([]string, error) {
-	var scopeRegexp *regexp.Regexp
-	if input.ScopePattern != "" {
-		compiled, err := regexp.Compile(input.ScopePattern)
-		if err != nil {
-			return nil, err
-		}
-
-		scopeRegexp = compiled
+	scopeRegexp, err := compileFilter(input.ScopePattern)
+	if err != nil {
+		return nil, err
 	}
 
-	var currentOrder []string
-	currentFinding := map[string]string{}
+	switch input.Mode {
+	case ModeSync, ModePruneFixed, ModeAcceptNew:
+	default:
+		return nil, nil
+	}
 
-	for _, line := range input.CurrentLines {
+	currentOrder, currentFound := currentRows(input.CurrentLines)
+	oldOrder, oldFound := previousRows(input.OldLines, input.Label)
+	var output []string
+
+	for _, key := range currentOrder {
+		previous, exists := oldFound[key]
+		if input.Mode == ModePruneFixed && !exists {
+			continue
+		}
+
+		firstAdded := previous.firstAdded
+		if firstAdded == "" {
+			firstAdded = input.Now
+		}
+
+		output = append(
+			output,
+			fmt.Sprintf(
+				"%s\t# %s:first_added=%s last_seen=%s",
+				currentFound[key],
+				input.Label,
+				firstAdded,
+				input.Now,
+			),
+		)
+	}
+
+	for _, key := range oldOrder {
+		if _, present := currentFound[key]; present {
+			continue
+		}
+
+		row := oldFound[key]
+		if input.Mode == ModeAcceptNew ||
+			(scopeRegexp != nil && !scopeRegexp.MatchString(row.finding)) {
+			output = append(output, row.line)
+		}
+	}
+
+	return output, nil
+}
+
+func currentRows(lines []string) ([]string, map[string]string) {
+	var order []string
+	rows := make(map[string]string, len(lines))
+
+	for _, line := range lines {
 		if skipInput(line) {
 			continue
 		}
 
 		key := Key(line)
-		if _, seen := currentFinding[key]; !seen {
-			currentOrder = append(currentOrder, key)
+		if _, seen := rows[key]; !seen {
+			order = append(order, key)
 		}
 
-		currentFinding[key] = line
+		rows[key] = line
 	}
 
-	marker := "\t# " + input.Label + ":"
-	var oldOrder []string
-	oldFinding := map[string]string{}
-	oldLine := map[string]string{}
-	oldFirstAdded := map[string]string{}
+	return order, rows
+}
 
-	for _, line := range input.OldLines {
+type previousRow struct {
+	line       string
+	finding    string
+	firstAdded string
+}
+
+func previousRows(lines []string, label string) ([]string, map[string]previousRow) {
+	marker := "\t# " + label + ":"
+	var order []string
+	rows := make(map[string]previousRow, len(lines))
+
+	for _, line := range lines {
 		if skipInput(line) {
 			continue
 		}
 
-		finding := line
-		metadata := ""
-		if markerIndex := strings.Index(line, marker); markerIndex >= 0 {
-			finding = line[:markerIndex]
-			metadata = line[markerIndex+len(marker):]
-		}
-
+		finding, metadata, _ := strings.Cut(line, marker)
 		if finding == "" {
 			continue
 		}
 
 		key := Key(finding)
-		if _, seen := oldFinding[key]; !seen {
-			oldOrder = append(oldOrder, key)
+		if _, seen := rows[key]; !seen {
+			order = append(order, key)
 		}
 
-		oldFinding[key] = finding
-		oldLine[key] = line
-		oldFirstAdded[key] = firstAddedFrom(metadata)
+		rows[key] = previousRow{line: line, finding: finding, firstAdded: firstAddedFrom(metadata)}
 	}
 
-	renderCurrent := func(key string) string {
-		firstAdded := oldFirstAdded[key]
-		if firstAdded == "" {
-			firstAdded = input.Now
-		}
-
-		return fmt.Sprintf(
-			"%s\t# %s:first_added=%s last_seen=%s",
-			currentFinding[key],
-			input.Label,
-			firstAdded,
-			input.Now,
-		)
-	}
-
-	inScope := func(finding string) bool {
-		if scopeRegexp == nil {
-			return true
-		}
-
-		return scopeRegexp.MatchString(finding)
-	}
-
-	oldOutsideScope := func() []string {
-		if scopeRegexp == nil {
-			return nil
-		}
-
-		var rows []string
-
-		for _, key := range oldOrder {
-			_, inCurrent := currentFinding[key]
-			if !inCurrent && !inScope(oldFinding[key]) {
-				rows = append(rows, oldLine[key])
-			}
-		}
-
-		return rows
-	}
-
-	var out []string
-	switch input.Mode {
-	case ModeSync:
-		for _, key := range currentOrder {
-			out = append(out, renderCurrent(key))
-		}
-
-		out = append(out, oldOutsideScope()...)
-	case ModePruneFixed:
-		for _, key := range currentOrder {
-			if _, inOld := oldFinding[key]; inOld {
-				out = append(out, renderCurrent(key))
-			}
-		}
-
-		out = append(out, oldOutsideScope()...)
-	case ModeAcceptNew:
-		for _, key := range currentOrder {
-			out = append(out, renderCurrent(key))
-		}
-
-		for _, key := range oldOrder {
-			if _, inCurrent := currentFinding[key]; !inCurrent {
-				out = append(out, oldLine[key])
-			}
-		}
-	}
-
-	return out, nil
+	return order, rows
 }
 
-// RenderFile assembles the full baseline file contents: the generated_at header
-// followed by the rewritten body, matching go_mk_write_baseline_file.
+// RenderFile formats a complete baseline file.
+//
+// It writes the generated timestamp first and appends the supplied rows.
+//
+//	body := RenderFile("Lint", "2026-12-09T00:00:00Z", nil)
+//	fmt.Print(body) // # Lint: generated_at=2026-12-09T00:00:00Z
 func RenderFile(title, now string, body []string) string {
 	var builder strings.Builder
 	fmt.Fprintf(&builder, "# %s: generated_at=%s\n", title, now)

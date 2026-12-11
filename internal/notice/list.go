@@ -1,6 +1,7 @@
 package notice
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -11,6 +12,12 @@ import (
 	"slices"
 	"strings"
 )
+
+const goListFileTemplate = `{{$dir := .Dir}}` +
+	`{{range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}` +
+	`{{range .CgoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}` +
+	`{{range .TestGoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}` +
+	`{{range .XTestGoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}`
 
 // Files lists the source and test files selected for a target platform.
 //
@@ -30,12 +37,13 @@ func Files(
 	environment []string,
 ) (map[string]string, error) {
 	slog.Info("notice list source files", slog.String("platform", goos+"/"+goarch))
-	command := exec.Command(
+	command := exec.CommandContext(
+		context.Background(),
 		"go",
 		"list",
 		"-e",
 		"-f",
-		`{{$dir := .Dir}}{{range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{range .CgoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{range .TestGoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}`,
+		goListFileTemplate,
 		"./...",
 	)
 	command.Env = append(slices.Clone(environment), "GOOS="+goos, "GOARCH="+goarch)
@@ -56,7 +64,7 @@ func Files(
 
 	files := make(map[string]string)
 
-	for _, listed := range strings.Split(strings.TrimSpace(string(output)), "\n") {
+	for listed := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
 		if listed == "" {
 			continue
 		}

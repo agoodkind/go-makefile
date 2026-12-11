@@ -36,7 +36,11 @@ func Plan(
 func Vet[Target comparable](
 	targets []Target,
 	runner func() (report.StepResult, int),
-	platformStep func(string, func() (report.StepResult, int), Target) Check,
+	platformStep func(
+		string,
+		func() (report.StepResult, int),
+		Target,
+	) Check,
 ) []Check {
 	if len(targets) == 0 {
 		return []Check{{Name: "vet", Run: runner}}
@@ -62,9 +66,16 @@ func Gates[Target comparable](
 	runners map[string]func() int,
 	names []string,
 	targets []Target,
-	runGate func(string, func() int) (report.StepResult, int),
+	runGate func(
+		string,
+		func() int,
+	) (report.StepResult, int),
 	unknown func(string) report.StepResult,
-	platformGate func(string, func() int, Target) Check,
+	platformGate func(
+		string,
+		func() int,
+		Target,
+	) Check,
 ) []Check {
 	checks := make([]Check, 0, len(names))
 	for _, name := range names {
@@ -119,7 +130,10 @@ func PlatformGate[Target comparable](
 	target Target,
 	label string,
 	active *Target,
-	runGate func(string, func() int) (report.StepResult, int),
+	runGate func(
+		string,
+		func() int,
+	) (report.StepResult, int),
 ) Check {
 	displayName := name + " (" + label + ")"
 

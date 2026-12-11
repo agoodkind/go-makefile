@@ -68,7 +68,8 @@ func TestHistoricalCheckoutInitializesRecordedSubmodule(t *testing.T) {
 	git(t, dependency, "commit", "-qam", "Advance dependency")
 	checkout := filepath.Join(root, "history")
 	git(t, root, "clone", "--no-checkout", consumer, checkout)
-	if err := notice.HistoryGit(checkout, []string{"checkout", "--detach", "HEAD"}); err != nil {
+	checkoutArgs := []string{"checkout", "--detach", "HEAD"}
+	if err := notice.HistoryGit(t.Context(), checkout, checkoutArgs); err != nil {
 		t.Fatal(err)
 	}
 

@@ -2,6 +2,7 @@ package vet
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"os/exec"
@@ -28,13 +29,21 @@ func Step(
 ) (report.StepResult, int) {
 	result := check(expand, environment, markViolation)
 	if result.Status == 0 {
-		return report.StepResult{Name: checkName, Status: report.StatusOK}, 0
+		return report.StepResult{
+			Name:        checkName,
+			Status:      report.StatusOK,
+			Note:        "",
+			Findings:    nil,
+			Remediation: "",
+		}, 0
 	}
 
 	return report.StepResult{
-		Name:     checkName,
-		Status:   report.StatusFailed,
-		Findings: result.Output,
+		Name:        checkName,
+		Status:      report.StatusFailed,
+		Note:        "",
+		Remediation: "",
+		Findings:    result.Output,
 	}, result.Status
 }
 
@@ -57,10 +66,18 @@ func Print(
 	}
 
 	if result.Status != 0 {
-		return fmt.Errorf("exit status %d", result.Status)
+		return exitStatusError{status: result.Status}
 	}
 
 	return nil
+}
+
+type exitStatusError struct {
+	status int
+}
+
+func (err exitStatusError) Error() string {
+	return fmt.Sprintf("exit status %d", err.status)
 }
 
 func check(
@@ -81,7 +98,7 @@ func check(
 
 func capture(args, environment []string) ([]byte, []byte, error) {
 	slog.Info("vet run tool", slog.String("tool", checkName))
-	command := exec.Command("go", args...)
+	command := exec.CommandContext(context.Background(), "go", args...)
 	command.Env = environment
 
 	var stdout, stderr bytes.Buffer

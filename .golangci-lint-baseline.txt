@@ -1,3 +1,0 @@
-# golangci-lint: generated_at=2026-11-08T17:29:58Z
-render.go:48:2: variable name 'b' is too short for the scope of its usage (varnamelen)	# golangci-lint:first_added=2026-11-07T22:59:30Z last_seen=2026-11-08T02:04:03Z
-render.go:54:2: variable name 't' is too short for the scope of its usage (varnamelen)	# golangci-lint:first_added=2026-11-07T22:59:30Z last_seen=2026-11-08T02:04:03Z

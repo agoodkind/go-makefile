@@ -68,7 +68,7 @@ func runBannedDirectOutput(pass *analysis.Pass) (any, error) {
 
 		// Files in `package main` may emit user-facing CLI output via fmt.
 		// Library/internal code is still routed through slog.
-		if file.Name != nil && file.Name.Name == "main" {
+		if file.Name != nil && file.Name.Name == mainPackageName {
 			continue
 		}
 
@@ -85,7 +85,8 @@ func runBannedDirectOutput(pass *analysis.Pass) (any, error) {
 					return true
 				}
 
-				if receiver == "fmt" && (name == "Print" || name == "Printf" || name == "Println") {
+				if receiver == fmtPackagePath &&
+					(name == "Print" || name == "Printf" || name == "Println") {
 					reportAtf(
 						pass,
 						file,
@@ -147,15 +148,16 @@ func isErrorSlogCall(call *ast.CallExpr) bool {
 		return false
 	}
 
-	if (name == "Error" || name == "ErrorContext") && isLikelyLoggerReceiver(receiver) {
+	if (name == errorMethodName || name == errorContextMethodName) &&
+		isLikelyLoggerReceiver(receiver) {
 		return true
 	}
 
-	if name == "LogAttrs" && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
+	if name == logAttrsMethodName && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
 		return exprContains(call.Args[1], "LevelError")
 	}
 
-	return receiver == "slog" && name == "Log" && len(call.Args) >= 2 &&
+	return receiver == slogPackageName && name == logMethodName && len(call.Args) >= 2 &&
 		exprContains(call.Args[1], "LevelError")
 }
 
@@ -172,6 +174,7 @@ func hasErrAttr(pass *analysis.Pass, call *ast.CallExpr) bool {
 				if expr, ok := node.(ast.Expr); ok {
 					if value, ok := stringLiteral(expr); ok && isErrKey(value) {
 						found = true
+
 						return false
 					}
 				}
@@ -189,6 +192,7 @@ func hasErrAttr(pass *analysis.Pass, call *ast.CallExpr) bool {
 				if name == "Any" || name == "String" || name == "Attr" {
 					if value, ok := constantString(pass, nested.Args[0]); ok && isErrKey(value) {
 						found = true
+
 						return false
 					}
 				}
@@ -235,7 +239,8 @@ func isInfoSlogCall(call *ast.CallExpr) bool {
 		return false
 	}
 
-	if (name == "Info" || name == "InfoContext") && isLikelyLoggerReceiver(receiver) {
+	if (name == infoMethodName || name == infoContextMethodName) &&
+		isLikelyLoggerReceiver(receiver) {
 		return true
 	}
 
@@ -271,11 +276,13 @@ func exprContains(expr ast.Expr, needle string) bool {
 		func(node ast.Node) bool {
 			if ident, ok := node.(*ast.Ident); ok && ident.Name == needle {
 				found = true
+
 				return false
 			}
 
 			if selector, ok := node.(*ast.SelectorExpr); ok && selector.Sel.Name == needle {
 				found = true
+
 				return false
 			}
 

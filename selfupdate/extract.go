@@ -15,6 +15,12 @@ import (
 	"strings"
 )
 
+var (
+	errCandidateSize            = errors.New("candidate size")
+	errBinaryMissingFromArchive = errors.New("archive did not contain")
+	errCandidateVersionMismatch = errors.New("candidate version output did not include")
+)
+
 // extractCandidate unpacks binary from archivePath into a hidden temporary file
 // in targetDir. It refuses a member larger than maxBytes. The tar header
 // supplies the member size, and the archive author controls that header. The
@@ -34,12 +40,14 @@ func extractCandidate(
 	slog.Info("update extract candidate", "archive", archivePath, "dir", targetDir)
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		slog.Warn("update candidate dir create failed", "dir", targetDir, "err", err)
+
 		return "", func() {}, fmt.Errorf("create candidate dir: %w", err)
 	}
 
 	reserved, err := os.CreateTemp(targetDir, "."+binary+"-candidate-*")
 	if err != nil {
 		slog.Warn("update candidate create failed", "dir", targetDir, "err", err)
+
 		return "", func() {}, fmt.Errorf("create candidate: %w", err)
 	}
 
@@ -91,7 +99,7 @@ func extractCandidate(
 
 		if header.Size <= 0 || header.Size > maxBytes {
 			cleanup()
-			sizeErr := fmt.Errorf("candidate size %d outside allowed range", header.Size)
+			sizeErr := fmt.Errorf("%w %d outside allowed range", errCandidateSize, header.Size)
 			slog.Warn(
 				"update candidate size rejected",
 				"archive",
@@ -105,50 +113,56 @@ func extractCandidate(
 			return "", cleanup, sizeErr
 		}
 
-		out, err := os.OpenFile(candidatePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-		if err != nil {
+		if err := writeCandidate(candidatePath, tarReader, header.Size); err != nil {
 			cleanup()
-			slog.Warn("update candidate create failed", "path", candidatePath, "err", err)
 
-			return "", cleanup, fmt.Errorf("create candidate: %w", err)
-		}
-
-		_, copyErr := io.CopyN(out, tarReader, header.Size)
-		closeErr := out.Close()
-		if copyErr != nil {
-			cleanup()
-			slog.Warn("update candidate write failed", "path", candidatePath, "err", copyErr)
-
-			return "", cleanup, fmt.Errorf("write candidate: %w", copyErr)
-		}
-
-		if closeErr != nil {
-			cleanup()
-			slog.Warn("update candidate close failed", "path", candidatePath, "err", closeErr)
-
-			return "", cleanup, fmt.Errorf("close candidate: %w", closeErr)
-		}
-
-		if err := os.Chmod(candidatePath, 0o755); err != nil {
-			cleanup()
-			slog.Warn("update candidate chmod failed", "path", candidatePath, "err", err)
-
-			return "", cleanup, fmt.Errorf("chmod candidate: %w", err)
+			return "", cleanup, err
 		}
 
 		return candidatePath, cleanup, nil
 	}
 
 	cleanup()
-	err = fmt.Errorf("archive did not contain %s", binary)
+	err = fmt.Errorf("%w %s", errBinaryMissingFromArchive, binary)
 	slog.Warn("update candidate missing", "archive", archivePath, "err", err)
 
 	return "", cleanup, err
 }
 
+func writeCandidate(candidatePath string, reader io.Reader, size int64) error {
+	out, err := os.OpenFile(candidatePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		slog.Warn("update candidate create failed", "path", candidatePath, "err", err)
+
+		return fmt.Errorf("create candidate: %w", err)
+	}
+
+	_, copyErr := io.CopyN(out, reader, size)
+	closeErr := out.Close()
+	if copyErr != nil {
+		slog.Warn("update candidate write failed", "path", candidatePath, "err", copyErr)
+
+		return fmt.Errorf("write candidate: %w", copyErr)
+	}
+
+	if closeErr != nil {
+		slog.Warn("update candidate close failed", "path", candidatePath, "err", closeErr)
+
+		return fmt.Errorf("close candidate: %w", closeErr)
+	}
+
+	if err := os.Chmod(candidatePath, 0o755); err != nil {
+		slog.Warn("update candidate chmod failed", "path", candidatePath, "err", err)
+
+		return fmt.Errorf("chmod candidate: %w", err)
+	}
+
+	return nil
+}
+
 func validateCandidate(ctx context.Context, cfg Config, candidatePath string) error {
 	slog.InfoContext(ctx, "update validate candidate", "path", candidatePath)
-	if runtime.GOOS == "darwin" {
+	if runtime.GOOS == darwinOS {
 		if err := verifyDarwinCodeSignature(ctx, candidatePath); err != nil {
 			return err
 		}
@@ -163,6 +177,7 @@ func validateCandidate(ctx context.Context, cfg Config, candidatePath string) er
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		slog.WarnContext(ctx, "update candidate version failed", "path", candidatePath, "err", err)
+
 		return fmt.Errorf(
 			"candidate version failed: %w: %s",
 			err,
@@ -172,7 +187,7 @@ func validateCandidate(ctx context.Context, cfg Config, candidatePath string) er
 
 	validateMatch := cfg.validateMatch()
 	if !strings.Contains(string(output), validateMatch) {
-		err := fmt.Errorf("candidate version output did not include %s", validateMatch)
+		err := fmt.Errorf("%w %s", errCandidateVersionMismatch, validateMatch)
 		slog.WarnContext(
 			ctx,
 			"update candidate version output invalid",
@@ -207,6 +222,7 @@ func verifyDarwinCodeSignature(ctx context.Context, candidatePath string) error 
 			"err",
 			err,
 		)
+
 		return fmt.Errorf(
 			"candidate codesign verify failed: %w: %s",
 			err,
@@ -222,14 +238,14 @@ func verifyDarwinCodeSignature(ctx context.Context, candidatePath string) error 
 func installCandidate(candidatePath string, installPath string) error {
 	slog.Info("update install candidate", "candidate", candidatePath, "install_path", installPath)
 	if installPath == "" {
-		err := fmt.Errorf("install path is empty")
-		slog.Warn("update install candidate missing install path", "err", err)
+		slog.Warn("update install candidate missing install path", "err", errEmptyInstallPath)
 
-		return err
+		return errEmptyInstallPath
 	}
 
 	if err := os.Rename(candidatePath, installPath); err != nil {
 		slog.Warn("update install replace failed", "path", installPath, "err", err)
+
 		return fmt.Errorf("replace installed binary: %w", err)
 	}
 
@@ -248,6 +264,7 @@ func backupInstalledBinary(installPath string) (string, error) {
 
 	if err != nil {
 		slog.Warn("update installed binary stat failed", "path", installPath, "err", err)
+
 		return "", fmt.Errorf("stat installed binary: %w", err)
 	}
 
@@ -255,6 +272,7 @@ func backupInstalledBinary(installPath string) (string, error) {
 	reserved, err := os.CreateTemp(targetDir, "."+filepath.Base(installPath)+"-previous-*")
 	if err != nil {
 		slog.Warn("update backup create failed", "dir", targetDir, "err", err)
+
 		return "", fmt.Errorf("create installed binary backup: %w", err)
 	}
 
@@ -267,11 +285,13 @@ func backupInstalledBinary(installPath string) (string, error) {
 		target, err := os.Readlink(installPath)
 		if err != nil {
 			slog.Warn("update symlink backup read failed", "path", installPath, "err", err)
+
 			return "", fmt.Errorf("read installed symlink: %w", err)
 		}
 
 		if err := os.Symlink(target, backupPath); err != nil {
 			slog.Warn("update symlink backup create failed", "path", backupPath, "err", err)
+
 			return "", fmt.Errorf("create installed symlink backup: %w", err)
 		}
 
@@ -293,28 +313,32 @@ func backupInstalledBinary(installPath string) (string, error) {
 }
 
 func copyFile(sourcePath string, destinationPath string, mode os.FileMode) error {
-	in, err := os.Open(sourcePath)
+	source, err := os.Open(sourcePath)
 	if err != nil {
 		slog.Warn("update copy source open failed", "path", sourcePath, "err", err)
+
 		return fmt.Errorf("open %s: %w", sourcePath, err)
 	}
 
-	defer func() { _ = in.Close() }()
+	defer func() { _ = source.Close() }()
 	out, err := os.OpenFile(destinationPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		slog.Warn("update copy destination create failed", "path", destinationPath, "err", err)
+
 		return fmt.Errorf("create %s: %w", destinationPath, err)
 	}
 
-	_, copyErr := io.Copy(out, in)
+	_, copyErr := io.Copy(out, source)
 	closeErr := out.Close()
 	if copyErr != nil {
 		slog.Warn("update copy write failed", "path", destinationPath, "err", copyErr)
+
 		return fmt.Errorf("write %s: %w", destinationPath, copyErr)
 	}
 
 	if closeErr != nil {
 		slog.Warn("update copy close failed", "path", destinationPath, "err", closeErr)
+
 		return fmt.Errorf("close %s: %w", destinationPath, closeErr)
 	}
 

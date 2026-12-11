@@ -2,11 +2,22 @@ package selfupdate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+)
+
+var (
+	errMixedInstallRepositories = errors.New("install set mixes repositories")
+	errRepeatedInstallBinary    = errors.New("install set repeats binary")
+	errRepeatedInstallName      = errors.New("install set repeats name")
+	errInvalidInstallSymlink    = errors.New("must be a plain name with a target")
+	errInstallOptionsRequired   = errors.New("install options are required")
+	errInvalidReleaseChannel    = errors.New("release channel must be rolling or stable")
+	errInstallBinDirRequired    = errors.New("install bin dir is required")
 )
 
 // ReleaseChannel selects which GitHub release stream resolves when no exact
@@ -36,7 +47,17 @@ type InstallReleaseBinaryResult struct {
 	InstallPath string
 }
 
-// InstallReleaseBinary installs the runtime platform archive for a release.
+// InstallReleaseBinary installs the archive for the runtime platform.
+//
+// It resolves the requested release, verifies its archive, and returns the
+// installed path.
+//
+//	options.Version = "v1.2.3"
+//	result, err := InstallReleaseBinary(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	fmt.Printf("installed %s at %s\n", result.Tag, result.InstallPath)
 func InstallReleaseBinary(
 	ctx context.Context,
 	installOptions InstallReleaseBinaryOptions,
@@ -70,6 +91,7 @@ func InstallReleaseBinary(
 			"err",
 			err,
 		)
+
 		return InstallReleaseBinaryResult{}, fmt.Errorf("create release install cache dir: %w", err)
 	}
 
@@ -82,7 +104,7 @@ func InstallReleaseBinary(
 		return InstallReleaseBinaryResult{}, err
 	}
 
-	if err := updateVerifyGitHubAttestations(ctx, options, latest, asset, archivePath); err != nil {
+	if err := verifyGitHubAttestations(ctx, options, latest, asset, archivePath); err != nil {
 		return InstallReleaseBinaryResult{}, err
 	}
 
@@ -97,7 +119,7 @@ func InstallReleaseBinary(
 	}
 	defer cleanup()
 	installPath := filepath.Join(installOptions.BinDir, options.Config.Binary)
-	if err := updateInstallCandidate(candidatePath, installPath); err != nil {
+	if err := installCandidate(candidatePath, installPath); err != nil {
 		return InstallReleaseBinaryResult{}, err
 	}
 
@@ -127,19 +149,33 @@ type InstallSymlink struct {
 	Target string
 }
 
-// InstallReleaseBinaries installs every binary in installOptions.Options from
-// one release as one unit. It resolves the release once, writes each
-// candidate as a hidden file in BinDir, and validates each candidate there
-// before it replaces any installed binary. A failed download, verification,
-// or validation leaves every installed binary unchanged. The renames use the
-// backup, rollback, and commit marker of ApplyAll, and the marker sits beside
-// the first option's state file.
+// InstallReleaseBinaries installs several binaries from one release.
+//
+// It stages and verifies every binary before replacing any installed file.
+// All installation options must use the same repository.
+//
+//	options.Channel = ReleaseChannelStable
+//	results, err := InstallReleaseBinaries(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	for _, result := range results {
+//	    fmt.Println(result.InstallPath)
+//	}
 func InstallReleaseBinaries(
 	ctx context.Context,
 	installOptions InstallReleaseBinariesOptions,
 ) ([]InstallReleaseBinaryResult, error) {
+	return installReleaseBinaries(ctx, installOptions, verifyGitHubAttestations)
+}
+
+func installReleaseBinaries(
+	ctx context.Context,
+	installOptions InstallReleaseBinariesOptions,
+	verifyAttestation releaseAttestationVerifier,
+) ([]InstallReleaseBinaryResult, error) {
 	if len(installOptions.Options) == 0 {
-		return nil, fmt.Errorf("install options are required")
+		return nil, errInstallOptionsRequired
 	}
 
 	resolvedOptions := make([]Options, 0, len(installOptions.Options))
@@ -161,14 +197,15 @@ func InstallReleaseBinaries(
 	for _, option := range resolvedOptions {
 		if option.Config.Repo != resolvedOptions[0].Config.Repo {
 			return nil, fmt.Errorf(
-				"install set mixes repositories %s and %s",
+				"%w %s and %s",
+				errMixedInstallRepositories,
 				resolvedOptions[0].Config.Repo,
 				option.Config.Repo,
 			)
 		}
 
 		if binaries[option.Config.Binary] {
-			return nil, fmt.Errorf("install set repeats binary %s", option.Config.Binary)
+			return nil, fmt.Errorf("%w %s", errRepeatedInstallBinary, option.Config.Binary)
 		}
 
 		binaries[option.Config.Binary] = true
@@ -178,14 +215,15 @@ func InstallReleaseBinaries(
 		if symlink.Name == "" || filepath.Base(symlink.Name) != symlink.Name ||
 			symlink.Target == "" {
 			return nil, fmt.Errorf(
-				"install symlink %q to %q must be a plain name with a target",
+				"install symlink %q to %q %w",
 				symlink.Name,
 				symlink.Target,
+				errInvalidInstallSymlink,
 			)
 		}
 
 		if binaries[symlink.Name] {
-			return nil, fmt.Errorf("install set repeats name %s", symlink.Name)
+			return nil, fmt.Errorf("%w %s", errRepeatedInstallName, symlink.Name)
 		}
 
 		binaries[symlink.Name] = true
@@ -196,7 +234,12 @@ func InstallReleaseBinaries(
 		ctx,
 		resolvedOptions[0].StatePath,
 		func() error {
-			installed, installErr := installReleaseSet(ctx, resolvedOptions, installOptions)
+			installed, installErr := installReleaseSet(
+				ctx,
+				resolvedOptions,
+				installOptions,
+				verifyAttestation,
+			)
 			results = installed
 
 			return installErr
@@ -204,6 +247,7 @@ func InstallReleaseBinaries(
 	)
 	if err != nil {
 		resolvedOptions[0].Log.WarnContext(ctx, "release install set failed", "err", err)
+
 		return nil, err
 	}
 
@@ -214,17 +258,14 @@ func installReleaseSet(
 	ctx context.Context,
 	options []Options,
 	installOptions InstallReleaseBinariesOptions,
+	verifyAttestation releaseAttestationVerifier,
 ) ([]InstallReleaseBinaryResult, error) {
 	recoverOptions := append([]Options(nil), options...)
 
 	for _, symlink := range installOptions.Symlinks {
-		recoverOptions = append(
-			recoverOptions,
-			Options{
-				InstallPath: filepath.Join(installOptions.BinDir, symlink.Name),
-				StatePath:   options[0].StatePath,
-			},
-		)
+		recoveryOption := options[0]
+		recoveryOption.InstallPath = filepath.Join(installOptions.BinDir, symlink.Name)
+		recoverOptions = append(recoverOptions, recoveryOption)
 	}
 
 	if err := recoverInterruptedInstall(recoverOptions); err != nil {
@@ -259,7 +300,7 @@ func installReleaseSet(
 
 	results := make([]InstallReleaseBinaryResult, 0, len(options))
 	for _, option := range options {
-		candidate, err := stageCandidate(ctx, option, latest)
+		candidate, err := stageCandidate(ctx, option, latest, verifyAttestation)
 		if err != nil {
 			return nil, err
 		}
@@ -305,6 +346,7 @@ func stageSymlink(binDir string, symlink InstallSymlink) (stagedCandidate, error
 			"err",
 			err,
 		)
+
 		return stagedCandidate{}, fmt.Errorf(
 			"install symlink %s target %s: %w",
 			symlink.Name,
@@ -316,6 +358,7 @@ func stageSymlink(binDir string, symlink InstallSymlink) (stagedCandidate, error
 	reserved, err := os.CreateTemp(binDir, "."+symlink.Name+"-candidate-*")
 	if err != nil {
 		slog.Warn("release install symlink candidate reserve failed", "dir", binDir, "err", err)
+
 		return stagedCandidate{}, fmt.Errorf("reserve symlink candidate: %w", err)
 	}
 
@@ -330,14 +373,16 @@ func stageSymlink(binDir string, symlink InstallSymlink) (stagedCandidate, error
 			"err",
 			err,
 		)
+
 		return stagedCandidate{}, fmt.Errorf("create symlink candidate: %w", err)
 	}
 
 	return stagedCandidate{
-		binary:      symlink.Name,
-		path:        candidatePath,
-		installPath: filepath.Join(binDir, symlink.Name),
-		cleanup:     func() { _ = os.Remove(candidatePath) },
+		binary:             symlink.Name,
+		path:               candidatePath,
+		installPath:        filepath.Join(binDir, symlink.Name),
+		cleanup:            func() { _ = os.Remove(candidatePath) },
+		launchCheckSkipped: false,
 	}, nil
 }
 
@@ -381,21 +426,21 @@ func normalizeReleaseChannel(channel ReleaseChannel) (ReleaseChannel, error) {
 	case ReleaseChannelRolling, ReleaseChannelStable:
 		return channel, nil
 	default:
-		return "", fmt.Errorf("release channel must be rolling or stable")
+		return "", errInvalidReleaseChannel
 	}
 }
 
 func validateInstallReleaseBinaryInput(cfg Config, binDir string) error {
 	if strings.TrimSpace(cfg.Repo) == "" {
-		return fmt.Errorf("update repo is required")
+		return errUpdateRepoRequired
 	}
 
 	if strings.TrimSpace(cfg.Binary) == "" {
-		return fmt.Errorf("update binary is required")
+		return errUpdateBinaryRequired
 	}
 
 	if strings.TrimSpace(binDir) == "" {
-		return fmt.Errorf("install bin dir is required")
+		return errInstallBinDirRequired
 	}
 
 	return nil

@@ -111,7 +111,9 @@ func PrepareTools(
 //	Raw(acrossPlatforms, vet, statusFromError, lint, version)
 //	// Result: 1 when lint returns 1 and the other checks pass.
 func Raw(
-	acrossPlatforms func(func() int) int,
+	acrossPlatforms func(
+		func() int,
+	) int,
 	vet func() error,
 	statusFromError func(error) int,
 	lint func() int,

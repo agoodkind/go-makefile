@@ -8,7 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+)
+
+var (
+	errMixedUpdateRepositories = errors.New("update set mixes repositories")
+	errMixedUpdateStatePaths   = errors.New("update set mixes state paths")
+	errApplyOptionsRequired    = errors.New("update options are required")
+	errEmptyInstallPath        = errors.New("install path is empty")
 )
 
 // stagedCandidate is a verified and validated release binary written beside
@@ -44,9 +52,32 @@ type stagedCandidate struct {
 // backup over its install path. Both paths remove every leftover candidate. A
 // kill before the marker ends with the set of binaries installed before that
 // update, and a kill after it ends with the new set.
+//
+//	results, err := ApplyAll(ctx, options)
+//	if err != nil {
+//	    return err
+//	}
+//	for _, result := range results {
+//	    if result.Applied {
+//	        fmt.Printf("installed %s from %s\n", result.AssetName, result.LatestTag)
+//	    }
+//	}
 func ApplyAll(ctx context.Context, options []Options) ([]ApplyResult, error) {
+	return applyAll(ctx, options, verifyGitHubAttestations, installCandidates)
+}
+
+type releaseAttestationVerifier func(context.Context, Options, release, releaseAsset, string) error
+
+type commitCandidates func([]stagedCandidate, string) error
+
+func applyAll(
+	ctx context.Context,
+	options []Options,
+	verifyAttestation releaseAttestationVerifier,
+	commit commitCandidates,
+) ([]ApplyResult, error) {
 	if len(options) == 0 {
-		return nil, fmt.Errorf("update options are required")
+		return nil, errApplyOptionsRequired
 	}
 
 	resolvedOptions := make([]Options, 0, len(options))
@@ -68,11 +99,12 @@ func ApplyAll(ctx context.Context, options []Options) ([]ApplyResult, error) {
 		ctx,
 		resolvedOptions[0].StatePath,
 		func() error {
-			return applySet(ctx, resolvedOptions, results)
+			return applySet(ctx, resolvedOptions, results, verifyAttestation, commit)
 		},
 	)
 	if err != nil {
 		recordCheckError(resolvedOptions[0], err)
+
 		return results, err
 	}
 
@@ -83,26 +115,40 @@ func validateApplySet(options []Options) error {
 	first := options[0]
 	for _, option := range options[1:] {
 		if option.Config.Repo != first.Config.Repo {
-			return fmt.Errorf(
-				"update set mixes repositories %s and %s",
+			err := fmt.Errorf(
+				"%w %s and %s",
+				errMixedUpdateRepositories,
 				first.Config.Repo,
 				option.Config.Repo,
 			)
+			slog.Warn("update set mixes repositories", "err", err)
+
+			return err
 		}
 
 		if option.StatePath != first.StatePath {
-			return fmt.Errorf(
-				"update set mixes state paths %s and %s",
+			err := fmt.Errorf(
+				"%w %s and %s",
+				errMixedUpdateStatePaths,
 				first.StatePath,
 				option.StatePath,
 			)
+			slog.Warn("update set mixes state paths", "err", err)
+
+			return err
 		}
 	}
 
 	return nil
 }
 
-func applySet(ctx context.Context, options []Options, results []ApplyResult) error {
+func applySet(
+	ctx context.Context,
+	options []Options,
+	results []ApplyResult,
+	verifyAttestation releaseAttestationVerifier,
+	commit commitCandidates,
+) error {
 	if !anyDryRun(options) {
 		if err := recoverInterruptedInstall(options); err != nil {
 			return err
@@ -131,6 +177,7 @@ func applySet(ctx context.Context, options []Options, results []ApplyResult) err
 	latest, err := updateFetchLatestRelease(ctx, options[0])
 	if err != nil {
 		options[0].Log.WarnContext(ctx, "update apply latest release lookup failed", "err", err)
+
 		return err
 	}
 
@@ -148,7 +195,7 @@ func applySet(ctx context.Context, options []Options, results []ApplyResult) err
 		}
 
 		results[index].LatestTag = latest.TagName
-		candidate, err := stageCandidate(ctx, option, latest)
+		candidate, err := stageCandidate(ctx, option, latest, verifyAttestation)
 		if err != nil {
 			return err
 		}
@@ -160,8 +207,9 @@ func applySet(ctx context.Context, options []Options, results []ApplyResult) err
 		}
 	}
 
-	if err := installCandidates(toInstall, installCommitMarkerPath(options[0])); err != nil {
+	if err := commit(toInstall, installCommitMarkerPath(options[0])); err != nil {
 		options[0].Log.WarnContext(ctx, "update install candidates failed", "err", err)
+
 		return err
 	}
 
@@ -176,7 +224,7 @@ func applySet(ctx context.Context, options []Options, results []ApplyResult) err
 // validateCandidate runs before it launches a candidate. Other platforms have
 // no signature check.
 func verifyCandidateSignature(ctx context.Context, candidatePath string) error {
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != darwinOS {
 		return nil
 	}
 
@@ -233,6 +281,7 @@ func recoverInterruptedInstall(options []Options) error {
 				"err",
 				err,
 			)
+
 			return fmt.Errorf("find leftover backups for %s: %w", option.InstallPath, err)
 		}
 
@@ -245,6 +294,7 @@ func recoverInterruptedInstall(options []Options) error {
 				"err",
 				err,
 			)
+
 			return fmt.Errorf("find leftover candidates for %s: %w", option.InstallPath, err)
 		}
 
@@ -256,12 +306,14 @@ func recoverInterruptedInstall(options []Options) error {
 					backupPath,
 				)
 				_ = os.Remove(backupPath)
+
 				continue
 			}
 
 			if index > 0 {
 				slog.Warn("update removed extra leftover backup", "path", backupPath)
 				_ = os.Remove(backupPath)
+
 				continue
 			}
 
@@ -275,11 +327,13 @@ func recoverInterruptedInstall(options []Options) error {
 					backupPath,
 				)
 				_ = os.Remove(backupPath)
+
 				continue
 			}
 
 			if err := os.Rename(backupPath, option.InstallPath); err != nil {
 				slog.Warn("update leftover backup restore failed", "path", backupPath, "err", err)
+
 				return fmt.Errorf("restore leftover backup %s: %w", backupPath, err)
 			}
 
@@ -301,6 +355,7 @@ func recoverInterruptedInstall(options []Options) error {
 	if committed {
 		if err := os.Remove(markerPath); err != nil {
 			slog.Warn("update leftover commit marker remove failed", "path", markerPath, "err", err)
+
 			return fmt.Errorf("remove leftover install commit marker: %w", err)
 		}
 	}
@@ -327,9 +382,14 @@ func saveApplySetState(options []Options, results []ApplyResult) error {
 
 // stageCandidate downloads and verifies one release archive, writes its binary
 // as a hidden file in the install directory, and validates that file there.
-func stageCandidate(ctx context.Context, options Options, latest release) (stagedCandidate, error) {
+func stageCandidate(
+	ctx context.Context,
+	options Options,
+	latest release,
+	verifyAttestation releaseAttestationVerifier,
+) (stagedCandidate, error) {
 	if strings.TrimSpace(options.InstallPath) == "" {
-		return stagedCandidate{}, fmt.Errorf("install path is empty")
+		return stagedCandidate{}, errEmptyInstallPath
 	}
 
 	asset, err := selectArchiveAsset(latest.Assets, options.Config.Binary)
@@ -342,6 +402,7 @@ func stageCandidate(ctx context.Context, options Options, latest release) (stage
 			"err",
 			err,
 		)
+
 		return stagedCandidate{}, err
 	}
 
@@ -355,6 +416,7 @@ func stageCandidate(ctx context.Context, options Options, latest release) (stage
 			"err",
 			err,
 		)
+
 		return stagedCandidate{}, fmt.Errorf("create update cache dir: %w", err)
 	}
 
@@ -367,7 +429,7 @@ func stageCandidate(ctx context.Context, options Options, latest release) (stage
 		return stagedCandidate{}, err
 	}
 
-	if err := updateVerifyGitHubAttestations(ctx, options, latest, asset, archivePath); err != nil {
+	if err := verifyAttestation(ctx, options, latest, asset, archivePath); err != nil {
 		return stagedCandidate{}, err
 	}
 
@@ -387,14 +449,16 @@ func stageCandidate(ctx context.Context, options Options, latest release) (stage
 
 	if err := updateValidateCandidate(ctx, options.Config, candidatePath); err != nil {
 		cleanup()
+
 		return stagedCandidate{}, err
 	}
 
 	return stagedCandidate{
-		binary:      options.Config.Binary,
-		path:        candidatePath,
-		installPath: options.InstallPath,
-		cleanup:     cleanup,
+		binary:             options.Config.Binary,
+		path:               candidatePath,
+		installPath:        options.InstallPath,
+		cleanup:            cleanup,
+		launchCheckSkipped: false,
 	}, nil
 }
 
@@ -410,6 +474,7 @@ func stageDryRunCandidate(
 	extractDir, err := os.MkdirTemp("", options.Config.Binary+"-dry-run-*")
 	if err != nil {
 		options.Log.WarnContext(ctx, "update dry run dir create failed", "err", err)
+
 		return stagedCandidate{}, fmt.Errorf("create dry run dir: %w", err)
 	}
 
@@ -422,11 +487,13 @@ func stageDryRunCandidate(
 	)
 	if err != nil {
 		removeExtractDir()
+
 		return stagedCandidate{}, err
 	}
 
 	if err := updateVerifyCandidateSignature(ctx, candidatePath); err != nil {
 		removeExtractDir()
+
 		return stagedCandidate{}, err
 	}
 
@@ -450,6 +517,15 @@ func stageDryRunCandidate(
 // first keeps a hard link or copy of each binary it replaces, and it renames
 // those back when a later rename fails.
 func installCandidates(candidates []stagedCandidate, markerPath string) error {
+	return installCandidatesWith(candidates, markerPath, installCandidate, os.Remove)
+}
+
+func installCandidatesWith(
+	candidates []stagedCandidate,
+	markerPath string,
+	install func(string, string) error,
+	removeBackup func(string) error,
+) error {
 	type replacedBinary struct {
 		installPath string
 		backupPath  string
@@ -459,10 +535,10 @@ func installCandidates(candidates []stagedCandidate, markerPath string) error {
 	restore := func() error {
 		var restoreErrors []error
 
-		for index := len(replaced) - 1; index >= 0; index-- {
-			entry := replaced[index]
+		for _, entry := range slices.Backward(replaced) {
 			if entry.backupPath == "" {
 				restoreErrors = append(restoreErrors, os.Remove(entry.installPath))
+
 				continue
 			}
 
@@ -487,7 +563,7 @@ func installCandidates(candidates []stagedCandidate, markerPath string) error {
 			return joined
 		}
 
-		if err := updateInstallCandidate(candidate.path, candidate.installPath); err != nil {
+		if err := install(candidate.path, candidate.installPath); err != nil {
 			if backupPath != "" {
 				_ = os.Remove(backupPath)
 			}
@@ -523,12 +599,13 @@ func installCandidates(candidates []stagedCandidate, markerPath string) error {
 
 	for _, entry := range replaced {
 		if entry.backupPath != "" {
-			_ = updateRemoveBackup(entry.backupPath)
+			_ = removeBackup(entry.backupPath)
 		}
 	}
 
 	if err := os.Remove(markerPath); err != nil {
 		slog.Warn("update install commit marker remove failed", "path", markerPath, "err", err)
+
 		return fmt.Errorf("remove install commit marker: %w", err)
 	}
 

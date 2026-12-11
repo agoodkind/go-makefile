@@ -1,9 +1,7 @@
 package baseline
 
-// Stats is one component's baseline update result, derived from the baseline key
-// set before and after the rewrite. The counts describe what changed in the
-// file, independent of which mode produced the change, so rendered output never
-// needs to name a mode.
+// Stats compares the baseline keys before and after a rewrite. The counts
+// describe changes to the file and apply to every update mode.
 type Stats struct {
 	Label            string
 	BaselinePath     string
@@ -16,7 +14,11 @@ type Stats struct {
 	Remaining        int
 }
 
-// IsNoop reports whether the recorded key set was unchanged.
+// IsNoop reports whether the baseline key set stayed the same.
+//
+// It distinguishes additions and removals from metadata refreshes.
+//
+//	fmt.Println(Stats{Refreshed: 1}.IsNoop()) // true
 func (statistics Stats) IsNoop() bool {
 	return statistics.Added == 0 && statistics.Removed == 0
 }

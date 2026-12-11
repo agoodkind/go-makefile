@@ -51,29 +51,29 @@ func runMissingBoundaryLog(pass *analysis.Pass) (any, error) {
 // body crosses an external-call boundary (exec, http.Serve, os file
 // mutation). Each kind requires a structured log line per the
 // missing_boundary_log analyzer doc; without one we fail the gate.
-func isBoundaryFunction(fn *ast.FuncDecl) bool {
-	if fn.Name.Name == "main" {
+func isBoundaryFunction(function *ast.FuncDecl) bool {
+	if function.Name.Name == mainPackageName {
 		return true
 	}
 
-	if hasHTTPHandlerSignature(fn) {
+	if hasHTTPHandlerSignature(function) {
 		return true
 	}
 
-	if functionHasExternalBoundary(fn) {
+	if functionHasExternalBoundary(function) {
 		return true
 	}
 
 	return false
 }
 
-func hasHTTPHandlerSignature(fn *ast.FuncDecl) bool {
-	if fn.Type == nil || fn.Type.Params == nil || len(fn.Type.Params.List) != 2 {
+func hasHTTPHandlerSignature(function *ast.FuncDecl) bool {
+	if function.Type == nil || function.Type.Params == nil || len(function.Type.Params.List) != 2 {
 		return false
 	}
 
-	first := exprContainsText(fn.Type.Params.List[0].Type, "ResponseWriter")
-	second := exprContainsText(fn.Type.Params.List[1].Type, "Request")
+	first := exprContainsText(function.Type.Params.List[0].Type, "ResponseWriter")
+	second := exprContainsText(function.Type.Params.List[1].Type, "Request")
 
 	return first && second
 }
@@ -95,11 +95,13 @@ func functionHasExternalBoundary(fn *ast.FuncDecl) bool {
 
 			if receiver == "exec" && strings.HasPrefix(name, "Command") {
 				found = true
+
 				return false
 			}
 
-			if receiver == "http" && (name == "ListenAndServe" || name == "Serve") {
+			if receiver == "http" && (name == listenAndServeMethodName || name == serveMethodName) {
 				found = true
+
 				return false
 			}
 
@@ -109,6 +111,7 @@ func functionHasExternalBoundary(fn *ast.FuncDecl) bool {
 					"Create",
 				) || strings.HasPrefix(name, "Remove") || strings.HasPrefix(name, "Rename")) {
 				found = true
+
 				return false
 			}
 
@@ -135,17 +138,18 @@ func functionHasBoundaryLog(fn *ast.FuncDecl) bool {
 			}
 
 			switch name {
-			case "Debug",
-				"DebugContext",
-				"Info",
-				"InfoContext",
-				"Warn",
-				"WarnContext",
-				"Error",
-				"ErrorContext",
-				"Log",
-				"LogAttrs":
+			case debugMethodName,
+				debugContextMethodName,
+				infoMethodName,
+				infoContextMethodName,
+				warnMethodName,
+				warnContextMethodName,
+				errorMethodName,
+				errorContextMethodName,
+				logMethodName,
+				logAttrsMethodName:
 				found = true
+
 				return false
 			default:
 				return true
@@ -163,12 +167,14 @@ func exprContainsText(expr ast.Expr, text string) bool {
 		func(node ast.Node) bool {
 			if ident, ok := node.(*ast.Ident); ok && strings.Contains(ident.Name, text) {
 				found = true
+
 				return false
 			}
 
 			if selector, ok := node.(*ast.SelectorExpr); ok &&
 				strings.Contains(selector.Sel.Name, text) {
 				found = true
+
 				return false
 			}
 

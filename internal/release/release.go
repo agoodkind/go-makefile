@@ -19,10 +19,18 @@ import (
 	"sort"
 	"strings"
 
+	"goodkind.io/go-makefile/internal/cioutput"
 	"goodkind.io/go-makefile/internal/releaseconfig"
 )
 
-var errUnsupportedArchiveFormat = errors.New("release: unsupported archive format")
+var (
+	errUnsupportedArchiveFormat  = errors.New("release: unsupported archive format")
+	errUnknownStage              = errors.New("release: unknown RELEASE_STAGE")
+	errMalformedPlatform         = errors.New("release: malformed platform")
+	errDarwinCredentialsRequired = errors.New(
+		"release: darwin signing required but QUILL_SIGN_P12 is unset",
+	)
+)
 
 // Runner executes release stages with the command's build and signing tools.
 type Runner struct {
@@ -37,7 +45,7 @@ type Runner struct {
 
 // New connects the release stages to the platform tools.
 //
-// The caller supplies the CGO build settings, signing tools, process runner and output.
+// The caller supplies build settings, signing, and process execution.
 //
 // Use the runner to print a release tag before compiling the binaries.
 //
@@ -104,8 +112,68 @@ func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 	case stageAllInOne:
 		return runner.executeRelease(cfg)
 	default:
-		return fmt.Errorf("release: unknown RELEASE_STAGE %q", stage)
+		slog.Error(
+			"select release stage",
+			slog.String("stage", stage),
+			slog.Any("err", errUnknownStage),
+		)
+
+		return fmt.Errorf("%w %q", errUnknownStage, stage)
 	}
+}
+
+// SignDarwin signs and notarizes the configured Darwin binaries.
+//
+// QUILL_SIGN_P12 supplies the signing credentials. A required signature
+// makes missing credentials an error.
+//
+// For example:
+//
+//	config := releaseconfig.Config{Platforms: []string{"linux/amd64"}}
+//	fmt.Println(runner.SignDarwin(config)) // <nil>
+func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
+	if !hasDarwinPlatform(cfg.Platforms) {
+		return nil
+	}
+
+	if strings.TrimSpace(os.Getenv("QUILL_SIGN_P12")) == "" {
+		if cfg.RequireDarwinCodesign {
+			return errDarwinCredentialsRequired
+		}
+
+		slog.Info("release skip signing", slog.String("reason", "QUILL_SIGN_P12 unset"))
+
+		return nil
+	}
+
+	quill, err := runner.resolveQuill()
+	if err != nil {
+		return err
+	}
+
+	for _, platform := range cfg.Platforms {
+		osName, arch, ok := strings.Cut(platform, "/")
+		if !ok || osName != "darwin" {
+			continue
+		}
+
+		for _, binary := range cfg.ReleaseBinaries() {
+			if !binary.BuildsFor(platform) {
+				continue
+			}
+
+			bin := filepath.Join(
+				cfg.DistDir,
+				fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch),
+				binary.Name,
+			)
+			if err := runner.signAndNotarizeDarwinBinary(quill, bin, cfg.Entitlements); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
 }
 
 // releaseStage is the named enum of release stages the matrix workflow drives
@@ -126,10 +194,8 @@ const (
 	stagePublish releaseStage = "publish"
 )
 
-// emitReleaseTag prints the computed tag so the matrix workflow threads one
-// consistent tag to every build and publish job. It writes the tag to stdout
-// and, under GitHub Actions, appends `tag=<tag>` to GITHUB_OUTPUT so the calling
-// step exposes it as an output.
+// emitReleaseTag prints the tag that the build and publish jobs share.
+// GitHub Actions also receives the tag and archive metadata as step outputs.
 func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 	runner.writeStdout(cfg.Tag + "\n")
 	outputPath := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
@@ -138,12 +204,6 @@ func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 	}
 
 	slog.Info("release emit tag", slog.String("tag", cfg.Tag))
-	file, err := os.OpenFile(outputPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-
-	defer func() { _ = file.Close() }()
 	archiveFormat := cfg.ArchiveFormat
 	if archiveFormat == "" {
 		archiveFormat = releaseconfig.ArchiveFormatTarGz
@@ -155,7 +215,7 @@ func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 		archiveFormat,
 		cfg.ChecksumsFileName(),
 	)
-	if _, err = file.WriteString(output); err != nil {
+	if err := cioutput.Write(outputPath, output); err != nil {
 		slog.Error("release write GITHUB_OUTPUT failed", slog.Any("error", err))
 
 		return fmt.Errorf("release: write GITHUB_OUTPUT: %w", err)
@@ -172,7 +232,7 @@ func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 // dist/<name>_<os>_<arch>/<name> for the package stage to consume, which the
 // build job uploads as this platform's artifact.
 func (runner *Runner) compileStage(cfg releaseconfig.Config) error {
-	if err := os.MkdirAll(cfg.DistDir, 0o755); err != nil {
+	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
 
@@ -196,7 +256,7 @@ func (runner *Runner) compileStage(cfg releaseconfig.Config) error {
 // tar.gz per (binary, platform) pair for the publish stage. Signing is skipped
 // when no signing material is present, so a dry run still archives.
 func (runner *Runner) packageStage(cfg releaseconfig.Config) error {
-	if err := os.MkdirAll(cfg.DistDir, 0o755); err != nil {
+	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
 
@@ -207,6 +267,16 @@ func (runner *Runner) packageStage(cfg releaseconfig.Config) error {
 	_, err := Archives(cfg)
 
 	return err
+}
+
+func createReleaseDirectory(path string) error {
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		slog.Error("create release directory", slog.String("path", path), slog.Any("err", err))
+
+		return fmt.Errorf("create release directory: %w", err)
+	}
+
+	return nil
 }
 
 // buildStage is the fused compile-and-package stage the earlier single build
@@ -221,9 +291,8 @@ func (runner *Runner) buildStage(cfg releaseconfig.Config) error {
 	return runner.packageStage(cfg)
 }
 
-// publishStage writes checksums over the archives the build jobs uploaded into
-// the dist directory and publishes the GitHub release, which creates the tag. It
-// runs once after the build matrix completes.
+// publishStage writes archive checksums and publishes the GitHub release.
+// It runs once after the build matrix completes.
 func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 	archives, err := distArchives(cfg)
 	if err != nil {
@@ -286,7 +355,7 @@ func distProvenanceBundles(cfg releaseconfig.Config) ([]string, error) {
 
 // executeRelease runs the ordered release steps and stops on the first error.
 func (runner *Runner) executeRelease(cfg releaseconfig.Config) error {
-	if err := os.MkdirAll(cfg.DistDir, 0o755); err != nil {
+	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
 
@@ -339,7 +408,13 @@ func (runner *Runner) executeRelease(cfg releaseconfig.Config) error {
 func (runner *Runner) buildPlatform(cfg releaseconfig.Config, platform string) error {
 	osName, arch, ok := strings.Cut(platform, "/")
 	if !ok {
-		return fmt.Errorf("release: malformed platform %q (want os/arch)", platform)
+		slog.Error(
+			"select release build platform",
+			slog.String("platform", platform),
+			slog.Any("err", errMalformedPlatform),
+		)
+
+		return fmt.Errorf("%w %q (want os/arch)", errMalformedPlatform, platform)
 	}
 
 	pkgConfigDir, err := runner.provisionCgoDeps(osName, arch)
@@ -376,7 +451,7 @@ func (runner *Runner) buildReleaseBinary(
 	env []string,
 ) error {
 	outDir := filepath.Join(cfg.DistDir, fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch))
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	if err := createReleaseDirectory(outDir); err != nil {
 		return err
 	}
 
@@ -448,59 +523,6 @@ func hasDarwinPlatform(platforms []string) bool {
 	return false
 }
 
-// SignDarwin signs and notarizes the configured Darwin binaries.
-//
-// Signing requires QUILL_SIGN_P12. RequireDarwinCodesign makes missing credentials an error.
-//
-// An exclusively Linux release skips signing even when the signing tools are unavailable.
-//
-//	config := releaseconfig.Config{Platforms: []string{"linux/amd64"}}
-//	fmt.Println(runner.SignDarwin(config)) // <nil>
-func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
-	if !hasDarwinPlatform(cfg.Platforms) {
-		return nil
-	}
-
-	if strings.TrimSpace(os.Getenv("QUILL_SIGN_P12")) == "" {
-		if cfg.RequireDarwinCodesign {
-			return fmt.Errorf("release: darwin signing required but QUILL_SIGN_P12 is unset")
-		}
-
-		slog.Info("release skip signing", slog.String("reason", "QUILL_SIGN_P12 unset"))
-
-		return nil
-	}
-
-	quill, err := runner.resolveQuill()
-	if err != nil {
-		return err
-	}
-
-	for _, platform := range cfg.Platforms {
-		osName, arch, ok := strings.Cut(platform, "/")
-		if !ok || osName != "darwin" {
-			continue
-		}
-
-		for _, binary := range cfg.ReleaseBinaries() {
-			if !binary.BuildsFor(platform) {
-				continue
-			}
-
-			bin := filepath.Join(
-				cfg.DistDir,
-				fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch),
-				binary.Name,
-			)
-			if err := runner.signAndNotarizeDarwinBinary(quill, bin, cfg.Entitlements); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
-}
-
 // Archives writes an archive for each configured binary and platform in the
 // configured archive format (tar.gz or zip).
 //
@@ -525,7 +547,13 @@ func Archives(cfg releaseconfig.Config) ([]string, error) {
 	for _, platform := range cfg.Platforms {
 		osName, arch, ok := strings.Cut(platform, "/")
 		if !ok {
-			return nil, fmt.Errorf("release: malformed platform %q", platform)
+			slog.Error(
+				"select release archive platform",
+				slog.String("platform", platform),
+				slog.Any("err", errMalformedPlatform),
+			)
+
+			return nil, fmt.Errorf("%w %q", errMalformedPlatform, platform)
 		}
 
 		for _, binary := range binaries {
@@ -763,8 +791,14 @@ func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error)
 		fmt.Fprintf(&builder, "%s  %s\n", sum, filepath.Base(archive))
 	}
 
-	if err := os.WriteFile(checksumsPath, []byte(builder.String()), 0o644); err != nil {
-		return "", err
+	if err := os.WriteFile(checksumsPath, []byte(builder.String()), 0o600); err != nil {
+		slog.Error(
+			"write release checksums",
+			slog.String("path", checksumsPath),
+			slog.Any("err", err),
+		)
+
+		return "", fmt.Errorf("write release checksums: %w", err)
 	}
 
 	return checksumsPath, nil
@@ -774,13 +808,17 @@ func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error)
 func sha256File(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return "", err
+		slog.Error("open release archive", slog.String("path", path), slog.Any("err", err))
+
+		return "", fmt.Errorf("open release archive: %w", err)
 	}
 
 	defer func() { _ = file.Close() }()
 	digest := sha256.New()
 	if _, err := io.Copy(digest, file); err != nil {
-		return "", err
+		slog.Error("hash release archive", slog.String("path", path), slog.Any("err", err))
+
+		return "", fmt.Errorf("hash release archive: %w", err)
 	}
 
 	return hex.EncodeToString(digest.Sum(nil)), nil

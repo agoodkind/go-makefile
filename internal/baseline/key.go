@@ -11,9 +11,8 @@ import (
 	"goodkind.io/go-makefile/internal/findings"
 )
 
-// lineColPattern matches the first :LINE:COL: coordinate in a finding. It is the
-// Go equivalent of the awk /:[0-9]+:[0-9]+:/ match, and RE2 leftmost matching
-// reproduces awk's match() semantics.
+// lineColPattern matches the first :LINE:COL: coordinate in a finding.
+// RE2 and awk both select the leftmost match.
 var lineColPattern = regexp.MustCompile(`:[0-9]+:[0-9]+:`)
 
 // stripDotDot removes leading "../" segments, mirroring the awk
@@ -39,9 +38,12 @@ func collapseLineCol(line string) string {
 	return line[:loc[0]] + ":::" + line[loc[1]:]
 }
 
-// Key reduces a finding to its baseline key. The rewriter dedup and the
-// statistics use the same key. The key needs no pwd or cwd prefix removal: the
-// capture step normalizes each path before a finding arrives here.
+// Key reduces a finding to its baseline identifier.
+//
+// The capture step normalizes checkout prefixes before passing a finding to
+// this function.
+//
+//	fmt.Println(Key("main.go:5:1: note")) // main.go::: note
 func Key(finding string) string {
 	return findings.SourceLocationKey(
 		findings.ErrorExpressionKey(collapseLineCol(stripDotDot(finding))),

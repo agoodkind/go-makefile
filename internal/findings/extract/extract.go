@@ -2,6 +2,7 @@
 package extract
 
 import (
+	"fmt"
 	"log/slog"
 	"regexp"
 
@@ -12,7 +13,7 @@ import (
 //
 // It counts diagnostics for paths that do not resolve in the worktree.
 //
-// For example, count a matching diagnostic for a source file outside the worktree:
+// Count a matching diagnostic for a file outside the worktree.
 //
 //	_, dropped, _ := Findings("lint.raw", pattern, "", read, root, resolves, unique)
 //	// Result: dropped is 1 when the only matching diagnostic refers to that file.
@@ -33,7 +34,13 @@ func Findings(
 
 	pattern, err := regexp.Compile(matchPattern)
 	if err != nil {
-		return nil, 0, err
+		slog.Error(
+			"compile finding match pattern",
+			slog.String("pattern", matchPattern),
+			slog.Any("err", err),
+		)
+
+		return nil, 0, fmt.Errorf("compile finding match pattern: %w", err)
 	}
 
 	worktree := root()
@@ -49,7 +56,13 @@ func Findings(
 		if excludePattern != "" {
 			exclude, compileErr := regexp.Compile(excludePattern)
 			if compileErr != nil {
-				return nil, 0, compileErr
+				slog.Error(
+					"compile finding exclude pattern",
+					slog.String("pattern", excludePattern),
+					slog.Any("err", compileErr),
+				)
+
+				return nil, 0, fmt.Errorf("compile finding exclude pattern: %w", compileErr)
 			}
 
 			if exclude.MatchString(normalized) {

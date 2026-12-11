@@ -1,15 +1,17 @@
-package selfupdate
+package selfupdate_test
 
 import (
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
+
+	"goodkind.io/go-makefile/selfupdate"
 )
 
 func TestSaveAndLoadState(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update.json")
-	state := State{}
+	state := selfupdate.State{}
 	state.LastCheckAt = time.Unix(100, 0).UTC()
 	state.NextCheckAt = time.Unix(200, 0).UTC()
 	state.LatestTag = "v1"
@@ -20,11 +22,11 @@ func TestSaveAndLoadState(t *testing.T) {
 	state.LastResult = "check"
 	state.LastError = "none"
 
-	if err := SaveState(path, state); err != nil {
+	if err := selfupdate.SaveState(path, state); err != nil {
 		t.Fatalf("SaveState() error: %v", err)
 	}
 
-	got, err := LoadState(path)
+	got, err := selfupdate.LoadState(path)
 	if err != nil {
 		t.Fatalf("LoadState() error: %v", err)
 	}
@@ -36,7 +38,7 @@ func TestSaveAndLoadState(t *testing.T) {
 
 func TestSaveStateConcurrentWriters(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update.json")
-	states := []State{
+	states := []selfupdate.State{
 		{LatestTag: "v1", LastResult: "check"},
 		{LatestTag: "v2", LastResult: "applied"},
 	}
@@ -45,9 +47,9 @@ func TestSaveStateConcurrentWriters(t *testing.T) {
 	errs := make(chan error, len(states))
 	for _, state := range states {
 		waitGroup.Add(1)
-		go func(state State) {
+		go func(state selfupdate.State) {
 			defer waitGroup.Done()
-			errs <- SaveState(path, state)
+			errs <- selfupdate.SaveState(path, state)
 		}(
 			state,
 		)
@@ -62,7 +64,7 @@ func TestSaveStateConcurrentWriters(t *testing.T) {
 		}
 	}
 
-	got, err := LoadState(path)
+	got, err := selfupdate.LoadState(path)
 	if err != nil {
 		t.Fatalf("LoadState() error: %v", err)
 	}

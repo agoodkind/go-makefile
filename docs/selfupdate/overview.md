@@ -1,6 +1,6 @@
 # Self-update
 
-go-makefile ships `selfupdate` as an importable package at [selfupdate](../../selfupdate) inside the root module. Consumers use it through the import path `goodkind.io/go-makefile/selfupdate`, and `go-mk` uses the same package for its own updater commands in [cmd/go-mk/selfupdate_command.go](../../cmd/go-mk/selfupdate_command.go).
+go-makefile ships `selfupdate` as an importable package at [selfupdate](../../selfupdate) inside the root module. Consumers use it through the import path `goodkind.io/go-makefile/selfupdate`, and `go-mk` uses the same package for its own updater commands in [internal/gomakecmd/selfupdate_command.go](../../internal/gomakecmd/selfupdate_command.go).
 
 ## Package API
 
@@ -34,7 +34,7 @@ The updater does not verify GitHub's signed statement that an archive belongs to
 
 Older releases do not include bundles, and the updater cannot install them. Earlier versions of the updater use the GitHub API to install the first release with bundles.
 
-Candidate validation runs the downloaded binary with `Config.ValidateArgs` and requires output containing `Config.ValidateMatch`. `go-mk` provides a real `version` command in [cmd/go-mk/selfupdate_command.go](../../cmd/go-mk/selfupdate_command.go), so its own updater validates a staged `go-mk` before replacement.
+Candidate validation runs the downloaded binary with `Config.ValidateArgs` and requires output containing `Config.ValidateMatch`. `go-mk` registers the `version` command in [internal/gomakecmd/cli.go](../../internal/gomakecmd/cli.go), so its own updater validates a staged `go-mk` before replacement.
 
 ## Scheduler Service
 

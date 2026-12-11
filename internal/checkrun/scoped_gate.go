@@ -51,6 +51,7 @@ func ScopedGate(
 
 	if len(filtered) == 0 {
 		stdout(name + ": OK (0 findings on " + label + ")\n")
+
 		return true, nil
 	}
 

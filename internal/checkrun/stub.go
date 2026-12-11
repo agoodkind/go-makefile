@@ -2,7 +2,9 @@ package checkrun
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -11,6 +13,19 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/report"
+)
+
+const (
+	minimumStubPlatforms   = 2
+	initialPackageCapacity = 64
+)
+
+var (
+	errCgoRequired           = errors.New("CGO_ENABLED=0 but the build graph requires cgo")
+	errMalformedStubPlatform = errors.New("platform-stub: malformed platform")
+	errStubPlatformSplit     = errors.New(
+		"first-party package(s) compile cgo on some release platforms and a pure-Go sibling on others",
+	)
 )
 
 // CgoStub checks dependencies when cgo is disabled.
@@ -40,16 +55,17 @@ func CgoStub(
 	return stubCheckStep(
 		name,
 		fmt.Errorf(
-			"CGO_ENABLED=0 but the build graph requires cgo: %s. "+
+			"%w: %s. "+
 				"Building these with cgo disabled ships a stubbed or non-functional binary. "+
 				"Enable cgo (pass cgo: true to the release workflow, or set CGO_ENABLED=1), "+
-				"or list a package in GO_MK_CGO_OPTIONAL when its pure-Go fallback is intended.",
+				"or list a package in GO_MK_CGO_OPTIONAL when its pure-Go fallback is intended",
+			errCgoRequired,
 			strings.Join(packages, ", "),
 		),
 	)
 }
 
-// PlatformStub checks for first-party packages that use cgo on only some release platforms.
+// PlatformStub finds packages with cgo on only some release platforms.
 //
 // GO_MK_PLATFORM_STUB_OPTIONAL allows packages with a deliberate split.
 //
@@ -60,7 +76,7 @@ func PlatformStub(
 	environment func([]string, string, string) []string,
 ) (report.StepResult, int) {
 	const name = "platform-stub"
-	if len(platforms) < 2 {
+	if len(platforms) < minimumStubPlatforms {
 		return stubCheckStep(name, nil)
 	}
 
@@ -71,7 +87,7 @@ func PlatformStub(
 		if !ok {
 			return stubCheckStep(
 				name,
-				fmt.Errorf("platform-stub: malformed platform %q (want os/arch)", platform),
+				fmt.Errorf("%w %q (want os/arch)", errMalformedStubPlatform, platform),
 			)
 		}
 
@@ -93,10 +109,11 @@ func PlatformStub(
 	return stubCheckStep(
 		name,
 		fmt.Errorf(
-			"first-party package(s) compile cgo on some release platforms and a pure-Go sibling on others: %s. "+
+			"%w: %s. "+
 				"Every platform without the cgo build gets a silently non-functional implementation. "+
 				"Provide a real implementation for every release platform, "+
-				"or list the package in GO_MK_PLATFORM_STUB_OPTIONAL when the split is deliberate.",
+				"or list the package in GO_MK_PLATFORM_STUB_OPTIONAL when the split is deliberate",
+			errStubPlatformSplit,
 			strings.Join(flagged, ", "),
 		),
 	)
@@ -104,24 +121,31 @@ func PlatformStub(
 
 func stubCheckStep(name string, err error) (report.StepResult, int) {
 	if err == nil {
-		return report.StepResult{Name: name, Status: report.StatusOK}, 0
+		return report.StepResult{
+			Name:        name,
+			Status:      report.StatusOK,
+			Note:        "",
+			Findings:    nil,
+			Remediation: "",
+		}, 0
 	}
 
 	return report.StepResult{
-		Name:     name,
-		Status:   report.StatusFailed,
-		Findings: strings.Split(strings.TrimSuffix(err.Error(), "\n"), "\n"),
+		Name:        name,
+		Status:      report.StatusFailed,
+		Note:        "",
+		Remediation: "",
+		Findings:    strings.Split(strings.TrimSuffix(err.Error(), "\n"), "\n"),
 	}, 1
 }
 
-// platformListPackage is the subset of `go list -json` the check reads. GoFiles
-// plus CgoFiles tell whether a package is present on a platform and whether that
-// presence is a cgo build.
+// platformListPackage describes which Go and cgo files each platform
+// can build. The fields match the output of go list -json.
 type platformListPackage struct {
-	ImportPath string
-	Standard   bool
-	GoFiles    []string
-	CgoFiles   []string
+	ImportPath string   `json:"ImportPath"`
+	Standard   bool     `json:"Standard"`
+	GoFiles    []string `json:"GoFiles"`
+	CgoFiles   []string `json:"CgoFiles"`
 }
 
 // platformCgoPresence records, across the compared platforms, whether a package
@@ -137,7 +161,7 @@ type platformCgoPresence struct {
 func platformStubAllowlist() map[string]bool {
 	allow := map[string]bool{}
 
-	for _, importPath := range strings.Fields(os.Getenv("GO_MK_PLATFORM_STUB_OPTIONAL")) {
+	for importPath := range strings.FieldsSeq(os.Getenv("GO_MK_PLATFORM_STUB_OPTIONAL")) {
 		allow[importPath] = true
 	}
 
@@ -152,7 +176,7 @@ func firstPartyPackages(
 	environment func([]string, string, string) []string,
 ) ([]platformListPackage, error) {
 	slog.Info("platform-stub run go list", slog.String("goos", goos), slog.String("goarch", goarch))
-	cmd := exec.Command("go", "list", "-e", "-json", "./...")
+	cmd := exec.CommandContext(context.Background(), "go", "list", "-e", "-json", "./...")
 	cmd.Env = environment(os.Environ(), goos, goarch)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
@@ -176,7 +200,7 @@ func firstPartyPackages(
 // decodePlatformPackages decodes the concatenated JSON objects `go list -json`
 // writes, the same stream shape the cgo-stub check reads.
 func decodePlatformPackages(reader *bytes.Buffer) ([]platformListPackage, error) {
-	packages := make([]platformListPackage, 0, 64)
+	packages := make([]platformListPackage, 0, initialPackageCapacity)
 
 	decoder := json.NewDecoder(reader)
 	for decoder.More() {
@@ -213,7 +237,7 @@ func recordPlatformPresence(
 
 		state := presence[pkg.ImportPath]
 		if state == nil {
-			state = &platformCgoPresence{}
+			state = &platformCgoPresence{withCgo: false, withoutCgo: false}
 			presence[pkg.ImportPath] = state
 		}
 
@@ -225,9 +249,8 @@ func recordPlatformPresence(
 	}
 }
 
-// flagPlatformSplitPackages returns the sorted import paths that are present as a
-// cgo build on some platform and a non-cgo build on another, minus the
-// allowlist. That split is the silent platform-stub pattern.
+// flagPlatformSplitPackages sorts packages that mix cgo and pure Go
+// across platforms. It skips allowlisted packages.
 func flagPlatformSplitPackages(
 	presence map[string]*platformCgoPresence,
 	allow map[string]bool,

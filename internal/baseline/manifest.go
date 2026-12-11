@@ -1,6 +1,8 @@
 package baseline
 
 import (
+	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 )
@@ -36,8 +38,8 @@ type PlannedWrite struct {
 
 // readLines reads a file into lines, dropping the trailing empty element when
 // the file ends in a newline, matching how awk getline yields lines. A missing
-// file reads as no lines, matching the shell's `: > file` empty baseline. The
-// returned error is the os error verbatim, which already names the path.
+// file reads as no lines, matching an empty baseline. Other read failures
+// include the affected file path.
 func readLines(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -45,7 +47,9 @@ func readLines(path string) ([]string, error) {
 			return nil, nil
 		}
 
-		return nil, err
+		slog.Error("read baseline input", slog.String("path", path), slog.Any("err", err))
+
+		return nil, fmt.Errorf("read baseline input: %w", err)
 	}
 
 	if len(data) == 0 {
@@ -60,10 +64,15 @@ func readLines(path string) ([]string, error) {
 	return strings.Split(text, "\n"), nil
 }
 
-// PlanComponent reads a component's inputs, computes the rewritten baseline
-// contents and the neutral statistics, and returns both without writing. The
-// statistics compare the pre-write key set to the key set of the freshly
-// rendered body, preserving the pre/post split the counts depend on.
+// PlanComponent computes the next baseline without writing it.
+//
+// It returns the planned file content and compares the existing keys with the
+// rewritten keys.
+//
+//	planned, err := PlanComponent(component, timestamp)
+//	if err == nil {
+//		fmt.Println(planned.Path) // The baseline file to update.
+//	}
 func PlanComponent(component Component, now string) (PlannedWrite, error) {
 	mode, err := ParseMode(component.Mode)
 	if err != nil {

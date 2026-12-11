@@ -1,25 +1,22 @@
-package selfupdate
+package selfupdate_test
 
 import (
 	"bytes"
 	"context"
-	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"goodkind.io/go-makefile/selfupdate"
 )
 
 func TestRunUpdateCommandCheckPrintsFacts(t *testing.T) {
-	restoreCommandTestSeams(t, "202606250140-71-dbb89ef")
-
-	statePath := filepath.Join(t.TempDir(), "update.json")
+	release := newWebRelease(t, webTestRollingTag, webTestStableTag, nil)
+	options := webOptions(t, release, true)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	exitCode := RunUpdateCommand(
+	exitCode := selfupdate.RunUpdateCommand(
 		context.Background(),
-		Options{Config: testConfig(), StatePath: statePath},
+		options,
 		[]string{"--check"},
 		&stdout,
 		&stderr,
@@ -31,8 +28,8 @@ func TestRunUpdateCommandCheckPrintsFacts(t *testing.T) {
 	output := stdout.String()
 
 	for _, want := range []string{
-		"current: " + testCurrentVersion,
-		"latest: 202606250140-71-dbb89ef",
+		"current: " + webTestOldVersion,
+		"latest: " + webTestRollingTag,
 		"available: true",
 	} {
 		if !strings.Contains(output, want) {
@@ -42,21 +39,32 @@ func TestRunUpdateCommandCheckPrintsFacts(t *testing.T) {
 }
 
 func TestRunUpdateCommandDryRunPrintsApplyFacts(t *testing.T) {
-	restoreCommandTestSeams(t, "202606250140-71-dbb89ef")
-
-	tempDir := t.TempDir()
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	exitCode := RunUpdateCommand(
-		context.Background(),
-		Options{
-			Config:    testConfig(),
-			CacheDir:  filepath.Join(tempDir, "cache"),
-			StatePath: filepath.Join(tempDir, "update.json"),
-		},
+	exitCode := selfupdate.RunUpdateCommandWithApply(
+		t.Context(),
+		selfupdate.Options{},
 		[]string{"--dry-run"},
 		&stdout,
 		&stderr,
+		func(_ context.Context, options selfupdate.Options) (selfupdate.ApplyResult, error) {
+			if !options.DryRun {
+				t.Fatal("update command did not pass the dry-run flag to Apply")
+			}
+
+			check := selfupdate.CheckResult{
+				CurrentVersion:  webTestOldVersion,
+				LatestTag:       webTestRollingTag,
+				UpdateAvailable: true,
+			}
+
+			return selfupdate.ApplyResult{
+				CheckResult:        check,
+				Applied:            false,
+				DryRun:             options.DryRun,
+				LaunchCheckSkipped: true,
+			}, nil
+		},
 	)
 	if exitCode != 0 {
 		t.Fatalf("exitCode = %d, want 0, stderr %q", exitCode, stderr.String())
@@ -79,9 +87,9 @@ func TestRunUpdateCommandDryRunPrintsApplyFacts(t *testing.T) {
 func TestRunUpdateCommandRejectsUnexpectedArgs(t *testing.T) {
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	exitCode := RunUpdateCommand(
+	exitCode := selfupdate.RunUpdateCommand(
 		context.Background(),
-		Options{Config: testConfig()},
+		selfupdate.Options{},
 		[]string{"extra"},
 		&stdout,
 		&stderr,
@@ -92,78 +100,5 @@ func TestRunUpdateCommandRejectsUnexpectedArgs(t *testing.T) {
 
 	if !strings.Contains(stderr.String(), "unexpected argument") {
 		t.Fatalf("stderr = %q, want unexpected argument", stderr.String())
-	}
-}
-
-func restoreCommandTestSeams(t *testing.T, latestTag string) {
-	t.Helper()
-	originalWithLock := updateWithLock
-	originalFetchLatestRelease := updateFetchLatestRelease
-	originalDownloadFile := updateDownloadFile
-	originalVerifyChecksum := updateVerifyChecksum
-	originalVerifyGitHubAttestations := updateVerifyGitHubAttestations
-	originalExtractCandidate := updateExtractCandidate
-	originalValidateCandidate := updateValidateCandidate
-	originalReplaceBinary := updateInstallCandidate
-	originalVerifySignature := updateVerifyCandidateSignature
-	t.Cleanup(func() {
-		updateVerifyCandidateSignature = originalVerifySignature
-		updateWithLock = originalWithLock
-		updateFetchLatestRelease = originalFetchLatestRelease
-		updateDownloadFile = originalDownloadFile
-		updateVerifyChecksum = originalVerifyChecksum
-		updateVerifyGitHubAttestations = originalVerifyGitHubAttestations
-		updateExtractCandidate = originalExtractCandidate
-		updateValidateCandidate = originalValidateCandidate
-		updateInstallCandidate = originalReplaceBinary
-	})
-
-	runtimeAssetName := "agent-gate_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
-	candidatePath := filepath.Join(t.TempDir(), "agent-gate")
-	if err := os.WriteFile(candidatePath, []byte("candidate"), 0o755); err != nil {
-		t.Fatalf("WriteFile() error: %v", err)
-	}
-
-	updateWithLock = func(_ context.Context, _ string, fn func() error) error {
-		return fn()
-	}
-	updateFetchLatestRelease = func(_ context.Context, _ Options) (release, error) {
-		return release{
-			HTMLURL: "https://example.invalid/release",
-			TagName: latestTag,
-			Assets: []releaseAsset{
-				{
-					Name:               runtimeAssetName,
-					BrowserDownloadURL: "https://example.invalid/archive",
-				},
-			},
-		}, nil
-	}
-	updateDownloadFile = func(_ context.Context, _ *http.Client, _ string, path string, _ int64) error {
-		return os.WriteFile(path, []byte("archive"), 0o600)
-	}
-	updateVerifyChecksum = func(_ context.Context, _ Options, _ release, _ releaseAsset, _ string) error {
-		return nil
-	}
-	updateVerifyGitHubAttestations = func(
-		_ context.Context,
-		_ Options,
-		_ release,
-		_ releaseAsset,
-		_ string,
-	) error {
-		return nil
-	}
-	updateExtractCandidate = func(_ string, _ string, _ int64, _ string) (string, func(), error) {
-		return candidatePath, func() {}, nil
-	}
-	updateValidateCandidate = func(_ context.Context, _ Config, _ string) error {
-		return nil
-	}
-	updateVerifyCandidateSignature = func(_ context.Context, _ string) error {
-		return nil
-	}
-	updateInstallCandidate = func(_, _ string) error {
-		return nil
 	}
 }

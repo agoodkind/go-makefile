@@ -8,6 +8,11 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const (
+	wrappingErrorfMinArgs    = 2
+	readRuneErrorResultIndex = 2
+)
+
 // WrappedErrorWithoutSlogAnalyzer flags any function that returns a
 // wrapped error (typically `fmt.Errorf("...: %w", err)`) without
 // also emitting a structured slog event for the same error in the
@@ -47,30 +52,30 @@ func runWrappedErrorWithoutSlog(pass *analysis.Pass) (any, error) {
 		}
 
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
+			function, ok := decl.(*ast.FuncDecl)
+			if !ok || function.Body == nil {
 				continue
 			}
 
-			if isPureCodecOrIOFunc(pass, fn) {
+			if isPureCodecOrIOFunc(pass, function) {
 				continue
 			}
 
-			analyzeFuncForWrappedReturns(pass, file, fn)
+			analyzeFuncForWrappedReturns(pass, file, function)
 		}
 	}
 
 	return nil, nil
 }
 
-func analyzeFuncForWrappedReturns(pass *analysis.Pass, file *ast.File, fn *ast.FuncDecl) {
-	hasSlog := funcContainsSlogErrorOrWarn(fn.Body)
+func analyzeFuncForWrappedReturns(pass *analysis.Pass, file *ast.File, function *ast.FuncDecl) {
+	hasSlog := funcContainsSlogErrorOrWarn(function.Body)
 	if hasSlog {
 		return
 	}
 
 	ast.Inspect(
-		fn.Body,
+		function.Body,
 		func(node ast.Node) bool {
 			ret, ok := node.(*ast.ReturnStmt)
 			if !ok {
@@ -88,7 +93,7 @@ func analyzeFuncForWrappedReturns(pass *analysis.Pass, file *ast.File, fn *ast.F
 				"function %s returns a wrapped error without an accompanying "+
 					"slog.Error/Warn; log before returning, or rename to a stdlib codec/io "+
 					"shape (Marshal*/Unmarshal*/Read/Write/etc.) if this is a pure encoder",
-				fn.Name.Name,
+				function.Name.Name,
 			)
 
 			return true
@@ -115,7 +120,7 @@ func returnWrapsError(ret *ast.ReturnStmt) bool {
 		}
 
 		switch {
-		case recv == "fmt" && name == "Errorf":
+		case recv == fmtPackagePath && name == errorfMethodName:
 			if errorfWrapsError(call) {
 				return true
 			}
@@ -128,7 +133,7 @@ func returnWrapsError(ret *ast.ReturnStmt) bool {
 }
 
 func errorfWrapsError(call *ast.CallExpr) bool {
-	if len(call.Args) < 2 {
+	if len(call.Args) < wrappingErrorfMinArgs {
 		return false
 	}
 
@@ -160,6 +165,7 @@ func funcContainsSlogErrorOrWarn(body *ast.BlockStmt) bool {
 
 			if isErrorOrWarnSlogCall(call) {
 				found = true
+
 				return false
 			}
 
@@ -177,15 +183,15 @@ func isErrorOrWarnSlogCall(call *ast.CallExpr) bool {
 	}
 
 	switch name {
-	case "Error", "ErrorContext", "Warn", "WarnContext":
+	case errorMethodName, errorContextMethodName, warnMethodName, warnContextMethodName:
 		return isLikelyLoggerReceiver(receiver)
 	}
 
-	if name == "LogAttrs" && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
+	if name == logAttrsMethodName && isLikelyLoggerReceiver(receiver) && len(call.Args) >= 2 {
 		return exprContains(call.Args[1], "LevelError") || exprContains(call.Args[1], "LevelWarn")
 	}
 
-	if receiver == "slog" && name == "Log" && len(call.Args) >= 2 {
+	if receiver == slogPackageName && name == logMethodName && len(call.Args) >= 2 {
 		return exprContains(call.Args[1], "LevelError") || exprContains(call.Args[1], "LevelWarn")
 	}
 
@@ -221,12 +227,12 @@ func isErrorOrWarnSlogCall(call *ast.CallExpr) bool {
 // exempted because it does not satisfy [io.Reader]. A function named
 // MarshalAndSendOrder is NOT exempted because its signature does not
 // match the stdlib codec convention.
-func isPureCodecOrIOFunc(pass *analysis.Pass, fn *ast.FuncDecl) bool {
-	if fn == nil || fn.Name == nil || pass.TypesInfo == nil {
+func isPureCodecOrIOFunc(pass *analysis.Pass, function *ast.FuncDecl) bool {
+	if function == nil || function.Name == nil || pass.TypesInfo == nil {
 		return false
 	}
 
-	obj := pass.TypesInfo.Defs[fn.Name]
+	obj := pass.TypesInfo.Defs[function.Name]
 	if obj == nil {
 		return false
 	}
@@ -236,7 +242,7 @@ func isPureCodecOrIOFunc(pass *analysis.Pass, fn *ast.FuncDecl) bool {
 		return false
 	}
 
-	name := fn.Name.Name
+	name := function.Name.Name
 	if strings.HasPrefix(name, "Marshal") {
 		return matchesMarshalShape(sig)
 	}
@@ -349,7 +355,7 @@ func matchesReadRuneShape(sig *types.Signature) bool {
 		sig.Results().Len() == 3 &&
 		isBasicKind(sig.Results().At(0).Type(), types.Rune) &&
 		isBasicKind(sig.Results().At(1).Type(), types.Int) &&
-		isErrorType(sig.Results().At(2).Type())
+		isErrorType(sig.Results().At(readRuneErrorResultIndex).Type())
 }
 
 // matchesWriteRuneShape verifies bytes/strings.Builder.WriteRune
