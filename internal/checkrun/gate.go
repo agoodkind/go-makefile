@@ -18,7 +18,8 @@ const linesPerFinding = 2
 //
 // The gate records a blocking violation before returning a failed verdict.
 //
-// For example, when "lint-golangci" finds "cmd/app/main.go:12:2: unused" and
+// For example, when baseline reading and pattern compilation succeed,
+// "lint-golangci" finds "cmd/app/main.go:12:2: unused", and
 // ".golangci-lint-baseline.txt" omits it, BaselineGate writes the finding and
 // returns false, nil.
 func BaselineGate(
@@ -74,8 +75,8 @@ func BaselineGate(
 //
 // Rule violations record help guidance. Operational errors print a diagnostic.
 //
-// For example, when gate returns false and nil, GateExitCode records a rule
-// violation and returns 1.
+// For example, when gate returns false and nil, GateExitCode marks a rule
+// violation with MarkQualityViolation and returns 1.
 func GateExitCode(
 	args []string,
 	gate func([]string) (bool, error),

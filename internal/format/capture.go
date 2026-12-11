@@ -16,9 +16,10 @@ var issueSummary = regexp.MustCompile(`^([0-9]+ issues?:|\* [A-Za-z0-9_]+: [0-9]
 // Only exact golines diagnostics for files that Verify just accepted can be
 // removed. Original findings remain available if verification fails.
 //
-// For example, when golangci-lint exits 1 with only a golines finding on
-// "cmd/app/main.go" and Verify accepts that file, CaptureGolangci writes 0
-// findings and returns exit status 0.
+// For example, when golangci-lint exits 1 with only issue summaries and a
+// golines finding on "cmd/app/main.go", Verify succeeds and accepts that file,
+// and write succeeds, CaptureGolangci writes 0 findings and returns exit
+// status 0.
 func CaptureGolangci(
 	rawPath string,
 	findingsPath string,

@@ -17,8 +17,9 @@ var errLockDescriptorOverflow = errors.New("exceeds int range")
 // It acquires a lock in the state file's directory before it runs the
 // callback.
 //
-// For example, calling WithLock with "/var/lib/widget/state.json" acquires the
-// sibling lock file and runs action to completion before another process enters.
+// For example, when ctx is active and the sibling lock file is unheld, calling
+// WithLock with "/var/lib/widget/state.json" acquires that lock file and runs
+// action while this process holds the lock.
 func WithLock(
 	ctx context.Context,
 	statePath string,

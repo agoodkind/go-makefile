@@ -17,8 +17,8 @@ const (
 // It prepares tools before reporting results.
 // GO_MK_LOG selects the debug runner.
 //
-// For example, with GO_MK_LOG=debug, Build invokes the debug runner and
-// returns its exit status instead of running the progress UI.
+// For example, after calling notice, when GO_MK_LOG=debug, Build invokes the
+// debug runner and returns its exit status instead of running the progress UI.
 func Build(
 	notice func() int,
 	prepare func(bool) error,
@@ -47,8 +47,9 @@ var errStaticcheckPrepare = errors.New("staticcheck-extra: could not resolve ana
 //
 // The check marks preparation complete after every required install succeeds.
 //
-// For example, when staticcheck-extra exits with status 1, PrepareTools leaves
-// checksToolsPrepared set to false and returns errStaticcheckPrepare.
+// For example, when preceding directory setup and lint tool installs succeed
+// and runStaticcheckBin returns 1, PrepareTools leaves checksToolsPrepared set
+// to false and returns errStaticcheckPrepare.
 func PrepareTools(
 	includeGovulncheck bool,
 	ensureMakeDir func() error,

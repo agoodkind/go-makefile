@@ -54,8 +54,9 @@ func Vet[Target comparable](
 //
 // Each gate runs on every declared platform or once on the host.
 //
-// For example, passing names "lint-format" and "lint-golangci" with nil targets
-// returns one host check for "lint-format" followed by one for "lint-golangci".
+// For example, when runners defines both keys, passing names "lint-format"
+// and "lint-golangci" with nil targets returns one host check for
+// "lint-format" followed by one for "lint-golangci".
 func Gates[Target comparable](
 	runners map[string]func() int,
 	names []string,

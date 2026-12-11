@@ -89,8 +89,9 @@ var (
 //
 // The directory uses the current Go version and host platform.
 //
-// For example, passing "github.com/fzipp/gocyclo/cmd/gocyclo@latest" and
-// "gocyclo" returns a path ending in "/gocyclo" under ".make/lint-bin/".
+// For example, when Go version lookup succeeds, passing
+// "github.com/fzipp/gocyclo/cmd/gocyclo@latest" and "gocyclo" returns a path
+// ending in "/gocyclo" under ".make/lint-bin/".
 func ManagedToolPath(spec string, binary string) (string, error) {
 	return managedToolPath(context.Background(), spec, binary)
 }
@@ -141,8 +142,9 @@ func managedToolDir(ctx context.Context, spec string) (string, error) {
 //
 // It replaces each tool only after Go stages the binaries successfully.
 //
-// For example, passing "github.com/fzipp/gocyclo/cmd/gocyclo@latest" stages
-// the gocyclo binary under the consumer tool directory and moves it into place.
+// For example, when Go version lookup, go install, and rename succeed for
+// "github.com/fzipp/gocyclo/cmd/gocyclo@latest", InstallTool stages the
+// gocyclo binary under the consumer tool directory and moves it into place.
 func InstallTool(spec string, env []string) error {
 	words := strings.Fields(spec)
 	if len(words) == 0 {
@@ -215,8 +217,9 @@ func InstallTool(spec string, env []string) error {
 //
 // It uses the same consumer directory as InstallTool.
 //
-// For example, "golang.org/x/tools/cmd/deadcode@latest" resolves to a path
-// ending in "/deadcode" under ".make/lint-bin/".
+// For example, when Go version lookup succeeds,
+// "golang.org/x/tools/cmd/deadcode@latest" resolves to a path ending in
+// "/deadcode" under ".make/lint-bin/".
 func ManagedPackagePath(spec string) (string, error) {
 	return ManagedPackagePathContext(context.Background(), spec)
 }
@@ -225,8 +228,9 @@ func ManagedPackagePath(spec string) (string, error) {
 //
 // The context controls the Go toolchain lookup.
 //
-// For example, "goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main"
-// resolves to a path ending in "/staticcheck-extra" under ".make/lint-bin/".
+// For example, when the context operation and Go version lookup succeed,
+// "goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main" resolves
+// to a path ending in "/staticcheck-extra" under ".make/lint-bin/".
 func ManagedPackagePathContext(ctx context.Context, spec string) (string, error) {
 	packagePath, _, _ := strings.Cut(spec, installVersionSeparator)
 
@@ -237,8 +241,9 @@ func ManagedPackagePathContext(ctx context.Context, spec string) (string, error)
 //
 // The path uses the active Go toolchain and selected install specification.
 //
-// For example, under the pinned golangci-lint spec, ManagedGolangciPath returns
-// a path ending in "/golangci-lint" under ".make/lint-bin/".
+// For example, when pin lookup and Go version lookup succeed under the pinned
+// golangci-lint spec, ManagedGolangciPath returns a path ending in
+// "/golangci-lint" under ".make/lint-bin/".
 func ManagedGolangciPath(ctx context.Context) (string, error) {
 	spec, err := GolangciInstallSpec()
 	if err != nil {
@@ -279,8 +284,9 @@ func resolveLintCommand(
 //
 // It resolves the default golangci-lint command to the consumer's executable.
 //
-// For example, running "golangci-lint" with args "run ./internal/lint" captures
-// command output at outputPath and returns the command's exit status.
+// For example, when command resolution and capture succeed, running
+// "golangci-lint" with args "run ./internal/lint" captures command output at
+// outputPath and returns the command's exit status.
 func CaptureTool(
 	name string,
 	args []string,
@@ -346,9 +352,9 @@ func RunTool(
 //
 // It reports failure before a caller can run the tool.
 //
-// For example, installing "golang.org/x/vuln/cmd/govulncheck@latest" with
-// binary "govulncheck" stages the binary and returns its path under
-// ".make/lint-bin/".
+// For example, when installation and Go version lookup succeed for
+// "golang.org/x/vuln/cmd/govulncheck@latest" with binary "govulncheck",
+// InstallBinary stages the binary and returns its path under ".make/lint-bin/".
 func InstallBinary(spec string, binary string, env []string) (string, error) {
 	if err := InstallTool(spec, env); err != nil {
 		return "", err
@@ -361,8 +367,8 @@ func InstallBinary(spec string, binary string, env []string) (string, error) {
 //
 // It passes the requested analysis environment to the subprocess.
 //
-// For example, running "go" with args "version" returns combined output bytes
-// starting with "go version" and a nil error.
+// For example, when the command succeeds, running "go" with args "version"
+// returns combined output bytes starting with "go version" and a nil error.
 func ToolOutput(binary string, args []string, env []string) ([]byte, error) {
 	slog.Info(toolOutputRunOperation, slog.String(toolNameField, filepath.Base(binary)))
 	cmd := exec.CommandContext(context.Background(), binary, args...)

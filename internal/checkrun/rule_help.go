@@ -22,8 +22,8 @@ func MarkQualityViolation() {
 //
 // The command records each blocking violation before returning its exit status.
 //
-// For example, when run records 2 violations and returns 1, WithRuleHelp writes
-// the help-examples hint to stdout once and returns 1.
+// For example, when run records 2 blocking rule violations, WithRuleHelp writes
+// the help-examples hint to stdout once and returns the status from run, such as 1.
 func WithRuleHelp(
 	run func() int,
 	stdout func(string),

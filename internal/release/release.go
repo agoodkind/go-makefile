@@ -73,8 +73,8 @@ func New(
 //
 // Make targets omit the variable to run every stage in one process.
 //
-// For example, with RELEASE_STAGE="compile", RunConfiguredStage loads the
-// release config and runs only the compile stage.
+// For example, with RELEASE_STAGE="compile" and a successful loadConfig call,
+// RunConfiguredStage loads the release config and runs only the compile stage.
 func (runner *Runner) RunConfiguredStage(
 	loadConfig func() (releaseconfig.Config, error),
 ) error {
@@ -520,8 +520,9 @@ func hasDarwinPlatform(platforms []string) bool {
 //
 // Each archive contains the executable and the project README when available.
 //
-// For example, a release for binary "widget" on "linux/amd64" writes
-// "dist/widget_linux_amd64.tar.gz" and returns that path.
+// For example, a release for binary "widget" on "linux/amd64" with the default
+// archive format writes "dist/widget_linux_amd64.tar.gz" and returns that
+// path when archive creation succeeds.
 func Archives(cfg releaseconfig.Config) ([]string, error) {
 	readme := ""
 	if _, err := os.Stat("README.md"); err == nil {

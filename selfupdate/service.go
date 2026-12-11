@@ -95,9 +95,12 @@ func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 //
 // It renders the property list and loads the service with launchctl.
 //
-// For example, setting LogPath to "/Users/alex/Library/Logs/widget.log" writes
-// the plist, bootstraps it with launchctl, and routes stdout and stderr to that
-// log file.
+// For example, when the plist changes or the service is not loaded and file
+// writes and launchctl succeed, setting Label to "com.example.widget",
+// ProgramPath to "/usr/local/bin/widget", PlistPath to
+// "/Users/alex/Library/LaunchAgents/com.example.widget.plist", and LogPath to
+// "/Users/alex/Library/Logs/widget.log" writes the plist, bootstraps it with
+// launchctl, and routes stdout and stderr to that log file.
 func InstallLaunchdService(options LaunchdServiceOptions) error {
 	slog.Info(
 		"install launchd service",

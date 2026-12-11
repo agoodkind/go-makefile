@@ -92,8 +92,9 @@ type Result struct {
 // It returns a nonzero process exit in Result.Status. It returns an error if
 // it cannot execute the command or write the output.
 //
-// For example, running "go version" with outputPath "/tmp/go-version.out"
-// writes the version string to that file and returns Status 0 and a nil error.
+// For example, when output file creation and command execution succeed, running
+// "go version" with outputPath "/tmp/go-version.out" writes the version string
+// to that file and returns Status 0 and a nil error.
 func Run(name string, args []string, env []string, outputPath string) (Result, error) {
 	slog.Info(
 		"capture.Run executing command",

@@ -92,8 +92,9 @@ func (runner *Runner) RunDefault(
 // The returned component contains only findings eligible before introduced.
 // A nonzero status leaves the caller's collector unchanged.
 //
-// For example, planning gate "golangci" with rule "revive" before
-// "2026-05-25T19:38:46-07:00" returns status 0 and a Component of matching rows.
+// For example, when planning succeeds, gate "golangci" with rule "revive"
+// before "2026-05-25T19:38:46-07:00" returns status 0 and a Component of
+// matching rows.
 func (runner *Runner) PlanGolangciDefault(
 	gate string,
 	rule string,
