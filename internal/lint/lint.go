@@ -90,7 +90,7 @@ var staticcheckTestFileFlags = map[string]struct{}{
 // It removes the test-file exclusion when an enabled analyzer reports
 // findings in tests. Other entries retain their order.
 //
-// For example, defaultPatterns "vendor,_test\\.go:" with flags "-testassert"
+// For example, defaultPatterns `vendor,_test\.go:` with flags "-testassert"
 // drops the test exclusion and returns "vendor".
 func StaticcheckDefaultExcludePaths(defaultPatterns, flagsText string) string {
 	if !staticcheckTestFileFlagEnabled(flagsText) {

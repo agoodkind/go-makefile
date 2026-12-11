@@ -165,6 +165,25 @@ func (cache) PrintedField(string) entry { return entry{} }
 //	println(c.MultiStmtSetup("missing").Key)
 func (cache) MultiStmtSetup(string) entry { return entry{} }
 
+// GroupedVarDecl returns a cache entry. // want `doc_structure: replace multi-statement Go code`
+//
+// A missing entry has an empty key.
+//
+// Example:
+//
+//	var (
+//		c = cache{}
+//		_ = println(c.GroupedVarDecl("missing").Key)
+//	)
+func (cache) GroupedVarDecl(string) entry { return entry{} }
+
+// ProseWithMultiStmtBacktick returns a cache entry. // want `doc_structure: replace multi-statement Go code`
+//
+// A missing entry returns an empty string.
+//
+// For example, running `c := cache{}; c.ProseWithMultiStmtBacktick("missing")` returns "".
+func (cache) ProseWithMultiStmtBacktick(string) string { return "" }
+
 // ParameterList returns a cache entry. // want `doc_structure: show an example result`
 //
 // A missing entry has an empty key.

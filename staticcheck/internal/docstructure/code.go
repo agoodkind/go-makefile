@@ -71,11 +71,15 @@ func hasMultiStatementOrControlFlow(root ast.Node) bool {
 }
 
 func isTopLevelControlFlow(stmt ast.Stmt) bool {
-	switch stmt.(type) {
+	switch typed := stmt.(type) {
 	case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt,
 		*ast.SelectStmt, *ast.ReturnStmt, *ast.DeferStmt, *ast.GoStmt, *ast.BlockStmt,
 		*ast.LabeledStmt:
 		return true
+	case *ast.DeclStmt:
+		genDecl, ok := typed.Decl.(*ast.GenDecl)
+
+		return ok && len(genDecl.Specs) > 1
 	default:
 		return false
 	}

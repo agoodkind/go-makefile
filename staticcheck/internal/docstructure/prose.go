@@ -73,6 +73,10 @@ func validateEmbeddedBacktickCalls(text string, info functionInfo) string {
 		if !callsHaveConcreteInputs(root, info) {
 			return concreteArgs
 		}
+
+		if hasMultiStatementOrControlFlow(root) {
+			return multiStatementCode
+		}
 	}
 
 	return ""
@@ -202,7 +206,8 @@ func hasConcreteBacktickValue(text string, info functionInfo) bool {
 
 		if hasIdentifierCall(inner, info.name) {
 			root := parseDocExample(inner)
-			if root != nil && callsHaveConcreteInputs(root, info) {
+			if root != nil && callsHaveConcreteInputs(root, info) &&
+				!hasMultiStatementOrControlFlow(root) {
 				return true
 			}
 

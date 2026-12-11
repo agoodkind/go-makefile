@@ -20,8 +20,8 @@ var duplicatePattern = regexp.MustCompile(
 // Both paths remain part of the identity. Ordinary baseline keys and rendered
 // diagnostics retain their original coordinates.
 //
-// For example, `"sample.go:3:1: 3-8 lines are duplicate of peer.go:10-15 (dupl)"`
-// and `"sample.go:4:1: 4-9 lines are duplicate of peer.go:11-16 (dupl)"` produce
+// For example, "sample.go:3:1: 3-8 lines are duplicate of `peer.go:10-15` (dupl)"
+// and "sample.go:4:1: 4-9 lines are duplicate of `peer.go:11-16` (dupl)" produce
 // the same key.
 func SourceKey(finding string) string {
 	match := duplicatePattern.FindStringSubmatch(finding)

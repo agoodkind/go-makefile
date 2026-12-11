@@ -23,7 +23,7 @@ var ErrUnavailable = errors.New(
 // library. It runs go env GOROOT when it needs to locate the installed SDK.
 //
 // For example, when the binary embeds an empty GOROOT and "go env GOROOT"
-// reports "/usr/local/go", BuildContext returns a build.Context using
+// reports "/usr/local/go", BuildContext returns a [build.Context] using
 // "/usr/local/go".
 func BuildContext() (build.Context, error) {
 	return Resolve(build.Default, installedGoRoot)
