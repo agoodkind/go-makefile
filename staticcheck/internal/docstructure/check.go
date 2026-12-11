@@ -1,4 +1,4 @@
-// Package docstructure validates the layout and example content of exported Go doc comments.
+// Package docstructure validates exported Go function doc comments.
 package docstructure
 
 import (
