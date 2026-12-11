@@ -165,7 +165,8 @@ func TestDocStructureHelpExamplesMatchAnalyzer(t *testing.T) {
 		"help-examples",
 		"RULE=staticcheck-extra/doc_structure",
 	)
-	if err != nil || !strings.Contains(helpOutput, "127.0.0.1:8080") ||
+	if err != nil || !strings.Contains(helpOutput, "[::1]:8080") ||
+		!strings.Contains(helpOutput, `Cache {"color": "blue"}`) ||
 		!strings.Contains(helpOutput, "Serve(ctx, listener, handler") {
 		t.Fatalf(
 			"help-examples did not print the updated doc_structure catalog: %v\n%s",
