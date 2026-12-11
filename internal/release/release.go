@@ -47,8 +47,8 @@ type Runner struct {
 //
 // The caller supplies build settings, signing, and process execution.
 //
-// For example, passing the CLI tool callbacks returns a Runner that prints
-// the release tag during the "tag" stage before compilation starts.
+// For example, after New constructs a Runner, calling its Run method with stage
+// "tag" prints the release tag before compilation starts.
 func New(
 	checkReleaseCgoStub func(releaseconfig.Config) error,
 	provisionCgoDeps func(string, string) (string, error),
@@ -90,8 +90,7 @@ func (runner *Runner) RunConfiguredStage(
 //
 // An empty stage runs the complete release. Each matrix job supplies its stage.
 //
-// For example, running stage "tag" with Tag set to "v1.2.3" prints "v1.2.3"
-// and returns nil.
+// For example, running stage "tag" with Tag set to "v1.2.3" prints "v1.2.3".
 func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 	switch releaseStage(stage) {
 	case stageTag:

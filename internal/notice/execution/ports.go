@@ -38,8 +38,9 @@ type settings struct {
 // Each operation retains its tool, capture, or file-write responsibility.
 // The constructor does not execute an operation.
 //
-// For example, wiring the CLI tool callbacks produces a Runner ready to
-// execute RunDefault with exit status 0 when notices succeed.
+// For example, wiring the CLI tool callbacks through New constructs a Runner;
+// calling RunDefault on it with gate "staticcheck-extra" and ciRun false runs
+// only matching notices.
 func New(
 	git history.GitOutput,
 	tools func() error,

@@ -683,6 +683,20 @@ func ProsePlaceholder(ctx context.Context) error { return nil }
 //   - Safe for concurrent use.
 func GenericList(request string) error { return nil }
 
+// ProseEmptyQuotedOnly configures a handler. // want `doc_structure: include concrete values`
+//
+// Missing names use default behavior.
+//
+// Example: pass "" to configure the handler.
+func ProseEmptyQuotedOnly(name string) error { return nil }
+
+// ProseEmptyQuotedWithConcreteResult returns a default listener port.
+//
+// Empty names fall back to the default loopback port.
+//
+// Example: pass "" to return the default port 8080.
+func ProseEmptyQuotedWithConcreteResult(name string) int { return 8080 }
+
 // private returns one.
 func private() int { return 1 }
 

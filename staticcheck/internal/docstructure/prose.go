@@ -182,7 +182,7 @@ func hasConcreteQuotedValue(text string, excluded map[string]bool) bool {
 	for _, match := range proseQuotedPattern.FindAllStringSubmatch(text, -1) {
 		inner := strings.TrimSpace(match[1])
 		if inner == "" {
-			return true
+			continue
 		}
 
 		if !isPlaceholder(inner) && !excluded[strings.ToLower(inner)] {

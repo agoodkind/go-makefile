@@ -68,8 +68,9 @@ func GolangciInstallSpec() (string, error) {
 //
 // The first executable check or install failure stops preparation.
 //
-// For example, when GOLANGCI_LINT_BIN="/opt/bin/golangci-lint" is not
-// executable, PrepareTools logs an error and returns errGolangciNotExecutable.
+// For example, when GOLANGCI_LINT="/opt/bin/golangci-lint" is not
+// executable, PrepareTools logs an error and returns an error wrapping
+// errGolangciNotExecutable with that path.
 func PrepareTools(
 	install func(string) error,
 	executable func(string) bool,

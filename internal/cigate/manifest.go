@@ -26,8 +26,9 @@ var (
 // The quality gate layout uses the caller's cache manifest operation.
 // Run returns a nonzero status when it cannot write the outputs.
 //
-// For example, with GO_MK_JOB_LAYOUT="quality-gate" and GITHUB_OUTPUT unset,
-// Run writes the manifest lines to stdout and returns exit status 0.
+// For example, with GO_MK_JOB_LAYOUT="quality-gate",
+// GO_MK_CI_QUALITY_GATE="go-version-check", and GITHUB_OUTPUT unset, Run writes
+// the manifest lines to stdout and returns exit status 0.
 func Run(
 	cacheManifest func() int,
 	modulePrefix func() string,

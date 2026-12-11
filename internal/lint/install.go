@@ -279,9 +279,8 @@ func resolveLintCommand(
 //
 // It resolves the default golangci-lint command to the consumer's executable.
 //
-// For example, running "golangci-lint" with args "run ./internal/lint" writes
-// command output to ".make/golangci-lint.raw.out" and returns exit status 1
-// when lint findings appear.
+// For example, running "golangci-lint" with args "run ./internal/lint" captures
+// command output at outputPath and returns the command's exit status.
 func CaptureTool(
 	name string,
 	args []string,

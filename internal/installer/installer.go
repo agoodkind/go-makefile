@@ -59,7 +59,7 @@ func Main() int {
 // It passes ctx to installation and executes any post-install arguments.
 //
 // For example, passing args "--unrecognized-option" writes the parse error to
-// stderr and returns exit status 2 without installing a binary.
+// stderr and returns exit status 1 without installing a binary.
 func Run(
 	ctx context.Context,
 	args []string,

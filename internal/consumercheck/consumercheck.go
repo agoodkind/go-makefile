@@ -95,7 +95,7 @@ func Main() int {
 // It reports exit codes, elapsed time, and the log path for each build.
 //
 // For example, passing args "--revisions", "origin/main,HEAD", and "./consumer"
-// runs both revisions against "./consumer" and returns 1 if either build fails.
+// returns 1 when the two revisions exit differently for "./consumer".
 func Run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer) int {
 	options, err := parseOptions(args, stderr)
 	if err != nil {

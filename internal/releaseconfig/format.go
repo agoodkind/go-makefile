@@ -151,8 +151,8 @@ func (cfg Config) ArchiveBaseName(binaryName, osName, arch string) string {
 //
 // A zip release uses the extension selected by ArchiveExt.
 //
-// For example, ArchiveFormatZip formats "widget" for "linux" and "amd64" as
-// "widget_linux_amd64.zip".
+// For example, ArchiveFormatZip with ArchiveIncludeVersion false formats
+// "widget" for "linux" and "amd64" as "widget_linux_amd64.zip".
 func (cfg Config) ArchiveFileName(binaryName, osName, arch string) string {
 	return cfg.ArchiveBaseName(binaryName, osName, arch) + cfg.ArchiveExt()
 }
