@@ -1,6 +1,9 @@
 package gomakecmd_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -120,5 +123,76 @@ func assertQualityHelpAfter(t *testing.T, output string, findings ...string) {
 		if location < 0 || location >= strings.Index(output, qualityHelpLine) {
 			t.Fatalf("want %q before the rule help line:\n%s", finding, output)
 		}
+	}
+}
+
+func TestDocStructureHelpExamplesMatchAnalyzer(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("help_examples", "custom.json"))
+	if err != nil {
+		t.Fatalf("read custom rule catalog: %v", err)
+	}
+
+	var entries []struct {
+		Tool    string `json:"tool"`
+		ID      string `json:"id"`
+		Summary string `json:"summary"`
+		Bad     string `json:"bad"`
+		Good    string `json:"good"`
+	}
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatalf("decode custom rule catalog: %v", err)
+	}
+
+	var badSource, goodSource string
+	for _, entry := range entries {
+		if entry.Tool == "staticcheck-extra" && entry.ID == "doc_structure" {
+			badSource = entry.Bad
+			goodSource = entry.Good
+
+			break
+		}
+	}
+
+	if badSource == "" || goodSource == "" {
+		t.Fatal("staticcheck-extra/doc_structure is missing from custom.json")
+	}
+
+	consumer := newConsumerRepository(t, afterNoticeDate)
+	helpOutput, err := runConsumerMake(
+		consumer,
+		"help-examples",
+		"RULE=staticcheck-extra/doc_structure",
+	)
+	if err != nil || !strings.Contains(helpOutput, "127.0.0.1:8080") ||
+		!strings.Contains(helpOutput, "Serve(ctx, listener, handler") {
+		t.Fatalf(
+			"help-examples did not print the updated doc_structure catalog: %v\n%s",
+			err,
+			helpOutput,
+		)
+	}
+
+	writeConsumerFile(t, consumer, "example/example.go", badSource+"\n")
+	badOutput, err := runConsumerMake(
+		consumer,
+		"staticcheck-extra",
+		"STATICCHECK_EXTRA_FLAGS=-doc_structure",
+		"STATICCHECK_EXTRA_TEST_FLAGS=",
+	)
+	if err == nil || !strings.Contains(badOutput, "doc_structure: use concrete values") {
+		t.Fatalf("doc_structure did not reject the catalog bad example: %v\n%s", err, badOutput)
+	}
+
+	writeConsumerFile(t, consumer, "example/example.go", goodSource+"\n")
+	goodOutput, err := runConsumerMake(
+		consumer,
+		"staticcheck-extra",
+		"STATICCHECK_EXTRA_FLAGS=-doc_structure",
+		"STATICCHECK_EXTRA_TEST_FLAGS=",
+	)
+	if err != nil {
+		t.Fatalf("doc_structure rejected the catalog good example: %v\n%s", err, goodOutput)
 	}
 }
