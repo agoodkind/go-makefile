@@ -145,11 +145,8 @@ func managedToolDir(ctx context.Context, spec string) (string, error) {
 //
 // It replaces each tool only after Go stages the binaries successfully.
 //
-//	const spec = "github.com/fzipp/gocyclo/cmd/gocyclo@latest"
-//	if err := InstallTool(spec, os.Environ()); err != nil {
-//		return fmt.Errorf("prepare the complexity check: %w", err)
-//	}
-//	return runComplexityCheck()
+// For example, passing "github.com/fzipp/gocyclo/cmd/gocyclo@latest" stages
+// the gocyclo binary under the consumer tool directory and moves it into place.
 func InstallTool(spec string, env []string) error {
 	words := strings.Fields(spec)
 	if len(words) == 0 {
@@ -236,11 +233,11 @@ func ManagedPackagePath(spec string) (string, error) {
 // The context controls the Go toolchain lookup.
 //
 //	const spec = "goodkind.io/go-makefile/staticcheck/cmd/staticcheck-extra@main"
-//	path, err := ManagedPackagePathContext(ctx, spec)
+//	path, err := ManagedPackagePathContext(context.Background(), spec)
 //	if err != nil {
-//		return fmt.Errorf("select the historical analyzer: %w", err)
+//		return err
 //	}
-//	return captureHistory(path)
+//	fmt.Println(filepath.Base(path)) // staticcheck-extra
 func ManagedPackagePathContext(ctx context.Context, spec string) (string, error) {
 	packagePath, _, _ := strings.Cut(spec, installVersionSeparator)
 
@@ -251,14 +248,11 @@ func ManagedPackagePathContext(ctx context.Context, spec string) (string, error)
 //
 // The path uses the active Go toolchain and selected install specification.
 //
-//	binary, err := ManagedGolangciPath(ctx)
+//	binary, err := ManagedGolangciPath(context.Background())
 //	if err != nil {
 //		return err
 //	}
-//	cmd := exec.CommandContext(ctx, "make", "lint-golangci")
-//	cmd.Dir = historyDir
-//	cmd.Env = append(os.Environ(), GolangciBinaryEnv+"="+binary)
-//	return cmd.Run()
+//	fmt.Println(filepath.Base(binary)) // golangci-lint
 func ManagedGolangciPath(ctx context.Context) (string, error) {
 	spec, err := GolangciInstallSpec()
 	if err != nil {
@@ -299,17 +293,9 @@ func resolveLintCommand(
 //
 // It resolves the default golangci-lint command to the consumer's executable.
 //
-//	const raw = ".make/golangci-lint.raw.out"
-//	args := []string{"run", "./internal/lint"}
-//	env := append(os.Environ(), GoMaxProcsEnv+"=2")
-//	status, err := CaptureTool("golangci-lint", args, env, os.Environ(), executable, raw)
-//	if err != nil {
-//		return err
-//	}
-//	if status != 0 {
-//		return fmt.Errorf("golangci-lint exited with status %d. See %s", status, raw)
-//	}
-//	return nil
+// For example, running "golangci-lint" with args "run ./internal/lint" writes
+// command output to ".make/golangci-lint.raw.out" and returns exit status 1
+// when lint findings appear.
 func CaptureTool(
 	name string,
 	args []string,
@@ -337,12 +323,8 @@ func CaptureTool(
 //
 // It resolves the default golangci-lint command to the consumer's executable.
 //
-//	args := []string{"fmt", "cmd/go-mk/lint.go"}
-//	env := append(os.Environ(), GoMaxProcsEnv+"=2")
-//	if err := RunTool("golangci-lint", args, env, os.Environ(), executable); err != nil {
-//		return fmt.Errorf("format go-mk lint source: %w", err)
-//	}
-//	return nil
+// For example, running "golangci-lint" with args "fmt cmd/go-mk/lint.go"
+// streams formatter output to stdout and returns nil when formatting succeeds.
 func RunTool(
 	name string,
 	args []string,
@@ -397,9 +379,11 @@ func InstallBinary(spec string, binary string, env []string) (string, error) {
 //
 // It passes the requested analysis environment to the subprocess.
 //
-//	output, err := ToolOutput(scanner, []string{"./..."}, os.Environ())
+//	output, err := ToolOutput("go", []string{"version"}, os.Environ())
+//	if err != nil {
+//		return err
+//	}
 //	fmt.Print(string(output))
-//	return err
 func ToolOutput(binary string, args []string, env []string) ([]byte, error) {
 	slog.Info(toolOutputRunOperation, slog.String(toolNameField, filepath.Base(binary)))
 	cmd := exec.CommandContext(context.Background(), binary, args...)

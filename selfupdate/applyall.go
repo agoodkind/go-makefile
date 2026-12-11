@@ -53,15 +53,9 @@ type stagedCandidate struct {
 // kill before the marker ends with the set of binaries installed before that
 // update, and a kill after it ends with the new set.
 //
-//	results, err := ApplyAll(ctx, options)
-//	if err != nil {
-//	    return err
-//	}
-//	for _, result := range results {
-//	    if result.Applied {
-//	        fmt.Printf("installed %s from %s\n", result.AssetName, result.LatestTag)
-//	    }
-//	}
+// For example, updating "widget" and "widgetd" together to "v1.2.3" stages and
+// validates both candidates before replacing either binary, and rolls back if
+// either candidate fails validation.
 func ApplyAll(ctx context.Context, options []Options) ([]ApplyResult, error) {
 	return applyAll(ctx, options, verifyGitHubAttestations, installCandidates)
 }

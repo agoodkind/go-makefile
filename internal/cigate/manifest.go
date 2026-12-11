@@ -26,10 +26,8 @@ var (
 // The quality gate layout uses the caller's cache manifest operation.
 // Run returns a nonzero status when it cannot write the outputs.
 //
-//	status := Run(cacheManifest, modulePrefix, defaultLintGates, clock.Now)
-//	if status != 0 {
-//		os.Exit(status)
-//	}
+// For example, with GO_MK_JOB_LAYOUT="quality-gate" and GITHUB_OUTPUT unset,
+// Run writes the manifest lines to stdout and returns exit status 0.
 func Run(
 	cacheManifest func() int,
 	modulePrefix func() string,

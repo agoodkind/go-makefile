@@ -94,9 +94,15 @@ type RewriteInput struct {
 // It preserves insertion order, first-added metadata, and rows outside the
 // update scope. The caller adds the generated header.
 //
+//	input := RewriteInput{
+//		CurrentLines: []string{"main.go:3:1: unused"},
+//		Label:        "golangci-lint",
+//		Now:          "2026-12-10T00:00:00Z",
+//		Mode:         ModeSync,
+//	}
 //	lines, err := RewriteBody(input)
 //	if err == nil {
-//		fmt.Print(RenderFile("Lint", input.Now, lines))
+//		fmt.Println(len(lines)) // 1
 //	}
 func RewriteBody(input RewriteInput) ([]string, error) {
 	scopeRegexp, err := compileFilter(input.ScopePattern)

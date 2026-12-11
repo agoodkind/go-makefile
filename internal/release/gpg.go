@@ -44,12 +44,9 @@ type GPGSignature struct {
 // When GPG_PRIVATE_KEY is empty and cfg.RequireGPGSign is false, it returns
 // an empty GPGSignature and a nil error.
 //
-// A successful signature records the path of the new file.
-//
-//	sig, err := release.SignChecksumsGPG(ctx, cfg, "dist/checksums.txt")
-//	if err == nil && sig.SignaturePath != "" {
-//	    fmt.Println(sig.SignaturePath) // dist/checksums.txt.sig
-//	}
+// For example, when GPG_PRIVATE_KEY is set and checksumsPath is
+// "dist/checksums.txt", SignChecksumsGPG writes "dist/checksums.txt.sig" and
+// sets SignaturePath to that path.
 func SignChecksumsGPG(
 	ctx context.Context,
 	cfg releaseconfig.Config,

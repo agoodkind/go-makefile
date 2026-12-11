@@ -30,7 +30,7 @@ type State struct {
 // It decodes the JSON state at the supplied path. A missing file returns
 // empty state.
 //
-//	state, err := LoadState(path)
+//	state, err := LoadState("/tmp/widget-state.json")
 //	if err != nil {
 //	    return err
 //	}
@@ -76,9 +76,9 @@ func LoadState(path string) (State, error) {
 //
 // It replaces the state file only after writing the new JSON.
 //
-//	state.AppliedTag = "v1.2.3"
-//	return SaveState(path, state)
-//	// Effect: the next read of path reports v1.2.3 as the applied tag.
+//	state := State{AppliedTag: "v1.2.3"}
+//	_ = SaveState("/tmp/widget-state.json", state)
+//	// Effect: the next read of /tmp/widget-state.json reports v1.2.3 as the applied tag.
 func SaveState(path string, state State) error {
 	log := slog.Default()
 	if path == "" {

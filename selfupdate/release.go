@@ -261,11 +261,9 @@ func fetchReleaseMetadata(ctx context.Context, options Options, requestURL strin
 // It verifies the archive checksums and GitHub attestations, and requires an
 // archive for the configured binary.
 //
-//	options.ExpectedCommit = buildCommit
-//	if err := VerifyReleaseAssets(ctx, options, tag); err != nil {
-//	    return fmt.Errorf("verify release %s: %w", tag, err)
-//	}
-//	// Effect: every verified archive matches provenance for buildCommit.
+// For example, verifying tag "v1.2.3" with ExpectedCommit set to a 40-character
+// commit SHA returns nil only when every required archive matches checksums and
+// provenance for that commit.
 func VerifyReleaseAssets(ctx context.Context, options Options, tag string) error {
 	return verifyReleaseAssets(ctx, options, tag, verifyGitHubAttestations)
 }

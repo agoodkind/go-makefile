@@ -13,10 +13,8 @@ import (
 //
 // It counts diagnostics for paths that do not resolve in the worktree.
 //
-// Count a matching diagnostic for a file outside the worktree.
-//
-//	_, dropped, _ := Findings("lint.raw", pattern, "", read, root, resolves, unique)
-//	// Result: dropped is 1 when the only matching diagnostic refers to that file.
+// For example, when "lint.raw" contains one matching line for a path outside
+// the worktree, Findings drops that line and returns a dropped count of 1.
 func Findings(
 	rawPath string,
 	matchPattern string,

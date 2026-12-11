@@ -17,10 +17,8 @@ var errLockDescriptorOverflow = errors.New("exceeds int range")
 // It acquires a lock in the state file's directory before it runs the
 // callback.
 //
-//	if err := WithLock(ctx, statePath, applyUpdate); err != nil {
-//	    return fmt.Errorf("run installer with the update lock: %w", err)
-//	}
-//	// Effect: applyUpdate finishes before another process acquires the lock.
+// For example, calling WithLock with "/var/lib/widget/state.json" acquires the
+// sibling lock file and runs action to completion before another process enters.
 func WithLock(
 	ctx context.Context,
 	statePath string,

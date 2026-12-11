@@ -110,7 +110,14 @@ type implementationListResponse struct {
 // This call returns nil without sending an HTTP request.
 //
 //	cfg := releaseconfig.Config{}
-//	err := release.PublishRegistry(ctx, nil, cfg, nil, "", release.GPGSignature{})
+//	err := release.PublishRegistry(
+//		context.Background(),
+//		nil,
+//		cfg,
+//		nil,
+//		"",
+//		release.GPGSignature{},
+//	)
 //	fmt.Println(err) // <nil>
 func PublishRegistry(
 	ctx context.Context,

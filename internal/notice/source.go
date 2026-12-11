@@ -28,12 +28,8 @@ type Source struct {
 // Duplicate reports include every overlapping declaration in both blocks.
 // File-length reports identify the whole file, including reports at EOF.
 //
-// Count matching occurrences only after computing the identity.
-//
-//	identity, err := SourceIdentity(make(map[string]Source), finding, checkout)
-//	if err == nil {
-//	    occurrences[identity]++
-//	}
+// For example, given "cmd/app/main.go:12:2: unused" under "/repo",
+// SourceIdentity hashes the enclosing declaration and returns a stable key.
 func SourceIdentity(sources map[string]Source, finding, root string) (string, error) {
 	if match := duplicatePattern.FindStringSubmatch(finding); match != nil {
 		return duplicateIdentity(sources, finding, root, match)

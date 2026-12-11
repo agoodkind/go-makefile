@@ -268,10 +268,8 @@ func staticcheckSelectedOutput(
 //
 // A scoped gate can skip an unavailable analyzer.
 //
-//	if binary := OptionalStaticcheckBinary(selectAnalyzer, executable); binary != "" {
-//		return runScopedChecks(binary)
-//	}
-//	return nil
+// For example, when selectBinary returns "/opt/tools/staticcheck-extra" and
+// executableTool returns false, OptionalStaticcheckBinary returns "".
 func OptionalStaticcheckBinary(
 	selectBinary func() (string, error),
 	executableTool func(string) bool,

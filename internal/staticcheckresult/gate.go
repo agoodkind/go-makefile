@@ -15,7 +15,7 @@ import (
 // An incomplete run with matching findings still fails:
 //
 //	result := Result{Status: 1}
-//	Evaluate(result, baseline, exclude, scope, "Fix the analyzer error.").Passed == false
+//	Evaluate(result, nil, nil, nil, "Fix the analyzer error.").Passed == false
 func Evaluate(
 	result Result,
 	baseline []string,

@@ -47,10 +47,8 @@ type Runner struct {
 //
 // The caller supplies build settings, signing, and process execution.
 //
-// Use the runner to print a release tag before compiling the binaries.
-//
-//	runner := release.New(checkCGO, provisionCGO, buildEnv, quill, sign, run, write)
-//	return runner.Run("tag", config)
+// For example, passing the CLI tool callbacks returns a Runner that prints
+// the release tag during the "tag" stage before compilation starts.
 func New(
 	checkReleaseCgoStub func(releaseconfig.Config) error,
 	provisionCgoDeps func(string, string) (string, error),
@@ -75,9 +73,8 @@ func New(
 //
 // Make targets omit the variable to run every stage in one process.
 //
-// Return any configuration or stage error to the release command.
-//
-//	return runner.RunConfiguredStage(loadConfig)
+// For example, with RELEASE_STAGE="compile", RunConfiguredStage loads the
+// release config and runs only the compile stage.
 func (runner *Runner) RunConfiguredStage(
 	loadConfig func() (releaseconfig.Config, error),
 ) error {
@@ -93,10 +90,8 @@ func (runner *Runner) RunConfiguredStage(
 //
 // An empty stage runs the complete release. Each matrix job supplies its stage.
 //
-// The tag stage prints the configured version tag.
-//
-//	config := releaseconfig.Config{Tag: "v1.2.3"}
-//	return runner.Run("tag", config) // Prints v1.2.3.
+// For example, running stage "tag" with Tag set to "v1.2.3" prints "v1.2.3"
+// and returns nil.
 func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 	switch releaseStage(stage) {
 	case stageTag:
@@ -127,10 +122,8 @@ func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 // QUILL_SIGN_P12 supplies the signing credentials. A required signature
 // makes missing credentials an error.
 //
-// For example:
-//
-//	config := releaseconfig.Config{Platforms: []string{"linux/amd64"}}
-//	fmt.Println(runner.SignDarwin(config)) // <nil>
+// For example, a release with Platforms set to "linux/amd64" skips signing
+// and returns nil even when QUILL_SIGN_P12 is unset.
 func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 	if !hasDarwinPlatform(cfg.Platforms) {
 		return nil
@@ -528,13 +521,8 @@ func hasDarwinPlatform(platforms []string) bool {
 //
 // Each archive contains the executable and the project README when available.
 //
-// Use the paths to prepare checksums after creating the archives.
-//
-//	archives, err := Archives(config)
-//	if err != nil {
-//	    return "", err
-//	}
-//	return writeChecksums(config, archives)
+// For example, a release for binary "widget" on "linux/amd64" writes
+// "dist/widget_linux_amd64.tar.gz" and returns that path.
 func Archives(cfg releaseconfig.Config) ([]string, error) {
 	readme := ""
 	if _, err := os.Stat("README.md"); err == nil {

@@ -53,11 +53,10 @@ type RegistryConfig struct {
 
 // Enabled reports whether artifact registry publication is configured.
 //
-// For example:
+// An empty URL disables publication.
 //
-//	if cfg.Registry.Enabled() {
-//		// publish release metadata to the registry
-//	}
+//	registry := RegistryConfig{URL: "https://registry.example.com"}
+//	fmt.Println(registry.Enabled()) // true
 func (registry RegistryConfig) Enabled() bool {
 	return registry.URL != ""
 }

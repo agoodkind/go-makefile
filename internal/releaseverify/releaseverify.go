@@ -34,9 +34,14 @@ func Main() int {
 // Run parses the requested release and reports how many assets it verifies.
 //
 // It supplies the release inputs to the verification operation.
-// A caller can invoke:
 //
-//	status := Run(ctx, nil, stdout, stderr, selfupdate.VerifyReleaseAssets)
+//	status := Run(
+//		context.Background(),
+//		nil,
+//		io.Discard,
+//		io.Discard,
+//		selfupdate.VerifyReleaseAssets,
+//	)
 //	fmt.Println(status) // 1. Stderr reports "--repo is required".
 func Run(
 	ctx context.Context,

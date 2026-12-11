@@ -52,11 +52,8 @@ func (binary Binary) CGOEnabled() bool {
 // Intel Mac dependencies that require CGO produce a warning. Dependencies that
 // require CGO on other platforms cause the check to fail.
 //
-// Stop the build when a required dependency cannot work without CGO.
-//
-//	if err := cfg.CheckCGO(requiringPackages, writeWarning); err != nil {
-//	    return err
-//	}
+// For example, when a binary targeting "linux/amd64" imports a cgo package,
+// CheckCGO returns an error instead of writing a warning.
 func (cfg Config) CheckCGO(
 	requiringPackages func(mainPkg, goos, goarch string) ([]string, error),
 	writeWarning func(string),

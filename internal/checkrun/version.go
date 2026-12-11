@@ -21,8 +21,8 @@ const (
 //
 // Check policy determines the status for an outdated version or a lookup error.
 //
-//	GoVersion(installed, latest, compare)
-//	// Result: an advisory if the installed Go release is older than the latest release.
+// For example, when the installed release is "1.24.0" and the latest stable
+// release is "1.25.0", GoVersion returns StatusAdvisory with an upgrade notice.
 func GoVersion(
 	installed func() (string, error),
 	latest func() (string, error),

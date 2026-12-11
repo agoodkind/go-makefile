@@ -15,11 +15,8 @@ import (
 // The gate saves extracted findings before applying the scope. BASELINE
 // controls whether it compares the selected findings with saved findings.
 //
-// For a finding outside the selected files:
-//
-//	passed, err := ScopedGate(name, raw, output, files, baseline, exclude,
-//	    "", location, extract, write, ranges, compare, stdout)
-//	// Result: passed is true and err is nil when the scope contains zero findings.
+// For example, when the only diagnostic points to a file outside "cmd/app.go",
+// ScopedGate retains 0 findings and returns true, nil.
 func ScopedGate(
 	name string,
 	rawPath string,

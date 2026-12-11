@@ -33,8 +33,8 @@ var (
 // A package that requires cgo fails the check and marks a rule violation.
 // An error from package discovery fails the check on its own.
 //
-//	CgoStub(true, []string{"./cmd/app"}, requiringPackages)
-//	// Result: a failed cgo-stub check when app requires go-sqlite3.
+// For example, with disabled set to true and target "./cmd/app" importing
+// "go-sqlite3", CgoStub marks a violation and returns StatusFailed with exit 1.
 func CgoStub(
 	disabled bool,
 	targets []string,
@@ -69,8 +69,8 @@ func CgoStub(
 //
 // GO_MK_PLATFORM_STUB_OPTIONAL allows packages with a deliberate split.
 //
-//	PlatformStub([]string{"linux/amd64"}, environment)
-//	// Result: exit status 0 because a single platform cannot have a split.
+// For example, passing only "linux/amd64" skips cross-platform comparison and
+// returns StatusOK with exit status 0.
 func PlatformStub(
 	platforms []string,
 	environment func([]string, string, string) []string,

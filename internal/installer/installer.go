@@ -57,11 +57,9 @@ func Main() int {
 // Run parses command-line arguments and installs the requested binary.
 //
 // It passes ctx to installation and executes any post-install arguments.
-// The caller supplies the installation and execution operations:
 //
-//	args := []string{"--unrecognized-option"}
-//	status := Run(ctx, args, stdout, stderr, installRelease, execute)
-//	fmt.Println(status) // 2 for invalid arguments.
+// For example, passing args "--unrecognized-option" writes the parse error to
+// stderr and returns exit status 2 without installing a binary.
 func Run(
 	ctx context.Context,
 	args []string,

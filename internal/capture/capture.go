@@ -92,7 +92,7 @@ type Result struct {
 // It returns a nonzero process exit in Result.Status. It returns an error if
 // it cannot execute the command or write the output.
 //
-//	result, err := Run("go", []string{"version"}, os.Environ(), outputPath)
+//	result, err := Run("go", []string{"version"}, os.Environ(), "/tmp/go-version.out")
 //	if err == nil {
 //		fmt.Println(result.Status) // 0 when go version succeeds.
 //	}

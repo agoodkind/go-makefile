@@ -20,12 +20,8 @@ const component = "staticcheck-extra"
 // Complete runs use the existing gate renderer. Partial runs compare observed
 // findings and report analysis errors without counting unseen findings fixed.
 //
-// The command layer uses the recorded findings when it renders a partial run:
-//
-//	exit := RunGate(directory, capture, read, baseline, patterns, exclude, complete,
-//	    true, recordFailure, recordFailed, violation, stdout, status,
-//	    ensure, notices, prepared, resolve)
-//	// Result: If capture reports incomplete analysis, exit is 1.
+// For example, when capture returns an IncompleteError with exit status 1,
+// RunGate reports the partial findings, records the failure, and returns 1.
 func RunGate(
 	directory string,
 	capture func(string, string) error,

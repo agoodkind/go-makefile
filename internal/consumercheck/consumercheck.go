@@ -93,12 +93,9 @@ func Main() int {
 // Run compares the requested go-makefile revisions with real consumer builds.
 //
 // It reports exit codes, elapsed time, and the log path for each build.
-// For example, compare the default branch with the current revision:
 //
-//	args := []string{"--revisions", "origin/main,HEAD", "./consumer"}
-//	if status := Run(ctx, args, stdout, stderr); status != 0 {
-//		os.Exit(status)
-//	}
+// For example, passing args "--revisions", "origin/main,HEAD", and "./consumer"
+// runs both revisions against "./consumer" and returns 1 if either build fails.
 func Run(ctx context.Context, args []string, stdout io.Writer, stderr io.Writer) int {
 	options, err := parseOptions(args, stderr)
 	if err != nil {
