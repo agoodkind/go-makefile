@@ -512,31 +512,34 @@ func checkNodeConcreteCalls(node ast.Node, bound map[string]bool, info functionI
 	}
 
 	valid := true
-	ast.Inspect(node, func(current ast.Node) bool {
-		if !valid || current == nil {
-			return false
-		}
-
-		switch typed := current.(type) {
-		case *ast.FuncLit:
-			litBound := maps.Clone(bound)
-			addFieldListBindings(typed.Type.Params, litBound)
-			if !checkStmtListConcrete(typed.Body.List, litBound, info) {
-				valid = false
-			}
-
-			return false
-		case *ast.CallExpr:
-			if callName(typed.Fun) == info.name &&
-				!callHasConcreteInputs(typed, bound, info) {
-				valid = false
-
+	ast.Inspect(
+		node,
+		func(current ast.Node) bool {
+			if !valid || current == nil {
 				return false
 			}
-		}
 
-		return true
-	})
+			switch typed := current.(type) {
+			case *ast.FuncLit:
+				litBound := maps.Clone(bound)
+				addFieldListBindings(typed.Type.Params, litBound)
+				if !checkStmtListConcrete(typed.Body.List, litBound, info) {
+					valid = false
+				}
+
+				return false
+			case *ast.CallExpr:
+				if callName(typed.Fun) == info.name &&
+					!callHasConcreteInputs(typed, bound, info) {
+					valid = false
+
+					return false
+				}
+			}
+
+			return true
+		},
+	)
 
 	return valid
 }
@@ -696,7 +699,8 @@ func isConcreteCallExpr(call *ast.CallExpr, bound, paramNames map[string]bool) b
 func isConcreteCallTarget(
 	fun ast.Expr,
 	argCount int,
-	bound, paramNames map[string]bool,
+	bound map[string]bool,
+	paramNames map[string]bool,
 	startArg *int,
 ) bool {
 	switch typed := ast.Unparen(fun).(type) {
@@ -831,13 +835,13 @@ func usesValue(value ast.Expr, stack []ast.Node, results map[string]token.Pos) b
 }
 
 func isReturnedErrorWrapper(call *ast.CallExpr, stack []ast.Node) bool {
-	selector, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok {
+	selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !isSelector {
 		return false
 	}
 
-	pkg, ok := selector.X.(*ast.Ident)
-	if !ok {
+	pkg, isIdent := selector.X.(*ast.Ident)
+	if !isIdent {
 		return false
 	}
 

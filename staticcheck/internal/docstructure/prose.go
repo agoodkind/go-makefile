@@ -8,14 +8,22 @@ import (
 )
 
 var (
-	proseQuotedPattern    = regexp.MustCompile(`"([^"\n]*)"`)
-	proseBacktickPattern  = regexp.MustCompile("`([^`\n]+)`")
-	proseNumericPattern   = regexp.MustCompile(`(?:\b|[:/=-])(?:0[xXoObB][0-9a-fA-F_]+|v?\d+(?:\.\d+)*(?i:ns|us|µs|ms|s|m|h|b|kb|mb|gb|tb|kib|mib|gib|tib|%|-second|-minute|-hour)?)\b`)
+	proseQuotedPattern   = regexp.MustCompile(`"([^"\n]*)"`)
+	proseBacktickPattern = regexp.MustCompile("`([^`\n]+)`")
+	proseNumericPattern  = regexp.MustCompile(
+		`(?:\b|[:/=-])(?:0[xXoObB][0-9a-fA-F_]+|` +
+			`v?\d+(?:\.\d+)*(?i:ns|us|µs|ms|s|m|h|b|kb|mb|gb|tb|kib|mib|gib|tib|%|-second|-minute|-hour)?)\b`,
+	)
 	proseEnvAssignPattern = regexp.MustCompile(`\b[A-Z][A-Z0-9_]+=\S+`)
 	proseURLPattern       = regexp.MustCompile(`\bhttps?://\S+`)
 	proseFlagPattern      = regexp.MustCompile(`(?:^|[\s(])--[a-z][a-z0-9-]+`)
-	prosePathPattern      = regexp.MustCompile(`(?:^|[\s(])(?:\./[A-Za-z0-9_./-]+|/[A-Za-z0-9_./-]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+|\.[a-z0-9_-]+\.[a-z0-9]+)\b`)
-	proseLiteralPattern   = regexp.MustCompile(`\b(?:true|false|nil|Err[A-Z][A-Za-z0-9]*|Status[A-Z][A-Za-z0-9]*)\b`)
+	prosePathPattern      = regexp.MustCompile(
+		`(?:^|[\s(])(?:\./[A-Za-z0-9_./-]+|/[A-Za-z0-9_./-]+|` +
+			`[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+|\.[a-z0-9_-]+\.[a-z0-9]+)\b`,
+	)
+	proseLiteralPattern = regexp.MustCompile(
+		`\b(?:true|false|nil|Err[A-Z][A-Za-z0-9]*|Status[A-Z][A-Za-z0-9]*)\b`,
+	)
 )
 
 func validateProseBlock(
@@ -249,7 +257,7 @@ func validateListBlock(list *comment.List, function *ast.FuncDecl, info function
 
 	for _, item := range list.Items {
 		for _, block := range item.Content {
-			diagnostic, ok := validateListItem(block, info)
+			diagnostic, valid := validateListItem(block, info)
 			if diagnostic != "" {
 				if firstFailure == "" {
 					firstFailure = diagnostic
@@ -258,7 +266,7 @@ func validateListBlock(list *comment.List, function *ast.FuncDecl, info function
 				continue
 			}
 
-			if ok {
+			if valid {
 				hasValidItem = true
 			}
 		}

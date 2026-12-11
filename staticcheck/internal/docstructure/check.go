@@ -1,3 +1,4 @@
+// Package docstructure validates the layout and example content of exported Go doc comments.
 package docstructure
 
 import (
@@ -9,9 +10,10 @@ import (
 const (
 	paragraphCount = 2
 	missingMessage = "add an introduction, explanation, and example or layout"
-	concreteArgs   = "use concrete values instead of undefined or parameter-named arguments, or replace the code block with a concrete prose example"
-	showOutcome    = "show an example result, error, effect, or non-trivial use of the result"
-	proseValues    = "include concrete values in the example"
+	concreteArgs   = "use concrete values instead of undefined or parameter-named arguments, " +
+		"or replace the code block with a concrete prose example"
+	showOutcome = "show an example result, error, effect, or non-trivial use of the result"
+	proseValues = "include concrete values in the example"
 )
 
 type functionInfo struct {
@@ -192,6 +194,7 @@ func hasIdentifierCall(text, name string) bool {
 	}
 
 	offset := 0
+
 	for {
 		index := strings.Index(text[offset:], name)
 		if index < 0 {
