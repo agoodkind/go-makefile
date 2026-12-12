@@ -313,7 +313,7 @@ jobs:
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
         run: |
           sudo apt-get update
-          sudo apt-get install -y ${{ inputs.apt_packages }}
+          sudo apt-get install -y ccache ${{ inputs.apt_packages }}
       - if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true'
         uses: actions/setup-go@v7
         with:
@@ -323,11 +323,6 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
-      - name: Install ccache
-        if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ccache
       - name: Restore ccache
         id: ccache-restore
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
@@ -463,7 +458,7 @@ jobs:
         if: needs.prepare.outputs.run == 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
         run: |
           sudo apt-get update
-          sudo apt-get install -y ${{ inputs.apt_packages }}
+          sudo apt-get install -y ccache ${{ inputs.apt_packages }}
       - if: needs.prepare.outputs.run == 'true'
         uses: actions/setup-go@v7
         id: setup-go
@@ -474,11 +469,6 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
-      - name: Install ccache
-        if: needs.prepare.outputs.run == 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ccache
       - name: Restore ccache
         if: needs.prepare.outputs.run == 'true' && runner.os == 'Linux' && inputs.apt_packages != ''
         uses: actions/cache/restore@v6
