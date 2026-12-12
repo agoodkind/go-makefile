@@ -10,6 +10,7 @@ set -euo pipefail
 GO_MK_API_REPO="${GO_MK_API_REPO:-agoodkind/go-makefile}"
 GO_MK_API_REF="${GO_MK_API_REF:-main}"
 GO_MK_CODELOAD_BASE="${GO_MK_CODELOAD_BASE:-https://codeload.github.com}"
+GO_MK_RELEASE_BASE_URL="${GO_MK_RELEASE_BASE_URL:-https://github.com}"
 GO_MK_DEV_DIR="${GO_MK_DEV_DIR:-}"
 GO_MK_MODULES="${GO_MK_MODULES:-}"
 MAKE_DIR=".make"
@@ -67,33 +68,184 @@ obtain_go_mk() {
         printf '%s\n' "${output_path}"
         return 0
     fi
-    if ! command -v go >/dev/null 2>&1; then
-        printf '%s\n' "error: could not obtain go-mk; go is not on PATH" >&2
-        return 1
-    fi
-    install_go_mk "${output_path}" "goodkind.io/go-makefile/cmd/go-mk@${GO_MK_API_REF}"
+    download_go_mk_release "${output_path}"
 }
 
-# install_go_mk installs one engine into the consumer's own .make, never into a
-# shared GOPATH bin. GOBIN points at a temporary directory inside .make, so the
-# rename into place stays on one filesystem and is atomic.
-#
-# A machine-wide binary cannot serve two consumers pinned to different refs:
-# each build would rewrite it for the other, and a symlink from .make/go-mk
-# would then resolve to the wrong engine. Measured before this change, two
-# clones of one repository on two refs alternated, and the fourth build failed
-# with unknown command "provision" because the third had rewritten the shared
-# binary.
-install_go_mk() {
-    local output_path="$1"
-    local install_spec="$2"
-    local staging
+detect_release_os() {
+    local kernel_name
+    kernel_name=$(uname -s)
+    case "${kernel_name}" in
+        Darwin) printf 'darwin\n' ;;
+        Linux) printf 'linux\n' ;;
+        *)
+            printf '%s\n' "error: unsupported operating system for go-mk release: ${kernel_name}" >&2
+            return 1
+            ;;
+    esac
+}
 
-    staging=$(mktemp -d "$(dirname "${output_path}")/.go-mk-install.XXXXXX") || return 1
-    if ! env GOBIN="${staging}" \
-        go install "${install_spec}"; then
+detect_release_arch() {
+    local machine_name
+    machine_name=$(uname -m)
+    case "${machine_name}" in
+        arm64 | aarch64) printf 'arm64\n' ;;
+        x86_64 | amd64) printf 'amd64\n' ;;
+        *)
+            printf '%s\n' "error: unsupported architecture for go-mk release: ${machine_name}" >&2
+            return 1
+            ;;
+    esac
+}
+
+compute_sha256() {
+    local file_path="$1"
+    local line=""
+    local digest=""
+
+    if command -v sha256sum >/dev/null 2>&1; then
+        line=$(sha256sum "${file_path}") || return 1
+        read -r digest _ <<< "${line}"
+        printf '%s\n' "${digest}"
+        return 0
+    fi
+    if command -v shasum >/dev/null 2>&1; then
+        line=$(shasum -a 256 "${file_path}") || return 1
+        read -r digest _ <<< "${line}"
+        printf '%s\n' "${digest}"
+        return 0
+    fi
+    return 1
+}
+
+checksum_for_asset() {
+    local checksums_path="$1"
+    local asset_name="$2"
+    local digest=""
+    local name=""
+
+    while read -r digest name _ || [[ -n "${digest}" ]]; do
+        name="${name%$'\r'}"
+        if [[ "${name}" == "${asset_name}" && -n "${digest}" ]]; then
+            printf '%s\n' "${digest}"
+            return 0
+        fi
+    done < "${checksums_path}"
+    return 1
+}
+
+verify_release_checksum() {
+    local checksums_path="$1"
+    local asset_path="$2"
+    local asset_name="$3"
+    local expected_digest
+    local actual_digest
+
+    if ! expected_digest=$(checksum_for_asset "${checksums_path}" "${asset_name}"); then
+        printf '%s\n' "error: checksums.txt did not include ${asset_name}" >&2
+        return 1
+    fi
+    if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+        printf '%s\n' "error: sha256sum or shasum is required to verify ${asset_name}" >&2
+        return 1
+    fi
+    if ! actual_digest=$(compute_sha256 "${asset_path}"); then
+        printf '%s\n' "error: failed to compute sha256 checksum for ${asset_name}" >&2
+        return 1
+    fi
+    if [[ "${expected_digest}" != "${actual_digest}" ]]; then
+        printf '%s\n' "error: checksum mismatch for ${asset_name}" >&2
+        return 1
+    fi
+}
+
+# download_go_mk_release fetches a prebuilt go-mk archive from GitHub Releases
+# into a staging directory beside the consumer's .make/go-mk, verifies its
+# SHA-256 digest against the release's checksums.txt, validates `provision`, and
+# atomically renames it into place.
+download_go_mk_release() {
+    local output_path="$1"
+    local os_name
+    local arch_name
+    local release_base
+    local latest_url
+    local redirect_url
+    local tag
+    local staging
+    local asset_name
+    local download_base
+
+    os_name=$(detect_release_os) || return 1
+    arch_name=$(detect_release_arch) || return 1
+    if ! command -v curl >/dev/null 2>&1; then
+        printf '%s\n' "error: could not obtain go-mk; curl is not on PATH" >&2
+        return 1
+    fi
+    if ! command -v tar >/dev/null 2>&1; then
+        printf '%s\n' "error: could not obtain go-mk; tar is not on PATH" >&2
+        return 1
+    fi
+
+    release_base="${GO_MK_RELEASE_BASE_URL%/}"
+    latest_url="${release_base}/${GO_MK_API_REPO}/releases/latest"
+    if ! redirect_url=$(curl -fsSI --connect-timeout 5 --max-time 15 -o /dev/null -w '%{redirect_url}' "${latest_url}"); then
+        printf '%s\n' "error: could not query latest go-mk release at ${latest_url}" >&2
+        return 1
+    fi
+    redirect_url="${redirect_url%$'\r'}"
+    case "${redirect_url}" in
+        */releases/tag/*) ;;
+        *)
+            printf '%s\n' "error: unexpected latest release redirect URL: ${redirect_url}" >&2
+            return 1
+            ;;
+    esac
+    tag="${redirect_url##*/releases/tag/}"
+    tag="${tag%%\?*}"
+    tag="${tag%%#*}"
+    tag="${tag%/}"
+    if [[ -z "${tag}" ]]; then
+        printf '%s\n' "error: could not extract release tag from redirect URL: ${redirect_url}" >&2
+        return 1
+    fi
+
+    staging=$(mktemp -d "$(dirname "${output_path}")/.go-mk-release.XXXXXX") || return 1
+    asset_name="go-mk_${os_name}_${arch_name}.tar.gz"
+    download_base="${release_base}/${GO_MK_API_REPO}/releases/download/${tag}"
+
+    if ! curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 10 \
+        -o "${staging}/checksums.txt" "${download_base}/checksums.txt"; then
         rm -rf "${staging}"
-        printf '%s\n' "error: could not go install ${install_spec}" >&2
+        printf '%s\n' "error: could not download ${download_base}/checksums.txt" >&2
+        return 1
+    fi
+    if ! curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 10 \
+        -o "${staging}/${asset_name}" "${download_base}/${asset_name}"; then
+        rm -rf "${staging}"
+        printf '%s\n' "error: could not download ${download_base}/${asset_name}" >&2
+        return 1
+    fi
+    if ! verify_release_checksum "${staging}/checksums.txt" "${staging}/${asset_name}" "${asset_name}"; then
+        rm -rf "${staging}"
+        return 1
+    fi
+    if ! tar -xzf "${staging}/${asset_name}" -C "${staging}"; then
+        rm -rf "${staging}"
+        printf '%s\n' "error: could not extract ${asset_name}" >&2
+        return 1
+    fi
+    if [[ -L "${staging}/go-mk" || ! -f "${staging}/go-mk" ]]; then
+        rm -rf "${staging}"
+        printf '%s\n' "error: release archive ${asset_name} did not contain regular file go-mk" >&2
+        return 1
+    fi
+    if ! chmod +x "${staging}/go-mk"; then
+        rm -rf "${staging}"
+        printf '%s\n' "error: could not mark ${staging}/go-mk executable" >&2
+        return 1
+    fi
+    if ! engine_provides "${staging}/go-mk" "provision"; then
+        rm -rf "${staging}"
+        printf '%s\n' "error: downloaded go-mk release ${tag} does not provide provision" >&2
         return 1
     fi
     if ! mv "${staging}/go-mk" "${output_path}"; then
@@ -111,6 +263,7 @@ exec env \
     GO_MK_API_REF="${GO_MK_API_REF}" \
     GO_MK_MODULES="${GO_MK_MODULES}" \
     GO_MK_CODELOAD_BASE="${GO_MK_CODELOAD_BASE}" \
+    GO_MK_RELEASE_BASE_URL="${GO_MK_RELEASE_BASE_URL}" \
     GO_MK_DEV_DIR="${GO_MK_DEV_DIR}" \
     _GO_MK_PROVISIONED="${_GO_MK_PROVISIONED:-}" \
     "${go_mk_bin}" provision

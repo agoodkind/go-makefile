@@ -282,34 +282,16 @@ MUTATION_MIN_SCORE ?=
 MUTATION_REPORT    ?= .make/mutation-report.json
 MUTATION_SUMMARY   ?= .make/mutation-summary.md
 
-# go-mk engine binary, built on demand from this (root) module. The install
-# spec follows GO_MK_API_REF, the same ref the assets under .make came from,
-# so the engine and the pipeline it runs are never two different versions.
-#
-# Pinning this to @main instead would split them for any consumer that pins a
-# ref, and it makes testing an unmerged branch report a failure that merging
-# would remove: the bootstrap installs the branch's engine, this reinstalls
-# main's over the same path, and the next parse execs an engine that predates
-# the command the branch's helper calls.
-#
-# GO_MK_API_REPO is deliberately not woven in. A fork's module path is not
-# derivable from its repository path, so a fork that needs its own engine sets
-# GO_MK_INSTALL directly.
-# bootstrap.mk sets this before including go.mk, so the ?= keeps a consumer's
-# value. It is repeated here because this repository runs go.mk directly, with
-# no bootstrap.mk, where an undefined ref would build the spec as a bare @.
-GO_MK_API_REF      ?= main
-GO_MK_BIN          ?=
-GO_MK_BUILD_REPO   ?= $(if $(and $(GO_MK_DEV_DIR),$(wildcard $(GO_MK_DEV_DIR)/cmd/go-mk)),$(GO_MK_DEV_DIR))
-GO_MK_BUILD_PKG    ?= $(if $(GO_MK_BUILD_REPO),./cmd/go-mk)
-# go-mk provision writes .make/.go-mk-commit with the commit of the codeload
-# tarball that supplied this go.mk. proxy.golang.org can resolve
-# GO_MK_API_REF=main to an older commit for 30 minutes or more after a merge,
-# and an engine from that commit fails on commands this go.mk runs. The install
-# spec uses the recorded commit. A fork GO_MK_API_REPO does not use the commit:
-# goodkind.io/go-makefile does not contain a fork commit.
-GO_MK_ENGINE_COMMIT := $(if $(filter agoodkind/go-makefile,$(GO_MK_API_REPO)),$(if $(wildcard .make/.go-mk-commit),$(strip $(shell cat .make/.go-mk-commit))))
-GO_MK_INSTALL      ?= goodkind.io/go-makefile/cmd/go-mk@$(or $(GO_MK_ENGINE_COMMIT),$(GO_MK_API_REF))
+# go-mk engine binary. Consumers obtain prebuilt go-mk release binaries from
+# GO_MK_API_REPO (optionally overridden via GO_MK_RELEASE_BASE_URL for tests),
+# or build locally when GO_MK_DEV_DIR or GO_MK_BUILD_REPO is set.
+# bootstrap.mk sets GO_MK_API_REF before including go.mk, so ?= keeps a
+# consumer's value while allowing this repository to run go.mk directly.
+GO_MK_API_REF          ?= main
+GO_MK_BIN              ?=
+GO_MK_BUILD_REPO       ?= $(if $(and $(GO_MK_DEV_DIR),$(wildcard $(GO_MK_DEV_DIR)/cmd/go-mk)),$(GO_MK_DEV_DIR))
+GO_MK_BUILD_PKG        ?= $(if $(GO_MK_BUILD_REPO),./cmd/go-mk)
+GO_MK_RELEASE_BASE_URL ?=
 
 # Path to the resolved go-mk engine binary. go-mk-bin.sh prints the configured
 # GO_MK_BIN or the on-demand .make/go-mk build output. The lint targets depend
@@ -388,7 +370,7 @@ export MUTATION_SUMMARY
 export GO_MK_BIN
 export GO_MK_BUILD_REPO
 export GO_MK_BUILD_PKG
-export GO_MK_INSTALL
+export GO_MK_RELEASE_BASE_URL
 # GO_MK_PLATFORMS is the optional "goos/goarch ..." matrix. When a consumer sets
 # it (for example a daemon built for linux/amd64 and freebsd/amd64), the analysis
 # gates and build-check run once per target with GOOS/GOARCH forced, so local and
@@ -868,7 +850,7 @@ $(foreach m,$(GO_MK_MODULES),$(eval -include .make/$(m)))
 _GO_MK_VALIDATE_PARSE ?=
 ifneq ($(strip $(_GO_MK_VALIDATE_PARSE)),1)
 __GO_MK_VALIDATE_PID := $(shell echo $$PPID)
-__GO_MK_VALIDATE_RESULT := $(shell GO_MK_BIN="$(GO_MK_BIN)" GO_MK_BUILD_REPO="$(GO_MK_BUILD_REPO)" GO_MK_BUILD_PKG="$(GO_MK_BUILD_PKG)" GO_MK_INSTALL="$(GO_MK_INSTALL)" bash "$(_GO_MK_HELPER_DIR)/go-mk-bin.sh" validate-make --make-pid "$(__GO_MK_VALIDATE_PID)" --shared-file "$(_GO_MK_SELF)" $(foreach m,$(GO_MK_MODULES),--shared-file ".make/$(m)") 2>&1)
+__GO_MK_VALIDATE_RESULT := $(shell GO_MK_BIN="$(GO_MK_BIN)" GO_MK_BUILD_REPO="$(GO_MK_BUILD_REPO)" GO_MK_BUILD_PKG="$(GO_MK_BUILD_PKG)" GO_MK_API_REPO="$(GO_MK_API_REPO)" GO_MK_RELEASE_BASE_URL="$(GO_MK_RELEASE_BASE_URL)" bash "$(_GO_MK_HELPER_DIR)/go-mk-bin.sh" validate-make --make-pid "$(__GO_MK_VALIDATE_PID)" --shared-file "$(_GO_MK_SELF)" $(foreach m,$(GO_MK_MODULES),--shared-file ".make/$(m)") 2>&1)
 ifneq ($(lastword $(__GO_MK_VALIDATE_RESULT)),__GO_MK_VALIDATE_EXIT_0)
 $(error $(or $(strip $(filter-out __GO_MK_VALIDATE_EXIT_%,$(__GO_MK_VALIDATE_RESULT))),go-makefile recipe validation failed; check engine installation))
 endif
