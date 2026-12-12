@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"goodkind.io/go-makefile/internal/lint"
+	"goodkind.io/go-makefile/selfupdate"
 )
 
 const (
@@ -80,7 +81,7 @@ func resolveEngineBinary() error {
 	outputPath := engineBinaryOutputPath()
 	repoPath := strings.TrimSpace(os.Getenv("GO_MK_BUILD_REPO"))
 	if repoPath == "" {
-		return installEngineBinary(outputPath)
+		return installEngineRelease(outputPath)
 	}
 
 	if !directoryExists(repoPath) {
@@ -173,50 +174,73 @@ func buildEngineFromRepo(repoPath string, outputPath string) error {
 	return nil
 }
 
-// installEngineBinary installs the engine into this consumer's own output
-// path rather than a shared GOPATH bin.
-//
-// GOBIN points at a temporary directory beside the output, so the rename
-// that puts the binary in place stays on one filesystem, and nothing
-// outside this consumer is written. A machine-wide binary cannot serve two
-// consumers pinned to different refs: each build rewrites it for the other,
-// and a symlink from the output path then resolves to the wrong engine.
-// Measured before this change, two clones of one repository on two refs
-// alternated, and the fourth build failed with unknown command "provision".
-func installEngineBinary(outputPath string) error {
-	installSpec := strings.TrimSpace(os.Getenv("GO_MK_INSTALL"))
-	if installSpec == "" {
-		installSpec = "goodkind.io/go-makefile/cmd/go-mk@main"
+func installEngineRelease(outputPath string) error {
+	repo := strings.TrimSpace(os.Getenv(lint.EngineAPIRepoEnv))
+	if repo == "" {
+		repo = goMkSelfUpdateRepo
 	}
 
-	slog.Info("resolve-bin install binary", slog.String("spec", installSpec))
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
-		return recordOperationError("create engine install output directory", err)
-	}
-
-	staging, err := os.MkdirTemp(filepath.Dir(outputPath), ".go-mk-install.")
-	if err != nil {
+	slog.Info(
+		"resolve-bin install rolling release",
+		slog.String("repo", repo),
+		slog.String("output", outputPath),
+	)
+	directory := filepath.Dir(outputPath)
+	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return recordOperationError("create engine installation directory", err)
 	}
 
-	defer func() { _ = os.RemoveAll(staging) }()
-
-	cmd := exec.CommandContext(context.Background(), "go", "install", "--", installSpec)
-	cmd.Env = setEnvVar(os.Environ(), "GOBIN", staging)
-	if output, cmdErr := cmd.CombinedOutput(); cmdErr != nil {
-		writeStderr(string(output))
-
-		return recordOperationError("install Go Makefile engine", cmdErr)
+	cache := filepath.Join(directory, "go-mk-release")
+	installed, err := selfupdate.InstallReleaseBinaries(
+		context.Background(),
+		selfupdate.InstallReleaseBinariesOptions{
+			Channel: selfupdate.ReleaseChannelRolling,
+			BinDir:  directory,
+			Options: []selfupdate.Options{
+				{
+					Config: selfupdate.Config{
+						Repo:              repo,
+						Binary:            goMkSelfUpdateBinary,
+						WebBaseURLEnv:     lint.EngineReleaseBaseURLEnv,
+						ValidateArgs:      []string{"-flags"},
+						ValidateMatch:     "Name: write-batch",
+						CurrentVersion:    "",
+						CurrentCommit:     "",
+						CurrentBuildHash:  "",
+						AllowPrerelease:   nil,
+						Interval:          0,
+						SignerWorkflowURI: "",
+						APIBaseURL:        "",
+						APIBaseURLEnv:     "",
+						AuthToken:         "",
+						WebBaseURL:        "",
+						ValidateEnv:       nil,
+						MaxDownloadBytes:  0,
+						MaxBinaryBytes:    0,
+						CurrentDirty:      false,
+					},
+					CacheDir:       cache,
+					StatePath:      filepath.Join(cache, "state.json"),
+					Client:         nil,
+					InstallPath:    "",
+					DryRun:         false,
+					Log:            nil,
+					RequiredAssets: nil,
+					ChecksumsAsset: "",
+					ExpectedCommit: "",
+				},
+			},
+			Version:  "",
+			Symlinks: nil,
+		},
+	)
+	if err != nil {
+		return recordOperationError("install Go Makefile engine release", err)
 	}
 
-	installPackage, _, _ := strings.Cut(installSpec, "@")
-	binaryName := filepath.Base(installPackage)
-	// Rename replaces the directory entry itself, so a symlink an earlier
-	// version left at the output path is destroyed rather than written through.
-	return recordOperationError(
-		"publish installed engine",
-		os.Rename(filepath.Join(staging, binaryName), outputPath),
-	)
+	slog.Info("resolve-bin installed release", slog.String("tag", installed[0].Tag))
+
+	return nil
 }
 
 func sourceNewerThanEngine(repoPath string, outputPath string) bool {

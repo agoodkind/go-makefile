@@ -120,4 +120,10 @@ const (
 
 	// StaticcheckReleaseBaseURLEnv selects the analyzer release source.
 	StaticcheckReleaseBaseURLEnv = "STATICCHECK_EXTRA_RELEASE_BASE_URL"
+
+	// EngineAPIRepoEnv selects the GitHub repository for go-mk assets and releases.
+	EngineAPIRepoEnv = "GO_MK_API_REPO"
+
+	// EngineReleaseBaseURLEnv selects the go-mk release source.
+	EngineReleaseBaseURLEnv = "GO_MK_RELEASE_BASE_URL"
 )

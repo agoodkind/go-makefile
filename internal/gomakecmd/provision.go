@@ -86,7 +86,7 @@ func loadProvisionConfig() provisionConfig {
 		codeloadBase = defaultCodeloadBase
 	}
 
-	apiRepo := strings.TrimSpace(os.Getenv("GO_MK_API_REPO"))
+	apiRepo := strings.TrimSpace(os.Getenv(lint.EngineAPIRepoEnv))
 	if apiRepo == "" {
 		apiRepo = defaultProvisionRepo
 	}
