@@ -140,16 +140,25 @@ jobs:
       - name: Trust workspace for git in container
         if: matrix.container != ''
         run: git config --global --add safe.directory '*'
-      - name: Install apt packages
+      - name: Install caller packages
         if: matrix.goos == 'linux' && inputs.apt_packages != ''
+        shell: bash
+        env:
+          APT_PACKAGES: ${{ inputs.apt_packages }} ${{ inputs.cgo && 'ccache' || '' }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ${{ inputs.apt_packages }}
-      - name: Install ccache on Linux
-        if: matrix.goos == 'linux' && inputs.cgo
+          read -r -a packages <<< "$APT_PACKAGES"
+          sudo apt-get install --update -y "${packages[@]}"
+      - name: Install ccache from Ubuntu
+        if: matrix.goos == 'linux' && inputs.cgo && inputs.apt_packages == ''
+        env:
+          UBUNTU_SOURCES: /etc/apt/sources.list.d/ubuntu.sources
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ccache
+          test -s "$UBUNTU_SOURCES"
+          sudo apt-get install --update -y ccache \
+            -o Dir::Etc::sourcelist="$UBUNTU_SOURCES" \
+            -o Dir::Etc::sourceparts=- \
+            -o APT::Get::List-Cleanup=false \
+            -o APT::Update::Error-Mode=any
       - uses: actions/setup-go@v7
         id: setup-go
         with:
