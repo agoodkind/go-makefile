@@ -4,7 +4,7 @@ go-makefile ships a reusable CI workflow that every consumer runs against its ow
 
 ## The prepare gate
 
-The `prepare` job in [.github/workflows/_ci.yml](../../.github/workflows/_ci.yml) runs first and every other job depends on it. It validates `job_layout`, runs `make ci-changed`, and decides whether the gates do real work through `skip_unchanged`. The change detector writes `changed=<bool>` and fails safe to `changed=true` on uncertainty. Prepare also detects whether the repository releases by checking for `.github/workflows/release.yml`.
+The `prepare` job in [.github/workflows/_ci.yml](../../.github/workflows/_ci.yml) runs first and every other job depends on it. It validates `job_layout`, runs `make ci-changed`, and decides whether the gates do real work through `skip_unchanged`. The change detector writes `changed=<bool>` and fails safe to `changed=true` on uncertainty. Prepare also detects whether the repository releases binaries by running `make go-mk-ci-release-detect`, which checks for `.github/workflows/release.yml` and disables the binary release matrices when `LIBRARY := 1` is set.
 
 `prepare` is the single saver of the generated-output cache, which keeps the quality matrix from racing on concurrent cache saves. When `make go-mk-cache-manifest` ([internal/gomakecmd/cachemanifest.go](../../internal/gomakecmd/cachemanifest.go)) reports `generated_cache_enabled=true`, `prepare` restores the cache, runs `make go-mk-generate` on a miss, and saves it. `go-mk-generate` in [go.mk](../../go.mk) runs only the consumer's `GO_MK_GENERATE` codegen target, so it produces the generated outputs without compiling. A repository with no codegen leaves the flag false, so every warming step is a no-op and the job stays cheap.
 
@@ -40,7 +40,7 @@ Add the check to [config/advisory.json](../../config/advisory.json). Use `[]` fo
 
 The `release-package` job calls the shared package component [.github/workflows/_package.yml](../../.github/workflows/_package.yml), which downloads the compile artifacts, signs and notarizes the darwin binaries with anchore/quill, archives every platform, attests each archive, and uploads it as `release-<goos>-<goarch>`. It runs `make release` with `RELEASE_STAGE=package`, which reaches `packageStage` in [internal/release/release.go](../../internal/release/release.go) and never compiles, tags, or publishes. Signing is skipped when no signing material is present, so a fork or a repository without Apple secrets still archives.
 
-The `release` job reports that matrix under `Release (dry run)` on every branch, because CI never publishes on any branch; the real publish lives in [.github/workflows/release.yml](../../.github/workflows/release.yml) on the default branch. A repository with no release configuration keeps this check green because nothing was supposed to package.
+The `release` job reports that matrix under `Release (dry run)` on every branch, because CI never publishes on any branch; the real publish lives in [.github/workflows/release.yml](../../.github/workflows/release.yml) on the default branch. A repository without binary releases (including library repositories with `LIBRARY := 1`) keeps this check green because nothing was supposed to package.
 
 ## The shared components and the real release
 

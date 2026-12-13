@@ -14,6 +14,7 @@ import (
 
 // Config contains the inputs for building and publishing a release.
 type Config struct {
+	Library               bool
 	Binary                string
 	MainPkg               string
 	Binaries              []Binary
@@ -39,6 +40,17 @@ type Config struct {
 
 var errMissingReleaseBinary = errors.New("release: BINARY is not set")
 
+// IsLibraryMode reports whether LIBRARY enables tag-only library mode.
+//
+// Truthy values such as "1" or "true" select library mode without binaries.
+//
+// With LIBRARY unset:
+//
+//	fmt.Println(releaseconfig.IsLibraryMode()) // false
+func IsLibraryMode() bool {
+	return envTruthy(os.Getenv("LIBRARY"))
+}
+
 // Load reads release settings and resolves the Git revision.
 //
 // It uses the declared platforms when the build omits RELEASE_PLATFORMS.
@@ -55,26 +67,21 @@ func Load(
 	gitOutput func(...string) (string, error),
 	declaredPlatforms func() []string,
 ) (Config, error) {
-	binary := strings.TrimSpace(os.Getenv("BINARY"))
-	if binary == "" {
-		return Config{}, errMissingReleaseBinary
-	}
+	library := IsLibraryMode()
 
-	mainPkg := strings.TrimSpace(os.Getenv("CMD"))
-	if mainPkg == "" {
-		mainPkg = "."
-	}
+	var (
+		binary        string
+		mainPkg       string
+		binaries      []Binary
+		platformsText string
+	)
 
-	binaries, err := parseReleaseBinaries(binary, mainPkg, os.Getenv("RELEASE_BINS"))
-	if err != nil {
-		return Config{}, err
-	}
-
-	primaryBinary := binaries[0]
-	platformsText := strings.TrimSpace(os.Getenv("RELEASE_PLATFORMS"))
-	// A release job sets `RELEASE_PLATFORMS` to its one platform.
-	if platformsText == "" {
-		platformsText = strings.Join(declaredPlatforms(), " ")
+	if !library {
+		var err error
+		binary, mainPkg, binaries, platformsText, err = loadBinaryInputs(declaredPlatforms)
+		if err != nil {
+			return Config{}, err
+		}
 	}
 
 	distDir := strings.TrimSpace(os.Getenv("DIST_DIR"))
@@ -95,7 +102,7 @@ func Load(
 		}
 	}
 
-	tagFormat, err := parseTagFormat(os.Getenv("RELEASE_TAG_FORMAT"))
+	tagFormat, err := parseTagFormat(os.Getenv("RELEASE_TAG_FORMAT"), library)
 	if err != nil {
 		return Config{}, err
 	}
@@ -114,8 +121,9 @@ func Load(
 	registry := loadRegistryConfig(tag)
 
 	return Config{
-		Binary:                primaryBinary.Name,
-		MainPkg:               primaryBinary.MainPkg,
+		Library:               library,
+		Binary:                binary,
+		MainPkg:               mainPkg,
 		Binaries:              binaries,
 		VersionPkg:            strings.TrimSpace(os.Getenv("VPKG")),
 		GKLogPkg:              strings.TrimSpace(os.Getenv("GKLOG_VPKG")),
@@ -136,6 +144,32 @@ func Load(
 		BuildTime:             now.Format("2006-01-02T15:04:05Z"),
 		Prerelease:            envTruthy(os.Getenv("RELEASE_PRERELEASE")),
 	}, nil
+}
+
+func loadBinaryInputs(declaredPlatforms func() []string) (string, string, []Binary, string, error) {
+	binary := strings.TrimSpace(os.Getenv("BINARY"))
+	if binary == "" {
+		return "", "", nil, "", errMissingReleaseBinary
+	}
+
+	mainPkg := strings.TrimSpace(os.Getenv("CMD"))
+	if mainPkg == "" {
+		mainPkg = "."
+	}
+
+	binaries, err := parseReleaseBinaries(binary, mainPkg, os.Getenv("RELEASE_BINS"))
+	if err != nil {
+		return "", "", nil, "", err
+	}
+
+	primaryBinary := binaries[0]
+	platformsText := strings.TrimSpace(os.Getenv("RELEASE_PLATFORMS"))
+	// A release job sets `RELEASE_PLATFORMS` to its one platform.
+	if platformsText == "" {
+		platformsText = strings.Join(declaredPlatforms(), " ")
+	}
+
+	return primaryBinary.Name, primaryBinary.MainPkg, binaries, platformsText, nil
 }
 
 func resolveReleaseTag(

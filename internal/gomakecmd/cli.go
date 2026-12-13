@@ -222,6 +222,11 @@ func registerEngineCommands(root *cobra.Command) {
 		},
 		{"ci-job-layout", "Build the reusable CI quality job matrix", runCIJobLayout},
 		{
+			"ci-release-detect",
+			"Report whether CI should run binary release compile and package dry runs",
+			runCIReleaseDetect,
+		},
+		{
 			"golangci-cache-save-decision",
 			"Verify whether CI should save the golangci-lint cache",
 			runGolangciCacheSaveDecision,

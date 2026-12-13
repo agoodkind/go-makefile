@@ -17,9 +17,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"goodkind.io/go-makefile/internal/cioutput"
 	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/release"
 	"goodkind.io/go-makefile/internal/releaseconfig"
@@ -49,6 +51,36 @@ const (
 // to the publishing all-in-one path. It returns the process exit code.
 func runRelease() int {
 	return statusFromError(newReleaseRunner().RunConfiguredStage(loadReleaseConfig))
+}
+
+func runCIReleaseDetect() int {
+	return statusFromError(detectCIReleaseConfiguration())
+}
+
+func detectCIReleaseConfiguration() error {
+	workflowPath := filepath.Join(ciReleaseWorkspaceRoot(), releaseWorkflowPath)
+	releases := fileExists(workflowPath) && !releaseconfig.IsLibraryMode()
+	line := "releases=" + strconv.FormatBool(releases) + "\n"
+	writeStdout(line)
+
+	outputPath := strings.TrimSpace(os.Getenv(lint.GitHubOutputEnv))
+	if outputPath == "" {
+		return nil
+	}
+
+	return recordOperationError("write release detection output", cioutput.Write(outputPath, line))
+}
+
+func ciReleaseWorkspaceRoot() string {
+	if workspace := strings.TrimSpace(os.Getenv("GITHUB_WORKSPACE")); workspace != "" {
+		return workspace
+	}
+
+	if topLevel, err := gitOutput("rev-parse", "--show-toplevel"); err == nil && topLevel != "" {
+		return topLevel
+	}
+
+	return "."
 }
 
 func newReleaseRunner() *release.Runner {

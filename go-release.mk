@@ -6,6 +6,7 @@
 #
 # Inputs (from go-build.mk and the project Makefile):
 #   BINARY, CMD, VPKG, GKLOG_VPKG   build identity and version stamping
+#   LIBRARY                         set to 1 for a tag-only library release (no binaries or archives)
 #   RELEASE_BINS                    full name:cmd[:opts] set to release (default BINARY:CMD; must
 #                                   include BINARY). opts is a comma-separated key=value list:
 #                                   cgo=1 and platforms=<os>/<arch>, the latter repeatable.
@@ -44,6 +45,7 @@
 
 .PHONY: release
 
+LIBRARY                             ?=
 RELEASE_PLATFORMS                   ?=
 RELEASE_BINS                        ?=
 RELEASE_ENTITLEMENTS                ?=
@@ -69,6 +71,7 @@ export BINARY
 export CMD
 export VPKG
 export GKLOG_VPKG
+export LIBRARY
 export DIST_DIR
 export RELEASE_PRERELEASE
 export RELEASE_BINS

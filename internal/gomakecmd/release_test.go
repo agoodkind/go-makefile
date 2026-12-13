@@ -860,6 +860,98 @@ func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
 	}
 }
 
+func TestCIReleaseDetectCommand(t *testing.T) {
+	engine := gomk.BuiltTestEngine(t)
+
+	cases := []struct {
+		name               string
+		hasReleaseWorkflow bool
+		library            string
+		subDir             string
+		want               string
+	}{
+		{
+			name:               "binary repo with release workflow",
+			hasReleaseWorkflow: true,
+			library:            "",
+			want:               "releases=true\n",
+		},
+		{
+			name:               "binary repo without release workflow",
+			hasReleaseWorkflow: false,
+			library:            "",
+			want:               "releases=false\n",
+		},
+		{
+			name:               "library repo with release workflow",
+			hasReleaseWorkflow: true,
+			library:            "1",
+			want:               "releases=false\n",
+		},
+		{
+			name:               "subdirectory module in binary repo with workspace",
+			hasReleaseWorkflow: true,
+			library:            "",
+			subDir:             "module",
+			want:               "releases=true\n",
+		},
+		{
+			name:               "subdirectory module in library repo with workspace",
+			hasReleaseWorkflow: true,
+			library:            "1",
+			subDir:             "module",
+			want:               "releases=false\n",
+		},
+	}
+
+	for _, testCase := range cases {
+		t.Run(
+			testCase.name,
+			func(t *testing.T) {
+				workspace := t.TempDir()
+				if testCase.hasReleaseWorkflow {
+					gomk.WriteFixtureFile(
+						t,
+						filepath.Join(workspace, ".github", "workflows", "release.yml"),
+						"name: Release\n",
+					)
+				}
+
+				workDir := workspace
+				if testCase.subDir != "" {
+					workDir = filepath.Join(workspace, testCase.subDir)
+					if err := os.MkdirAll(workDir, 0o755); err != nil {
+						t.Fatalf("mkdir %s: %v", workDir, err)
+					}
+				}
+
+				outputPath := filepath.Join(t.TempDir(), "github-output")
+				command := exec.Command(engine, "ci-release-detect")
+				command.Dir = workDir
+				command.Env = append(
+					os.Environ(),
+					"GITHUB_WORKSPACE="+workspace,
+					"GITHUB_OUTPUT="+outputPath,
+					"LIBRARY="+testCase.library,
+				)
+				stdout, err := command.CombinedOutput()
+				if err != nil {
+					t.Fatalf("go-mk ci-release-detect: %v\n%s", err, stdout)
+				}
+
+				if string(stdout) != testCase.want {
+					t.Fatalf("stdout = %q, want %q", string(stdout), testCase.want)
+				}
+
+				gotOutput := relProcReadFile(t, outputPath)
+				if gotOutput != testCase.want {
+					t.Fatalf("GITHUB_OUTPUT = %q, want %q", gotOutput, testCase.want)
+				}
+			},
+		)
+	}
+}
+
 // installFakeReleaseTools creates logging executables for gh and git.
 // The git executable rejects git push.
 func installFakeReleaseTools(t *testing.T) (string, string) {

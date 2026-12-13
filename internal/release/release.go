@@ -232,6 +232,12 @@ func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 // dist/<name>_<os>_<arch>/<name> for the package stage to consume, which the
 // build job uploads as this platform's artifact.
 func (runner *Runner) compileStage(cfg releaseconfig.Config) error {
+	if cfg.Library {
+		slog.Info("release skip compile", slog.String("reason", "library mode"))
+
+		return nil
+	}
+
 	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
@@ -256,6 +262,12 @@ func (runner *Runner) compileStage(cfg releaseconfig.Config) error {
 // tar.gz per (binary, platform) pair for the publish stage. Signing is skipped
 // when no signing material is present, so a dry run still archives.
 func (runner *Runner) packageStage(cfg releaseconfig.Config) error {
+	if cfg.Library {
+		slog.Info("release skip package", slog.String("reason", "library mode"))
+
+		return nil
+	}
+
 	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
@@ -294,6 +306,10 @@ func (runner *Runner) buildStage(cfg releaseconfig.Config) error {
 // publishStage writes archive checksums and publishes the GitHub release.
 // It runs once after the build matrix completes.
 func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
+	if cfg.Library {
+		return runner.publishRelease(cfg, nil)
+	}
+
 	archives, err := distArchives(cfg)
 	if err != nil {
 		return err
@@ -355,6 +371,10 @@ func distProvenanceBundles(cfg releaseconfig.Config) ([]string, error) {
 
 // executeRelease runs the ordered release steps and stops on the first error.
 func (runner *Runner) executeRelease(cfg releaseconfig.Config) error {
+	if cfg.Library {
+		return runner.publishRelease(cfg, nil)
+	}
+
 	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
@@ -834,7 +854,7 @@ func (runner *Runner) publishRelease(cfg releaseconfig.Config, assets []string) 
 		"--target",
 		cfg.TargetSHA,
 		"--title",
-		cfg.Binary + " " + cfg.Tag,
+		releaseTitle(cfg),
 		"--generate-notes",
 	}
 	if cfg.Prerelease {
@@ -844,4 +864,12 @@ func (runner *Runner) publishRelease(cfg releaseconfig.Config, assets []string) 
 	args = append(args, assets...)
 
 	return runner.runProcess("gh", args, nil)
+}
+
+func releaseTitle(cfg releaseconfig.Config) string {
+	if cfg.Binary == "" {
+		return cfg.Tag
+	}
+
+	return cfg.Binary + " " + cfg.Tag
 }
