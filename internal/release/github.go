@@ -53,12 +53,13 @@ func publishGitHubRelease(
 	targetCommitish := cfg.TargetSHA
 	generateNotes := true
 	prerelease := cfg.Prerelease
+	draft := len(assets) > 0
 	request := github.CreateReleaseRequest{
 		TagName:                cfg.Tag,
 		TargetCommitish:        &targetCommitish,
 		Name:                   &title,
 		Body:                   nil,
-		Draft:                  nil,
+		Draft:                  &draft,
 		Prerelease:             &prerelease,
 		MakeLatest:             nil,
 		DiscussionCategoryName: nil,
@@ -70,6 +71,7 @@ func publishGitHubRelease(
 		slog.String("owner", owner),
 		slog.String("repo", repo),
 		slog.String("tag", cfg.Tag),
+		slog.Bool("draft", draft),
 		slog.Bool("prerelease", prerelease),
 		slog.Int("assets", len(assets)),
 	)
@@ -96,11 +98,84 @@ func publishGitHubRelease(
 			releaseID,
 			assetPath,
 		); err != nil {
+			cleanupDraftRelease(ctx, client, owner, repo, releaseID)
+
 			return err
 		}
 	}
 
+	if draft {
+		return finalizeDraftRelease(ctx, client, owner, repo, releaseID, cfg.Tag)
+	}
+
 	return nil
+}
+
+func finalizeDraftRelease(
+	ctx context.Context,
+	client *github.Client,
+	owner string,
+	repo string,
+	releaseID int64,
+	tag string,
+) error {
+	publishDraft := false
+	updateRequest := github.UpdateReleaseRequest{
+		TagName:                nil,
+		TargetCommitish:        nil,
+		Name:                   nil,
+		Body:                   nil,
+		Draft:                  &publishDraft,
+		Prerelease:             nil,
+		MakeLatest:             nil,
+		DiscussionCategoryName: nil,
+	}
+
+	slog.Info(
+		"release publish draft github release",
+		slog.String("owner", owner),
+		slog.String("repo", repo),
+		slog.String("tag", tag),
+		slog.Int64("release_id", releaseID),
+	)
+	if _, _, err := client.Repositories.UpdateRelease(
+		ctx,
+		owner,
+		repo,
+		releaseID,
+		updateRequest,
+	); err != nil {
+		slog.Error(
+			"release publish draft github release failed",
+			slog.String("owner", owner),
+			slog.String("repo", repo),
+			slog.String("tag", tag),
+			slog.Int64("release_id", releaseID),
+			slog.Any("error", err),
+		)
+
+		return fmt.Errorf("release: publish draft GitHub release %s: %w", tag, err)
+	}
+
+	return nil
+}
+
+func cleanupDraftRelease(
+	ctx context.Context,
+	client *github.Client,
+	owner string,
+	repo string,
+	releaseID int64,
+) {
+	if _, err := client.Repositories.DeleteRelease(ctx, owner, repo, releaseID); err != nil {
+		slog.Warn(
+			"release delete orphaned draft failed",
+			slog.String("owner", owner),
+			slog.String("repo", repo),
+			slog.Int64("release_id", releaseID),
+			slog.Any("error", err),
+		)
+	}
 }
 
 func uploadGitHubReleaseAsset(

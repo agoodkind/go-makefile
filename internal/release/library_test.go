@@ -2,6 +2,7 @@ package release_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,8 +30,13 @@ type capturedReleaseRequest struct {
 	TagName              string `json:"tag_name"`
 	TargetCommitish      string `json:"target_commitish"`
 	Name                 string `json:"name"`
+	Draft                bool   `json:"draft"`
 	Prerelease           bool   `json:"prerelease"`
 	GenerateReleaseNotes bool   `json:"generate_release_notes"`
+}
+
+type capturedUpdateRequest struct {
+	Draft *bool `json:"draft"`
 }
 
 type fakeGitHubReleaseServer struct {
@@ -40,6 +46,13 @@ type fakeGitHubReleaseServer struct {
 	createPath    string
 	createCount   int
 	createPayload capturedReleaseRequest
+	updateCount   int
+	updatePath    string
+	updateDraft   *bool
+	deleteCount   int
+	deletePath    string
+	failUploadFor string
+	events        []string
 	uploadedNames []string
 	uploadedBody  map[string]string
 }
@@ -51,6 +64,7 @@ func newFakeGitHubReleaseServer(t *testing.T) *fakeGitHubReleaseServer {
 		uploadedBody: make(map[string]string),
 	}
 
+	releasePath := fmt.Sprintf("/repos/%s/releases/%d", testGitHubRepository, testReleaseID)
 	recorder.server = httptest.NewServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 			recorder.mu.Lock()
@@ -61,6 +75,7 @@ func newFakeGitHubReleaseServer(t *testing.T) *fakeGitHubReleaseServer {
 			case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/releases"):
 				recorder.createCount++
 				recorder.createPath = req.URL.Path
+				recorder.events = append(recorder.events, "POST "+req.URL.Path)
 				if err := json.NewDecoder(req.Body).Decode(&recorder.createPayload); err != nil {
 					writer.WriteHeader(http.StatusBadRequest)
 
@@ -72,9 +87,17 @@ func newFakeGitHubReleaseServer(t *testing.T) *fakeGitHubReleaseServer {
 				_ = json.NewEncoder(writer).Encode(map[string]any{
 					"id":       testReleaseID,
 					"tag_name": recorder.createPayload.TagName,
+					"draft":    recorder.createPayload.Draft,
 				})
 			case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/assets"):
 				name := req.URL.Query().Get("name")
+				recorder.events = append(recorder.events, "UPLOAD "+name)
+				if recorder.failUploadFor != "" && name == recorder.failUploadFor {
+					writer.WriteHeader(http.StatusInternalServerError)
+
+					return
+				}
+
 				body, err := io.ReadAll(req.Body)
 				if err != nil {
 					writer.WriteHeader(http.StatusInternalServerError)
@@ -90,6 +113,29 @@ func newFakeGitHubReleaseServer(t *testing.T) *fakeGitHubReleaseServer {
 					"id":   len(recorder.uploadedNames),
 					"name": name,
 				})
+			case req.Method == http.MethodPatch && req.URL.Path == releasePath:
+				recorder.updateCount++
+				recorder.updatePath = req.URL.Path
+				recorder.events = append(recorder.events, "PATCH "+req.URL.Path)
+				var payload capturedUpdateRequest
+				if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+					writer.WriteHeader(http.StatusBadRequest)
+
+					return
+				}
+
+				recorder.updateDraft = payload.Draft
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(writer).Encode(map[string]any{
+					"id":    testReleaseID,
+					"draft": false,
+				})
+			case req.Method == http.MethodDelete && req.URL.Path == releasePath:
+				recorder.deleteCount++
+				recorder.deletePath = req.URL.Path
+				recorder.events = append(recorder.events, "DELETE "+req.URL.Path)
+				writer.WriteHeader(http.StatusNoContent)
 			default:
 				writer.WriteHeader(http.StatusNotFound)
 			}
@@ -183,6 +229,14 @@ func TestLibraryPublishStagePublishesTagOnlyRelease(t *testing.T) {
 					t.Fatalf("create release count = %d, want 1", recorder.createCount)
 				}
 
+				if recorder.updateCount != 0 {
+					t.Fatalf("update release count = %d, want 0", recorder.updateCount)
+				}
+
+				if recorder.deleteCount != 0 {
+					t.Fatalf("delete release count = %d, want 0", recorder.deleteCount)
+				}
+
 				if recorder.authHeader != "Bearer "+testGitHubToken {
 					t.Fatalf(
 						"Authorization = %q, want Bearer %s",
@@ -199,6 +253,7 @@ func TestLibraryPublishStagePublishesTagOnlyRelease(t *testing.T) {
 					TagName:              testLibraryTag,
 					TargetCommitish:      testLibraryTargetSHA,
 					Name:                 testLibraryTag,
+					Draft:                false,
 					Prerelease:           testCase.prerelease,
 					GenerateReleaseNotes: true,
 				}
@@ -270,6 +325,14 @@ func TestLibraryExecuteReleasePublishesTagOnlyAndEmitsTagOutput(t *testing.T) {
 		t.Fatalf("create release count = %d, want 1", recorder.createCount)
 	}
 
+	if recorder.updateCount != 0 {
+		t.Fatalf("update release count = %d, want 0", recorder.updateCount)
+	}
+
+	if recorder.createPayload.Draft {
+		t.Fatal("library release created as draft, want non-draft")
+	}
+
 	if len(recorder.uploadedNames) != 0 {
 		t.Fatalf("uploaded assets = %q, want empty", recorder.uploadedNames)
 	}
@@ -292,7 +355,7 @@ func TestLibraryExecuteReleasePublishesTagOnlyAndEmitsTagOutput(t *testing.T) {
 	}
 }
 
-func TestBinaryPublishStageUploadsAssetsThroughGitHubAPI(t *testing.T) {
+func TestBinaryPublishStageUploadsAssetsToDraftBeforePublishing(t *testing.T) {
 	workDir := t.TempDir()
 	t.Chdir(workDir)
 	recorder := newFakeGitHubReleaseServer(t)
@@ -339,6 +402,7 @@ func TestBinaryPublishStageUploadsAssetsThroughGitHubAPI(t *testing.T) {
 		TagName:              testLibraryTag,
 		TargetCommitish:      testLibraryTargetSHA,
 		Name:                 "widget " + testLibraryTag,
+		Draft:                true,
 		Prerelease:           false,
 		GenerateReleaseNotes: true,
 	}
@@ -355,8 +419,102 @@ func TestBinaryPublishStageUploadsAssetsThroughGitHubAPI(t *testing.T) {
 		t.Fatalf("uploaded assets = %q, want %q", recorder.uploadedNames, wantAssets)
 	}
 
+	if recorder.updateCount != 1 || recorder.updateDraft == nil || *recorder.updateDraft {
+		t.Fatalf(
+			"updateCount = %d, updateDraft = %v, want 1 with false",
+			recorder.updateCount,
+			recorder.updateDraft,
+		)
+	}
+
+	if recorder.deleteCount != 0 {
+		t.Fatalf("deleteCount = %d, want 0", recorder.deleteCount)
+	}
+
+	wantEvents := []string{
+		"POST /repos/" + testGitHubRepository + "/releases",
+		"UPLOAD widget_linux_amd64.tar.gz",
+		"UPLOAD widget_linux_amd64.tar.gz.sigstore.json",
+		"UPLOAD checksums.txt",
+		fmt.Sprintf("PATCH /repos/%s/releases/%d", testGitHubRepository, testReleaseID),
+	}
+	if !slices.Equal(recorder.events, wantEvents) {
+		t.Fatalf("events = %q, want %q", recorder.events, wantEvents)
+	}
+
 	if recorder.uploadedBody["widget_linux_amd64.tar.gz"] != "archive-bytes" {
 		t.Fatalf("uploaded archive body = %q", recorder.uploadedBody["widget_linux_amd64.tar.gz"])
+	}
+}
+
+func TestBinaryPublishStageDeletesDraftWhenAssetUploadFails(t *testing.T) {
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+	recorder := newFakeGitHubReleaseServer(t)
+	recorder.failUploadFor = "checksums.txt"
+
+	if err := os.MkdirAll(testDistDir, 0o755); err != nil {
+		t.Fatalf("mkdir dist: %v", err)
+	}
+
+	archivePath := filepath.Join(testDistDir, "widget_linux_amd64.tar.gz")
+	if err := os.WriteFile(archivePath, []byte("archive-bytes"), 0o644); err != nil {
+		t.Fatalf("write archive: %v", err)
+	}
+
+	runner := release.New(
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		func(name string, _ []string, _ []string) error {
+			t.Fatalf("unexpected subprocess call %q during failed publish", name)
+
+			return nil
+		},
+		func(string) {},
+	)
+
+	cfg := releaseconfig.Config{
+		Binary:    "widget",
+		DistDir:   testDistDir,
+		Tag:       testLibraryTag,
+		TargetSHA: testLibraryTargetSHA,
+	}
+	err := runner.Run("publish", cfg)
+	if err == nil {
+		t.Fatal("runner.Run(publish) error = nil, want upload error")
+	}
+
+	if !strings.Contains(err.Error(), "upload GitHub release asset checksums.txt") {
+		t.Fatalf("runner.Run(publish) error = %v, want checksums upload error", err)
+	}
+
+	if recorder.createCount != 1 || !recorder.createPayload.Draft {
+		t.Fatalf(
+			"createCount = %d, draft = %t, want 1 draft",
+			recorder.createCount,
+			recorder.createPayload.Draft,
+		)
+	}
+
+	if recorder.updateCount != 0 {
+		t.Fatalf("updateCount = %d, want 0 after failed upload", recorder.updateCount)
+	}
+
+	if recorder.deleteCount != 1 {
+		t.Fatalf("deleteCount = %d, want 1 draft cleanup", recorder.deleteCount)
+	}
+
+	wantEvents := []string{
+		"POST /repos/" + testGitHubRepository + "/releases",
+		"UPLOAD widget_linux_amd64.tar.gz",
+		"UPLOAD checksums.txt",
+		fmt.Sprintf("DELETE /repos/%s/releases/%d", testGitHubRepository, testReleaseID),
+	}
+	if !slices.Equal(recorder.events, wantEvents) {
+		t.Fatalf("events = %q, want %q", recorder.events, wantEvents)
 	}
 }
 
