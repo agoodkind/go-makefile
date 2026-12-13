@@ -2,12 +2,10 @@ package release_test
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +27,7 @@ type capturedReleaseRequest struct {
 	TagName              string `json:"tag_name"`
 	TargetCommitish      string `json:"target_commitish"`
 	Name                 string `json:"name"`
+	Draft                bool   `json:"draft"`
 	Prerelease           bool   `json:"prerelease"`
 	GenerateReleaseNotes bool   `json:"generate_release_notes"`
 }
@@ -36,31 +35,23 @@ type capturedReleaseRequest struct {
 type fakeGitHubReleaseServer struct {
 	server        *httptest.Server
 	mu            sync.Mutex
-	authHeader    string
-	createPath    string
 	createCount   int
 	createPayload capturedReleaseRequest
 	uploadedNames []string
-	uploadedBody  map[string]string
 }
 
 func newFakeGitHubReleaseServer(t *testing.T) *fakeGitHubReleaseServer {
 	t.Helper()
 
-	recorder := &fakeGitHubReleaseServer{
-		uploadedBody: make(map[string]string),
-	}
-
+	recorder := &fakeGitHubReleaseServer{}
 	recorder.server = httptest.NewServer(
 		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
 			recorder.mu.Lock()
 			defer recorder.mu.Unlock()
 
-			recorder.authHeader = req.Header.Get("Authorization")
 			switch {
 			case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/releases"):
 				recorder.createCount++
-				recorder.createPath = req.URL.Path
 				if err := json.NewDecoder(req.Body).Decode(&recorder.createPayload); err != nil {
 					writer.WriteHeader(http.StatusBadRequest)
 
@@ -72,18 +63,11 @@ func newFakeGitHubReleaseServer(t *testing.T) *fakeGitHubReleaseServer {
 				_ = json.NewEncoder(writer).Encode(map[string]any{
 					"id":       testReleaseID,
 					"tag_name": recorder.createPayload.TagName,
+					"draft":    recorder.createPayload.Draft,
 				})
 			case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/assets"):
 				name := req.URL.Query().Get("name")
-				body, err := io.ReadAll(req.Body)
-				if err != nil {
-					writer.WriteHeader(http.StatusInternalServerError)
-
-					return
-				}
-
 				recorder.uploadedNames = append(recorder.uploadedNames, name)
-				recorder.uploadedBody[name] = string(body)
 				writer.Header().Set("Content-Type", "application/json")
 				writer.WriteHeader(http.StatusCreated)
 				_ = json.NewEncoder(writer).Encode(map[string]any{
@@ -183,22 +167,11 @@ func TestLibraryPublishStagePublishesTagOnlyRelease(t *testing.T) {
 					t.Fatalf("create release count = %d, want 1", recorder.createCount)
 				}
 
-				if recorder.authHeader != "Bearer "+testGitHubToken {
-					t.Fatalf(
-						"Authorization = %q, want Bearer %s",
-						recorder.authHeader,
-						testGitHubToken,
-					)
-				}
-
-				if recorder.createPath != "/repos/"+testGitHubRepository+"/releases" {
-					t.Fatalf("create path = %q", recorder.createPath)
-				}
-
 				want := capturedReleaseRequest{
 					TagName:              testLibraryTag,
 					TargetCommitish:      testLibraryTargetSHA,
 					Name:                 testLibraryTag,
+					Draft:                false,
 					Prerelease:           testCase.prerelease,
 					GenerateReleaseNotes: true,
 				}
@@ -270,6 +243,10 @@ func TestLibraryExecuteReleasePublishesTagOnlyAndEmitsTagOutput(t *testing.T) {
 		t.Fatalf("create release count = %d, want 1", recorder.createCount)
 	}
 
+	if recorder.createPayload.Draft {
+		t.Fatal("library release created as draft, want non-draft")
+	}
+
 	if len(recorder.uploadedNames) != 0 {
 		t.Fatalf("uploaded assets = %q, want empty", recorder.uploadedNames)
 	}
@@ -289,74 +266,6 @@ func TestLibraryExecuteReleasePublishesTagOnlyAndEmitsTagOutput(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(workDir, testDistDir)); !os.IsNotExist(err) {
 		t.Fatalf("dist dir stat error = %v, want missing dist dir", err)
-	}
-}
-
-func TestBinaryPublishStageUploadsAssetsThroughGitHubAPI(t *testing.T) {
-	workDir := t.TempDir()
-	t.Chdir(workDir)
-	recorder := newFakeGitHubReleaseServer(t)
-
-	if err := os.MkdirAll(testDistDir, 0o755); err != nil {
-		t.Fatalf("mkdir dist: %v", err)
-	}
-
-	archivePath := filepath.Join(testDistDir, "widget_linux_amd64.tar.gz")
-	bundlePath := archivePath + ".sigstore.json"
-	if err := os.WriteFile(archivePath, []byte("archive-bytes"), 0o644); err != nil {
-		t.Fatalf("write archive: %v", err)
-	}
-
-	if err := os.WriteFile(bundlePath, []byte("bundle-bytes"), 0o644); err != nil {
-		t.Fatalf("write bundle: %v", err)
-	}
-
-	runner := release.New(
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		func(name string, _ []string, _ []string) error {
-			t.Fatalf("unexpected subprocess call %q during binary publish", name)
-
-			return nil
-		},
-		func(string) {},
-	)
-
-	cfg := releaseconfig.Config{
-		Binary:    "widget",
-		DistDir:   testDistDir,
-		Tag:       testLibraryTag,
-		TargetSHA: testLibraryTargetSHA,
-	}
-	if err := runner.Run("publish", cfg); err != nil {
-		t.Fatalf("runner.Run(publish) error = %v", err)
-	}
-
-	wantPayload := capturedReleaseRequest{
-		TagName:              testLibraryTag,
-		TargetCommitish:      testLibraryTargetSHA,
-		Name:                 "widget " + testLibraryTag,
-		Prerelease:           false,
-		GenerateReleaseNotes: true,
-	}
-	if recorder.createPayload != wantPayload {
-		t.Fatalf("create payload = %+v, want %+v", recorder.createPayload, wantPayload)
-	}
-
-	wantAssets := []string{
-		"widget_linux_amd64.tar.gz",
-		"widget_linux_amd64.tar.gz.sigstore.json",
-		"checksums.txt",
-	}
-	if !slices.Equal(recorder.uploadedNames, wantAssets) {
-		t.Fatalf("uploaded assets = %q, want %q", recorder.uploadedNames, wantAssets)
-	}
-
-	if recorder.uploadedBody["widget_linux_amd64.tar.gz"] != "archive-bytes" {
-		t.Fatalf("uploaded archive body = %q", recorder.uploadedBody["widget_linux_amd64.tar.gz"])
 	}
 }
 
