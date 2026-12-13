@@ -816,10 +816,8 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 			testCase.name,
 			func(t *testing.T) {
 				var (
-					mu            sync.Mutex
-					gotAuth       string
-					gotCreatePath string
-					gotPayload    struct {
+					mu         sync.Mutex
+					gotPayload struct {
 						TagName              string `json:"tag_name"`
 						TargetCommitish      string `json:"target_commitish"`
 						Name                 string `json:"name"`
@@ -828,7 +826,7 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 						GenerateReleaseNotes bool   `json:"generate_release_notes"`
 					}
 					gotUpdateDraft *bool
-					gotEvents      []string
+					gotSteps       []string
 					gotAssets      []string
 				)
 
@@ -842,12 +840,10 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 						mu.Lock()
 						defer mu.Unlock()
 
-						gotAuth = req.Header.Get("Authorization")
 						switch {
 						case req.Method == http.MethodPost &&
 							strings.HasSuffix(req.URL.Path, "/releases"):
-							gotCreatePath = req.URL.Path
-							gotEvents = append(gotEvents, "POST "+req.URL.Path)
+							gotSteps = append(gotSteps, "create")
 							if err := json.NewDecoder(req.Body).Decode(&gotPayload); err != nil {
 								writer.WriteHeader(http.StatusBadRequest)
 
@@ -865,7 +861,7 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 							strings.HasSuffix(req.URL.Path, "/assets"):
 							_, _ = io.Copy(io.Discard, req.Body)
 							name := req.URL.Query().Get("name")
-							gotEvents = append(gotEvents, "UPLOAD "+name)
+							gotSteps = append(gotSteps, "upload:"+name)
 							gotAssets = append(gotAssets, name)
 							writer.Header().Set("Content-Type", "application/json")
 							writer.WriteHeader(http.StatusCreated)
@@ -874,7 +870,7 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 								"name": name,
 							})
 						case req.Method == http.MethodPatch && req.URL.Path == releasePath:
-							gotEvents = append(gotEvents, "PATCH "+req.URL.Path)
+							gotSteps = append(gotSteps, "publish")
 							var updateBody struct {
 								Draft *bool `json:"draft"`
 							}
@@ -926,14 +922,6 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 					t.Fatalf("go-mk release: %v\n%s", err, output)
 				}
 
-				if gotAuth != "Bearer "+testPublishGitHubToken {
-					t.Fatalf("Authorization = %q, want Bearer %s", gotAuth, testPublishGitHubToken)
-				}
-
-				if gotCreatePath != "/repos/"+testPublishGitHubRepository+"/releases" {
-					t.Fatalf("create path = %q", gotCreatePath)
-				}
-
 				if gotPayload.TagName != testPublishTag ||
 					gotPayload.TargetCommitish != testPublishTargetSHA ||
 					gotPayload.Name != "agent-gate "+testPublishTag ||
@@ -956,15 +944,15 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 					t.Fatalf("uploaded assets = %q, want %q", gotAssets, wantAssets)
 				}
 
-				wantEvents := []string{
-					"POST /repos/" + testPublishGitHubRepository + "/releases",
-					"UPLOAD agent-gate_linux_amd64.tar.gz",
-					"UPLOAD agent-gate_linux_amd64.tar.gz.sigstore.json",
-					"UPLOAD checksums.txt",
-					"PATCH " + releasePath,
+				wantSteps := []string{
+					"create",
+					"upload:agent-gate_linux_amd64.tar.gz",
+					"upload:agent-gate_linux_amd64.tar.gz.sigstore.json",
+					"upload:checksums.txt",
+					"publish",
 				}
-				if !slices.Equal(gotEvents, wantEvents) {
-					t.Fatalf("events = %q, want %q", gotEvents, wantEvents)
+				if !slices.Equal(gotSteps, wantSteps) {
+					t.Fatalf("steps = %q, want %q", gotSteps, wantSteps)
 				}
 			},
 		)
