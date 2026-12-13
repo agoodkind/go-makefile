@@ -7,6 +7,16 @@ import (
 	"goodkind.io/go-makefile/internal/releaseconfig"
 )
 
+const (
+	testLibraryTargetSHA = "0123456789abcdef0123456789abcdef01234567"
+	testLibraryShortSHA  = "0123456"
+	testLibraryMainRef   = "refs/heads/main"
+	testLibraryMainName  = "main"
+	testLibraryNextTag   = "v0.5.1"
+	testLibraryInitTag   = "v0.1.0"
+	testLibraryCustomTag = "v0.5.0"
+)
+
 func TestLoadLibraryConfigAllowsEmptyBinaryAndDefaultsToSemver(t *testing.T) {
 	t.Setenv("LIBRARY", "1")
 	t.Setenv("BINARY", "")
@@ -16,16 +26,16 @@ func TestLoadLibraryConfigAllowsEmptyBinaryAndDefaultsToSemver(t *testing.T) {
 	t.Setenv("RELEASE_TAG", "")
 	t.Setenv("RELEASE_TAG_FORMAT", "")
 	t.Setenv("RELEASE_SEMVER_INITIAL", "")
-	t.Setenv("GITHUB_REF", "refs/heads/main")
-	t.Setenv("GITHUB_REF_NAME", "main")
-	t.Setenv("GITHUB_SHA", "0123456789abcdef0123456789abcdef01234567")
+	t.Setenv("GITHUB_REF", testLibraryMainRef)
+	t.Setenv("GITHUB_REF_NAME", testLibraryMainName)
+	t.Setenv("GITHUB_SHA", testLibraryTargetSHA)
 
 	gitStub := func(args ...string) (string, error) {
 		if len(args) > 0 && args[0] == "tag" {
 			return "v0.4.0\nv0.5.0\n", nil
 		}
 
-		return "0123456", nil
+		return testLibraryShortSHA, nil
 	}
 
 	cfg, err := releaseconfig.Load(gitStub, defaultPlatforms)
@@ -57,8 +67,8 @@ func TestLoadLibraryConfigAllowsEmptyBinaryAndDefaultsToSemver(t *testing.T) {
 		t.Fatalf("cfg.TagFormat = %q, want %q", cfg.TagFormat, releaseconfig.TagFormatSemver)
 	}
 
-	if cfg.Tag != "v0.5.1" {
-		t.Fatalf("cfg.Tag = %q, want v0.5.1", cfg.Tag)
+	if cfg.Tag != testLibraryNextTag {
+		t.Fatalf("cfg.Tag = %q, want %s", cfg.Tag, testLibraryNextTag)
 	}
 
 	if got := cfg.AssetNames(); got != "" {
@@ -72,8 +82,8 @@ func TestLoadLibraryConfigHonorsSemverInitialAndExplicitTagFormat(t *testing.T) 
 	t.Setenv("CMD", "")
 	t.Setenv("RELEASE_BINS", "")
 	t.Setenv("RELEASE_TAG", "")
-	t.Setenv("GITHUB_REF", "refs/heads/main")
-	t.Setenv("GITHUB_REF_NAME", "main")
+	t.Setenv("GITHUB_REF", testLibraryMainRef)
+	t.Setenv("GITHUB_REF_NAME", testLibraryMainName)
 	t.Setenv("GITHUB_RUN_NUMBER", "16")
 
 	cases := []struct {
@@ -91,15 +101,15 @@ func TestLoadLibraryConfigHonorsSemverInitialAndExplicitTagFormat(t *testing.T) 
 			initial:    "",
 			tags:       "",
 			wantFormat: releaseconfig.TagFormatSemver,
-			wantTag:    "v0.1.0",
+			wantTag:    testLibraryInitTag,
 		},
 		{
 			name:       "explicit semver with custom initial",
 			tagFormat:  "semver",
-			initial:    "v0.5.0",
+			initial:    testLibraryCustomTag,
 			tags:       "",
 			wantFormat: releaseconfig.TagFormatSemver,
-			wantTag:    "v0.5.0",
+			wantTag:    testLibraryCustomTag,
 		},
 		{
 			name:       "explicit timestamp override",

@@ -23,6 +23,31 @@ import (
 	"goodkind.io/go-makefile/internal/releaseconfig"
 )
 
+// releaseStage is the named enum of release stages the matrix workflow drives
+// through RELEASE_STAGE. The empty value runs the single-runner all-in-one
+// pipeline; every other unrecognized value is rejected in Runner.Run.
+type releaseStage string
+
+const (
+	stageAllInOne releaseStage = ""
+	stageTag      releaseStage = "tag"
+	stageCompile  releaseStage = "compile"
+	stagePackage  releaseStage = "package"
+	// stageBuild is the fused compile-and-package stage the earlier single build
+	// matrix drove. It is retained for the transition window while the shared
+	// release workflows still reference the old component at @main, and is
+	// retired once every caller has moved to the compile and package stages.
+	stageBuild   releaseStage = "build"
+	stagePublish releaseStage = "publish"
+
+	releaseStageEnv  = "RELEASE_STAGE"
+	quillSignP12Env  = "QUILL_SIGN_P12"
+	githubOutputEnv  = "GITHUB_OUTPUT"
+	pkgConfigPathEnv = "PKG_CONFIG_PATH"
+	darwinOSName     = "darwin"
+	readmeFilename   = "README.md"
+)
+
 var (
 	errUnsupportedArchiveFormat  = errors.New("release: unsupported archive format")
 	errUnknownStage              = errors.New("release: unknown RELEASE_STAGE")
@@ -86,7 +111,7 @@ func (runner *Runner) RunConfiguredStage(
 		return err
 	}
 
-	return runner.Run(strings.TrimSpace(os.Getenv("RELEASE_STAGE")), config)
+	return runner.Run(strings.TrimSpace(os.Getenv(releaseStageEnv)), config)
 }
 
 // Run executes the requested release stage.
@@ -136,7 +161,7 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 		return nil
 	}
 
-	if strings.TrimSpace(os.Getenv("QUILL_SIGN_P12")) == "" {
+	if strings.TrimSpace(os.Getenv(quillSignP12Env)) == "" {
 		if cfg.RequireDarwinCodesign {
 			return errDarwinCredentialsRequired
 		}
@@ -153,7 +178,7 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 
 	for _, platform := range cfg.Platforms {
 		osName, arch, ok := strings.Cut(platform, "/")
-		if !ok || osName != "darwin" {
+		if !ok || osName != darwinOSName {
 			continue
 		}
 
@@ -176,29 +201,11 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 	return nil
 }
 
-// releaseStage is the named enum of release stages the matrix workflow drives
-// through RELEASE_STAGE. The empty value runs the single-runner all-in-one
-// pipeline; every other unrecognized value is rejected in runRelease.
-type releaseStage string
-
-const (
-	stageAllInOne releaseStage = ""
-	stageTag      releaseStage = "tag"
-	stageCompile  releaseStage = "compile"
-	stagePackage  releaseStage = "package"
-	// stageBuild is the fused compile-and-package stage the earlier single build
-	// matrix drove. It is retained for the transition window while the shared
-	// release workflows still reference the old component at @main, and is
-	// retired once every caller has moved to the compile and package stages.
-	stageBuild   releaseStage = "build"
-	stagePublish releaseStage = "publish"
-)
-
 // emitReleaseTag prints the tag that the build and publish jobs share.
 // GitHub Actions also receives the tag and archive metadata as step outputs.
 func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 	runner.writeStdout(cfg.Tag + "\n")
-	outputPath := strings.TrimSpace(os.Getenv("GITHUB_OUTPUT"))
+	outputPath := strings.TrimSpace(os.Getenv(githubOutputEnv))
 	if outputPath == "" {
 		return nil
 	}
@@ -307,7 +314,11 @@ func (runner *Runner) buildStage(cfg releaseconfig.Config) error {
 // It runs once after the build matrix completes.
 func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 	if cfg.Library {
-		return runner.publishRelease(cfg, nil)
+		if err := runner.publishRelease(cfg, nil); err != nil {
+			return err
+		}
+
+		return runner.emitReleaseTag(cfg)
 	}
 
 	archives, err := distArchives(cfg)
@@ -372,7 +383,11 @@ func distProvenanceBundles(cfg releaseconfig.Config) ([]string, error) {
 // executeRelease runs the ordered release steps and stops on the first error.
 func (runner *Runner) executeRelease(cfg releaseconfig.Config) error {
 	if cfg.Library {
-		return runner.publishRelease(cfg, nil)
+		if err := runner.publishRelease(cfg, nil); err != nil {
+			return err
+		}
+
+		return runner.emitReleaseTag(cfg)
 	}
 
 	if err := createReleaseDirectory(cfg.DistDir); err != nil {
@@ -442,7 +457,7 @@ func (runner *Runner) buildPlatform(cfg releaseconfig.Config, platform string) e
 		return err
 	}
 
-	env := runner.buildPlatformEnv(osName, arch, pkgConfigDir, os.Getenv("PKG_CONFIG_PATH"))
+	env := runner.buildPlatformEnv(osName, arch, pkgConfigDir, os.Getenv(pkgConfigPathEnv))
 
 	for _, binary := range cfg.ReleaseBinaries() {
 		if !binary.BuildsFor(platform) {
@@ -535,7 +550,7 @@ func Ldflags(cfg releaseconfig.Config) string {
 // a runner that built no darwin binary skips quill resolution entirely.
 func hasDarwinPlatform(platforms []string) bool {
 	for _, platform := range platforms {
-		if osName, _, ok := strings.Cut(platform, "/"); ok && osName == "darwin" {
+		if osName, _, ok := strings.Cut(platform, "/"); ok && osName == darwinOSName {
 			return true
 		}
 	}
@@ -557,8 +572,8 @@ func hasDarwinPlatform(platforms []string) bool {
 //	return writeChecksums(config, archives)
 func Archives(cfg releaseconfig.Config) ([]string, error) {
 	readme := ""
-	if _, err := os.Stat("README.md"); err == nil {
-		readme = "README.md"
+	if _, err := os.Stat(readmeFilename); err == nil {
+		readme = readmeFilename
 	}
 
 	binaries := cfg.ReleaseBinaries()
@@ -599,7 +614,7 @@ func Archives(cfg releaseconfig.Config) ([]string, error) {
 			if readme != "" {
 				members = append(
 					members,
-					archiveMember{source: readme, name: "README.md", mode: 0o644},
+					archiveMember{source: readme, name: readmeFilename, mode: 0o644},
 				)
 			}
 
@@ -844,26 +859,10 @@ func sha256File(path string) (string, error) {
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
-// publishRelease creates the GitHub release with the given assets using gh.
-// GitHub creates a missing tag at the target commit.
+// publishRelease creates the GitHub release and uploads its assets through the
+// GitHub REST API. GitHub creates a missing tag at the target commit.
 func (runner *Runner) publishRelease(cfg releaseconfig.Config, assets []string) error {
-	args := []string{
-		"release",
-		"create",
-		cfg.Tag,
-		"--target",
-		cfg.TargetSHA,
-		"--title",
-		releaseTitle(cfg),
-		"--generate-notes",
-	}
-	if cfg.Prerelease {
-		args = append(args, "--prerelease")
-	}
-
-	args = append(args, assets...)
-
-	return runner.runProcess("gh", args, nil)
+	return publishGitHubRelease(context.Background(), cfg, assets)
 }
 
 func releaseTitle(cfg releaseconfig.Config) string {

@@ -190,6 +190,8 @@ func TestReleaseLibraryWorkflowAndCIDetectAreDeclarative(t *testing.T) {
 	)
 	publishJob := workflowJob(t, libraryWorkflow, "publish")
 	requireWorkflowContains(t, publishJob, "    permissions:\n      contents: write\n")
+	requireWorkflowContains(t, publishJob, "      tag: ${{ steps.publish.outputs.tag }}\n")
+	requireWorkflowContains(t, publishJob, "        run: make release\n")
 	if workflowInputDefault(t, libraryWorkflow, "tag_format") != `"semver"` {
 		t.Fatalf(
 			"_release_library.yml tag_format default = %q, want %q",

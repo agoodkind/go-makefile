@@ -64,7 +64,7 @@ jobs:
     permissions:
       contents: write
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -78,20 +78,12 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
-      - name: Compute tag
-        id: tag
+      - name: Publish
+        id: publish
         env:
-          RELEASE_STAGE: tag
+          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
           RELEASE_SEMVER_INITIAL: ${{ inputs.semver_initial }}
-        run: make release
-        working-directory: ${{ inputs.working_directory }}
-      - name: Publish
-        env:
-          RELEASE_STAGE: publish
-          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
-          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
-          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
         run: make release
         working-directory: ${{ inputs.working_directory }}

@@ -2,11 +2,11 @@
 // configured platform with CGO disabled, signs and notarizes the darwin
 // binaries with anchore/quill (invoked as a process), writes tar.gz archives
 // and a sha256 checksums file with the standard library, and publishes a GitHub
-// release with gh, which creates the release tag. It replaces the previous
-// GoReleaser
-// plus shell pipeline so the whole release flow lives in one Go command with no
-// shell script. It owns process execution and file I/O; process boundaries emit
-// a structured slog event and return the raw error for the caller to surface.
+// release through the GitHub REST API, which creates the release tag. It
+// replaces the previous GoReleaser plus shell pipeline so the whole release
+// flow lives in one Go command with no shell script. It owns process execution
+// and file I/O; process boundaries emit a structured slog event and return the
+// raw error for the caller to surface.
 
 package gomakecmd
 
@@ -29,15 +29,28 @@ import (
 
 const (
 	errMissingQuill sentinelError = "cannot locate quill"
-)
 
-// defaultReleasePlatforms is the os/arch matrix built when RELEASE_PLATFORMS is
-// unset. CGO is disabled, so darwin binaries cross-compile from any host.
-const defaultReleasePlatforms = "darwin/amd64 darwin/arm64 linux/amd64 linux/arm64"
-
-const (
+	// defaultReleasePlatforms is the os/arch matrix built when RELEASE_PLATFORMS is
+	// unset. CGO is disabled, so darwin binaries cross-compile from any host.
+	defaultReleasePlatforms   = "darwin/amd64 darwin/arm64 linux/amd64 linux/arm64"
 	defaultDarwinSignAttempts = 3
 	defaultDarwinRetryDelay   = 10 * time.Second
+
+	// cgoDepsTarget is the make target that provisions the external C libraries a
+	// consumer declares through GO_MK_CGO_DEPS.
+	cgoDepsTarget = "go-mk-cgo-deps"
+	// cgoCacheStampFile records the manifest key that produced the restored cgo
+	// dependency prefix.
+	cgoCacheStampFile     = ".go-mk-cgo-cache-key"
+	crossCompilerEnvExtra = 2
+
+	githubWorkspaceEnv  = "GITHUB_WORKSPACE"
+	gitMetadataEntry    = ".git"
+	releaseDetectPrefix = "releases="
+	cgoDepsEnv          = "GO_MK_CGO_DEPS"
+	cgoCacheKeyEnv      = "GO_MK_CGO_CACHE_KEY"
+	cgoCacheHitEnv      = "GO_MK_CGO_CACHE_HIT"
+	crossCXXOverrideEnv = "GO_MK_CXX"
 )
 
 // runRelease loads the release configuration and runs the requested stage. The
@@ -60,7 +73,7 @@ func runCIReleaseDetect() int {
 func detectCIReleaseConfiguration() error {
 	workflowPath := filepath.Join(ciReleaseWorkspaceRoot(), releaseWorkflowPath)
 	releases := fileExists(workflowPath) && !releaseconfig.IsLibraryMode()
-	line := "releases=" + strconv.FormatBool(releases) + "\n"
+	line := releaseDetectPrefix + strconv.FormatBool(releases) + "\n"
 	writeStdout(line)
 
 	outputPath := strings.TrimSpace(os.Getenv(lint.GitHubOutputEnv))
@@ -72,15 +85,37 @@ func detectCIReleaseConfiguration() error {
 }
 
 func ciReleaseWorkspaceRoot() string {
-	if workspace := strings.TrimSpace(os.Getenv("GITHUB_WORKSPACE")); workspace != "" {
+	if workspace := strings.TrimSpace(os.Getenv(githubWorkspaceEnv)); workspace != "" {
 		return workspace
 	}
 
-	if topLevel, err := gitOutput("rev-parse", "--show-toplevel"); err == nil && topLevel != "" {
-		return topLevel
+	startDir, err := os.Getwd()
+	if err != nil {
+		return "."
 	}
 
-	return "."
+	if gitRoot := findGitRoot(startDir); gitRoot != "" {
+		return gitRoot
+	}
+
+	return startDir
+}
+
+func findGitRoot(startDir string) string {
+	current := filepath.Clean(startDir)
+
+	for {
+		if _, err := os.Stat(filepath.Join(current, gitMetadataEntry)); err == nil {
+			return current
+		}
+
+		parent := filepath.Dir(current)
+		if parent == current {
+			return ""
+		}
+
+		current = parent
+	}
 }
 
 func newReleaseRunner() *release.Runner {
@@ -101,14 +136,6 @@ func loadReleaseConfig() (releaseconfig.Config, error) {
 	return config, recordOperationError("load release configuration", err)
 }
 
-// cgoDepsTarget is the make target that provisions the external C libraries a
-// consumer declares through GO_MK_CGO_DEPS.
-const cgoDepsTarget = "go-mk-cgo-deps"
-
-// cgoCacheStampFile records the manifest key that produced the restored cgo
-// dependency prefix.
-const cgoCacheStampFile = ".go-mk-cgo-cache-key"
-
 // cgoPrefixForTarget returns the absolute per-target install prefix for
 // provisioned cgo dependencies, keyed by os/arch so a darwin cross build and a
 // linux native build never share artifacts. It mirrors the GO_MK_CGO_PREFIX
@@ -123,7 +150,7 @@ func cgoPrefixForTarget(workDir, osName, arch string) string {
 // It returns the target prefix for pkg-config. An empty GO_MK_CGO_DEPS
 // skips provisioning and returns an empty path.
 func provisionCgoDeps(osName, arch string) (string, error) {
-	if strings.TrimSpace(os.Getenv("GO_MK_CGO_DEPS")) == "" {
+	if strings.TrimSpace(os.Getenv(cgoDepsEnv)) == "" {
 		return "", nil
 	}
 
@@ -134,7 +161,7 @@ func provisionCgoDeps(osName, arch string) (string, error) {
 
 	prefix := cgoPrefixForTarget(workDir, osName, arch)
 	pkgConfigDir := filepath.Join(prefix, "lib", "pkgconfig")
-	cacheKey := strings.TrimSpace(os.Getenv("GO_MK_CGO_CACHE_KEY"))
+	cacheKey := strings.TrimSpace(os.Getenv(cgoCacheKeyEnv))
 	if cgoDepsCacheRestored(prefix, pkgConfigDir, cacheKey) {
 		slog.Info(
 			"release skip cgo deps from restored cache",
@@ -170,7 +197,7 @@ func provisionCgoDeps(osName, arch string) (string, error) {
 }
 
 func cgoDepsCacheRestored(prefix, pkgConfigDir, cacheKey string) bool {
-	if strings.TrimSpace(os.Getenv("GO_MK_CGO_CACHE_HIT")) != envTrueValue {
+	if strings.TrimSpace(os.Getenv(cgoCacheHitEnv)) != envTrueValue {
 		return false
 	}
 
@@ -225,15 +252,13 @@ func writeCgoDepsCacheStamp(prefix, cacheKey string) error {
 // in the same job (the go-mk binary itself, quill) is never compiled with the
 // target's cross compiler; only the target build and its cgo-dep provisioning
 // receive them.
-const crossCompilerEnvExtra = 2
-
 func crossCompilerEnv() []string {
 	env := make([]string, 0, crossCompilerEnvExtra)
 	if cc := strings.TrimSpace(os.Getenv(lint.CompilerOverrideEnv)); cc != "" {
 		env = append(env, "CC="+cc)
 	}
 
-	if cxx := strings.TrimSpace(os.Getenv("GO_MK_CXX")); cxx != "" {
+	if cxx := strings.TrimSpace(os.Getenv(crossCXXOverrideEnv)); cxx != "" {
 		env = append(env, "CXX="+cxx)
 	}
 
