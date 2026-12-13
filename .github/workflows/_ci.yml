@@ -214,12 +214,8 @@ jobs:
           fi
       - name: Detect release configuration
         id: release-detect
-        run: |
-          if [ -f .github/workflows/release.yml ]; then
-            echo "releases=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "releases=false" >> "${GITHUB_OUTPUT}"
-          fi
+        working-directory: ${{ inputs.working_directory }}
+        run: make go-mk-ci-release-detect
       # Only Prepare writes the generated-output cache.
       - name: Inspect go-mk cache manifest
         id: go-mk-cache-prep

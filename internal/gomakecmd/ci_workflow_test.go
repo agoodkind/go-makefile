@@ -180,6 +180,44 @@ func TestCIWorkflowCompilesWithCallerCgo(t *testing.T) {
 	)
 }
 
+func TestReleaseLibraryWorkflowAndCIDetectAreDeclarative(t *testing.T) {
+	libraryWorkflow := readReusableWorkflow(t, "_release_library.yml")
+	requireWorkflowContains(t, libraryWorkflow, "name: Release library\n")
+	requireWorkflowContains(
+		t,
+		libraryWorkflow,
+		"concurrency:\n  group: release\n  cancel-in-progress: false\n",
+	)
+	publishJob := workflowJob(t, libraryWorkflow, "publish")
+	requireWorkflowContains(t, publishJob, "    permissions:\n      contents: write\n")
+	requireWorkflowContains(t, publishJob, "      tag: ${{ steps.publish.outputs.tag }}\n")
+	requireWorkflowContains(t, publishJob, "        run: make release\n")
+	if workflowInputDefault(t, libraryWorkflow, "tag_format") != `"semver"` {
+		t.Fatalf(
+			"_release_library.yml tag_format default = %q, want %q",
+			workflowInputDefault(t, libraryWorkflow, "tag_format"),
+			`"semver"`,
+		)
+	}
+
+	forbiddenSnippets := []string{
+		"id-token:",
+		"attestations:",
+		"\n    if:",
+		"\n      - if:",
+		"\n        if:",
+	}
+	for _, forbidden := range forbiddenSnippets {
+		if strings.Contains(libraryWorkflow, forbidden) {
+			t.Fatalf("_release_library.yml unexpectedly contains %q", forbidden)
+		}
+	}
+
+	ciWorkflow := readReusableWorkflow(t, "_ci.yml")
+	detectStep := buildWorkflowStep(t, ciWorkflow, "Detect release configuration")
+	requireWorkflowContains(t, detectStep, "run: make go-mk-ci-release-detect")
+}
+
 func readBuildWorkflow(t *testing.T) string {
 	t.Helper()
 

@@ -1,20 +1,33 @@
 package gomakecmd_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	gomk "goodkind.io/go-makefile/internal/gomakecmd"
 	"goodkind.io/go-makefile/internal/release"
 	"goodkind.io/go-makefile/internal/releaseconfig"
+)
+
+const (
+	testPublishTargetSHA        = "0123456789abcdef0123456789abcdef01234567"
+	testPublishTag              = "202609151509-7b-0123456"
+	testPublishGitHubRepository = "acme/agent-gate"
+	testPublishGitHubToken      = "test-publish-token"
+	testPublishReleaseID        = 7
 )
 
 func TestArchivePlatformsWritesOneArchivePerBinaryAndPlatform(t *testing.T) {
@@ -776,39 +789,90 @@ func TestGoMkCgoDepsHookProvisionsConsumerTarget(t *testing.T) {
 	}
 }
 
-// TestPublishStageCreatesTagThroughGhReleaseCreate proves the publish stage
-// leaves tag creation to `gh release create --target` and never pushes a tag
-// with git, for both a prerelease and a stable release.
-func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
-	const targetSHA = "0123456789abcdef0123456789abcdef01234567"
-
+// TestPublishStageCreatesTagThroughGitHubAPI proves the publish stage creates
+// the release and uploads assets through the GitHub Releases API without
+// pushing a tag with git, for both a prerelease and a stable release.
+func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 	engine := gomk.BuiltTestEngine(t)
 
 	testCases := []struct {
-		name        string
-		tag         string
-		prerelease  string
-		channelFlag string
+		name           string
+		prereleaseEnv  string
+		wantPrerelease bool
 	}{
 		{
-			name:        "prerelease",
-			tag:         "202609151509-7b-0123456",
-			prerelease:  "true",
-			channelFlag: "--prerelease",
+			name:           "prerelease",
+			prereleaseEnv:  "true",
+			wantPrerelease: true,
 		},
 		{
-			name:        "default",
-			tag:         "202609151509-7b-0123456",
-			prerelease:  "",
-			channelFlag: "",
+			name:           "default",
+			prereleaseEnv:  "",
+			wantPrerelease: false,
 		},
 	}
 	for _, testCase := range testCases {
 		t.Run(
 			testCase.name,
 			func(t *testing.T) {
-				ghLog, gitLog := installFakeReleaseTools(t)
-				t.Chdir(t.TempDir())
+				var (
+					mu            sync.Mutex
+					gotAuth       string
+					gotCreatePath string
+					gotPayload    struct {
+						TagName              string `json:"tag_name"`
+						TargetCommitish      string `json:"target_commitish"`
+						Name                 string `json:"name"`
+						Prerelease           bool   `json:"prerelease"`
+						GenerateReleaseNotes bool   `json:"generate_release_notes"`
+					}
+					gotAssets []string
+				)
+
+				server := httptest.NewServer(
+					http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+						mu.Lock()
+						defer mu.Unlock()
+
+						gotAuth = req.Header.Get("Authorization")
+						switch {
+						case req.Method == http.MethodPost &&
+							strings.HasSuffix(req.URL.Path, "/releases"):
+							gotCreatePath = req.URL.Path
+							if err := json.NewDecoder(req.Body).Decode(&gotPayload); err != nil {
+								writer.WriteHeader(http.StatusBadRequest)
+
+								return
+							}
+
+							writer.Header().Set("Content-Type", "application/json")
+							writer.WriteHeader(http.StatusCreated)
+							_ = json.NewEncoder(writer).Encode(map[string]any{
+								"id":       testPublishReleaseID,
+								"tag_name": gotPayload.TagName,
+							})
+						case req.Method == http.MethodPost &&
+							strings.HasSuffix(req.URL.Path, "/assets"):
+							_, _ = io.Copy(io.Discard, req.Body)
+							name := req.URL.Query().Get("name")
+							gotAssets = append(gotAssets, name)
+							writer.Header().Set("Content-Type", "application/json")
+							writer.WriteHeader(http.StatusCreated)
+							_ = json.NewEncoder(writer).Encode(map[string]any{
+								"id":   len(gotAssets),
+								"name": name,
+							})
+						default:
+							writer.WriteHeader(http.StatusNotFound)
+						}
+					}),
+				)
+				t.Cleanup(server.Close)
+
+				workDir := t.TempDir()
+				t.Chdir(workDir)
+				initSingleCommitRepo(t, workDir)
+
 				distDir := "dist"
 				archive := filepath.Join(distDir, "agent-gate_linux_amd64.tar.gz")
 				gomk.WriteFixtureFile(t, archive, "archive")
@@ -818,101 +882,213 @@ func TestPublishStageCreatesTagThroughGhReleaseCreate(t *testing.T) {
 				t.Setenv("BINARY", "agent-gate")
 				t.Setenv("RELEASE_BINS", "")
 				t.Setenv("RELEASE_STAGE", "publish")
-				t.Setenv("RELEASE_TAG", testCase.tag)
-				t.Setenv("RELEASE_PRERELEASE", testCase.prerelease)
+				t.Setenv("RELEASE_TAG", testPublishTag)
+				t.Setenv("RELEASE_PRERELEASE", testCase.prereleaseEnv)
 				t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
-				t.Setenv("GITHUB_SHA", targetSHA)
+				t.Setenv("GITHUB_SHA", testPublishTargetSHA)
 				t.Setenv("DIST_DIR", distDir)
+				t.Setenv("GH_TOKEN", testPublishGitHubToken)
+				t.Setenv("GITHUB_TOKEN", "")
+				t.Setenv("GITHUB_REPOSITORY", testPublishGitHubRepository)
+				t.Setenv("GITHUB_API_URL", server.URL)
+				t.Setenv("GITHUB_UPLOAD_URL", server.URL)
 
 				if output, err := exec.Command(engine, "release").CombinedOutput(); err != nil {
 					t.Fatalf("go-mk release: %v\n%s", err, output)
 				}
 
-				wantGhArgs := []string{
-					"release",
-					"create",
-					testCase.tag,
-					"--target",
-					targetSHA,
-					"--title",
-					"agent-gate " + testCase.tag,
-					"--generate-notes",
-				}
-				if testCase.channelFlag != "" {
-					wantGhArgs = append(wantGhArgs, testCase.channelFlag)
+				if gotAuth != "Bearer "+testPublishGitHubToken {
+					t.Fatalf("Authorization = %q, want Bearer %s", gotAuth, testPublishGitHubToken)
 				}
 
-				wantGhArgs = append(
-					wantGhArgs,
-					archive,
-					bundle,
-					filepath.Join(distDir, "checksums.txt"),
-				)
-				if gotGhArgs := readFakeToolLog(t, ghLog); !slices.Equal(gotGhArgs, wantGhArgs) {
-					t.Fatalf("gh args = %q, want %q", gotGhArgs, wantGhArgs)
+				if gotCreatePath != "/repos/"+testPublishGitHubRepository+"/releases" {
+					t.Fatalf("create path = %q", gotCreatePath)
 				}
 
-				if gitArgs := readFakeToolLog(t, gitLog); slices.Contains(gitArgs, "push") {
-					t.Fatalf("publishStage ran git with push, args = %q", gitArgs)
+				if gotPayload.TagName != testPublishTag ||
+					gotPayload.TargetCommitish != testPublishTargetSHA ||
+					gotPayload.Name != "agent-gate "+testPublishTag ||
+					gotPayload.Prerelease != testCase.wantPrerelease ||
+					!gotPayload.GenerateReleaseNotes {
+					t.Fatalf("create payload = %+v", gotPayload)
+				}
+
+				wantAssets := []string{
+					"agent-gate_linux_amd64.tar.gz",
+					"agent-gate_linux_amd64.tar.gz.sigstore.json",
+					"checksums.txt",
+				}
+				if !slices.Equal(gotAssets, wantAssets) {
+					t.Fatalf("uploaded assets = %q, want %q", gotAssets, wantAssets)
 				}
 			},
 		)
 	}
 }
 
-// installFakeReleaseTools creates logging executables for gh and git.
-// The git executable rejects git push.
-func installFakeReleaseTools(t *testing.T) (string, string) {
+func initSingleCommitRepo(t *testing.T, dir string) {
 	t.Helper()
-	binDir := t.TempDir()
-	logDir := t.TempDir()
-	ghLog := filepath.Join(logDir, "gh.log")
-	gitLog := filepath.Join(logDir, "git.log")
-	ghScript := `#!/usr/bin/env bash
-set -euo pipefail
 
-printf '%s\n' "$@" >> "${RELEASE_TEST_GH_LOG}"
-`
-	gitScript := `#!/usr/bin/env bash
-set -euo pipefail
+	gomk.WriteFixtureFile(t, filepath.Join(dir, "README.md"), "fixture\n")
+	gitConfig := filepath.Join(dir, ".test-gitconfig")
+	gomk.WriteFixtureFile(t, gitConfig, "")
 
-printf '%s\n' "$@" >> "${RELEASE_TEST_GIT_LOG}"
-for arg in "$@"; do
-    if [[ "${arg}" == "push" ]]; then
-        printf '%s\n' "fake git refuses push" >&2
-        exit 1
-    fi
-done
-`
-	if err := os.WriteFile(filepath.Join(binDir, "gh"), []byte(ghScript), 0o755); err != nil {
-		t.Fatalf("write fake gh: %v", err)
+	env := append(
+		os.Environ(),
+		"GIT_CONFIG_SYSTEM=/dev/null",
+		"GIT_CONFIG_GLOBAL="+gitConfig,
+		"GIT_AUTHOR_NAME=Release Test",
+		"GIT_AUTHOR_EMAIL=release@example.test",
+		"GIT_COMMITTER_NAME=Release Test",
+		"GIT_COMMITTER_EMAIL=release@example.test",
+	)
+	for _, arguments := range [][]string{
+		{"init"},
+		{"add", "README.md"},
+		{"-c", "commit.gpgsign=false", "commit", "-m", "Add fixture"},
+	} {
+		command := exec.Command("git", arguments...)
+		command.Dir = dir
+		command.Env = env
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), err, output)
+		}
 	}
-
-	if err := os.WriteFile(filepath.Join(binDir, "git"), []byte(gitScript), 0o755); err != nil {
-		t.Fatalf("write fake git: %v", err)
-	}
-
-	t.Setenv("RELEASE_TEST_GH_LOG", ghLog)
-	t.Setenv("RELEASE_TEST_GIT_LOG", gitLog)
-	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	return ghLog, gitLog
 }
 
-// readFakeToolLog returns the arguments a fake tool recorded, one per line, or
-// nil when the tool never ran.
-func readFakeToolLog(t *testing.T, logPath string) []string {
-	t.Helper()
-	content, err := os.ReadFile(logPath)
-	if os.IsNotExist(err) {
-		return nil
+func TestCIReleaseDetectCommand(t *testing.T) {
+	engine := gomk.BuiltTestEngine(t)
+
+	cases := []struct {
+		name               string
+		hasReleaseWorkflow bool
+		library            string
+		subDir             string
+		setWorkspaceEnv    bool
+		gitEntryMode       string
+		want               string
+	}{
+		{
+			name:               "binary repo with release workflow",
+			hasReleaseWorkflow: true,
+			library:            "",
+			setWorkspaceEnv:    true,
+			want:               "releases=true\n",
+		},
+		{
+			name:               "binary repo without release workflow",
+			hasReleaseWorkflow: false,
+			library:            "",
+			setWorkspaceEnv:    true,
+			want:               "releases=false\n",
+		},
+		{
+			name:               "library repo with release workflow",
+			hasReleaseWorkflow: true,
+			library:            "1",
+			setWorkspaceEnv:    true,
+			want:               "releases=false\n",
+		},
+		{
+			name:               "subdirectory module in binary repo with workspace",
+			hasReleaseWorkflow: true,
+			library:            "",
+			subDir:             "module",
+			setWorkspaceEnv:    true,
+			want:               "releases=true\n",
+		},
+		{
+			name:               "subdirectory module in library repo with workspace",
+			hasReleaseWorkflow: true,
+			library:            "1",
+			subDir:             "module",
+			setWorkspaceEnv:    true,
+			want:               "releases=false\n",
+		},
+		{
+			name:               "subdirectory walks to git directory without workspace env",
+			hasReleaseWorkflow: true,
+			library:            "",
+			subDir:             filepath.Join("nested", "module"),
+			setWorkspaceEnv:    false,
+			gitEntryMode:       "dir",
+			want:               "releases=true\n",
+		},
+		{
+			name:               "subdirectory walks to worktree git file without workspace env",
+			hasReleaseWorkflow: true,
+			library:            "1",
+			subDir:             filepath.Join("nested", "module"),
+			setWorkspaceEnv:    false,
+			gitEntryMode:       "file",
+			want:               "releases=false\n",
+		},
 	}
 
-	if err != nil {
-		t.Fatalf("read %s: %v", logPath, err)
-	}
+	for _, testCase := range cases {
+		t.Run(
+			testCase.name,
+			func(t *testing.T) {
+				workspace := t.TempDir()
+				if testCase.hasReleaseWorkflow {
+					gomk.WriteFixtureFile(
+						t,
+						filepath.Join(workspace, ".github", "workflows", "release.yml"),
+						"name: Release\n",
+					)
+				}
 
-	return strings.Split(strings.TrimSuffix(string(content), "\n"), "\n")
+				switch testCase.gitEntryMode {
+				case "dir":
+					if err := os.MkdirAll(filepath.Join(workspace, ".git"), 0o755); err != nil {
+						t.Fatalf("mkdir .git: %v", err)
+					}
+				case "file":
+					gomk.WriteFixtureFile(
+						t,
+						filepath.Join(workspace, ".git"),
+						"gitdir: /tmp/example-worktree\n",
+					)
+				}
+
+				workDir := workspace
+				if testCase.subDir != "" {
+					workDir = filepath.Join(workspace, testCase.subDir)
+					if err := os.MkdirAll(workDir, 0o755); err != nil {
+						t.Fatalf("mkdir %s: %v", workDir, err)
+					}
+				}
+
+				workspaceEnv := ""
+				if testCase.setWorkspaceEnv {
+					workspaceEnv = workspace
+				}
+
+				outputPath := filepath.Join(t.TempDir(), "github-output")
+				command := exec.Command(engine, "ci-release-detect")
+				command.Dir = workDir
+				command.Env = append(
+					os.Environ(),
+					"GITHUB_WORKSPACE="+workspaceEnv,
+					"GITHUB_OUTPUT="+outputPath,
+					"LIBRARY="+testCase.library,
+				)
+				stdout, err := command.CombinedOutput()
+				if err != nil {
+					t.Fatalf("go-mk ci-release-detect: %v\n%s", err, stdout)
+				}
+
+				if string(stdout) != testCase.want {
+					t.Fatalf("stdout = %q, want %q", string(stdout), testCase.want)
+				}
+
+				gotOutput := relProcReadFile(t, outputPath)
+				if gotOutput != testCase.want {
+					t.Fatalf("GITHUB_OUTPUT = %q, want %q", gotOutput, testCase.want)
+				}
+			},
+		)
+	}
 }
 
 // pkgConfigEntry returns the PKG_CONFIG_PATH entry in env, or "" when absent.

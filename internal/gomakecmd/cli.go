@@ -19,6 +19,11 @@ import (
 	"goodkind.io/go-makefile/internal/checkrun"
 )
 
+const (
+	cliUsageExitStatus = 2
+	cliInstallCommand  = "install"
+)
+
 // recordedExit carries the handler exit code out of a cobra RunE. The handlers
 // return process codes and print their own diagnostics, so RunE records the
 // code and returns nil; fang and cobra then see success and never render an
@@ -95,11 +100,6 @@ func newRootCommand() *cobra.Command {
 
 	return root
 }
-
-const (
-	cliUsageExitStatus = 2
-	cliInstallCommand  = "install"
-)
 
 // namedCommand pairs a command name with its one-line help.
 type namedCommand struct {
@@ -221,6 +221,11 @@ func registerEngineCommands(root *cobra.Command) {
 			runCacheManifest,
 		},
 		{"ci-job-layout", "Build the reusable CI quality job matrix", runCIJobLayout},
+		{
+			"ci-release-detect",
+			"Report whether CI should run binary release compile and package dry runs",
+			runCIReleaseDetect,
+		},
 		{
 			"golangci-cache-save-decision",
 			"Verify whether CI should save the golangci-lint cache",

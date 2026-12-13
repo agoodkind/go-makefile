@@ -40,6 +40,7 @@ export GO_MK_REUSE_OUTPUTS
 # Auto-detect mode. LIBRARY mode skips build/install (lint/test/vet still apply
 # from go.mk). The default is binary mode, requiring BINARY+CMD+VPKG.
 LIBRARY ?=
+export LIBRARY
 
 ifeq ($(strip $(LIBRARY)),1)
 

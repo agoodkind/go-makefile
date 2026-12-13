@@ -62,9 +62,17 @@ func (registry RegistryConfig) Enabled() bool {
 	return registry.URL != ""
 }
 
-func parseTagFormat(raw string) (TagFormat, error) {
+func parseTagFormat(raw string, library bool) (TagFormat, error) {
 	trimmed := strings.ToLower(strings.TrimSpace(raw))
-	if trimmed == "" || trimmed == string(TagFormatTimestamp) {
+	if trimmed == "" {
+		if library {
+			return TagFormatSemver, nil
+		}
+
+		return TagFormatTimestamp, nil
+	}
+
+	if trimmed == string(TagFormatTimestamp) {
 		return TagFormatTimestamp, nil
 	}
 

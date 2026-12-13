@@ -1,0 +1,89 @@
+name: Release library
+
+# Reusable tag-only SemVer release workflow for Go library repositories
+# (`LIBRARY := 1`). Computes the next release tag and publishes a GitHub
+# Release with generated release notes without building, archiving, or
+# attesting binaries.
+
+on:
+  workflow_call:
+    outputs:
+      tag:
+        description: The Git tag for the published release.
+        value: ${{ jobs.publish.outputs.tag }}
+    inputs:
+      prerelease:
+        description: Publish a GitHub prerelease.
+        required: false
+        type: boolean
+        default: false
+      submodules:
+        description: Submodule checkout mode passed straight to actions/checkout.
+        required: false
+        type: string
+        default: "false"
+      working_directory:
+        description: Directory where make targets run.
+        required: false
+        type: string
+        default: "."
+      tag:
+        description: Explicit Git tag for the release. Empty computes the next tag automatically.
+        required: false
+        type: string
+        default: ""
+      tag_format:
+        description: Tag format (semver or timestamp).
+        required: false
+        type: string
+        default: "semver"
+      semver_initial:
+        description: First SemVer tag when tag_format is semver and no v* tags exist.
+        required: false
+        type: string
+        default: ""
+      go_version_file:
+        description: >-
+          Path to the consumer's go.mod file. Defaults to the repository root
+          module.
+        required: false
+        type: string
+        default: go.mod
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.go_version_file }}
+          cache-dependency-path: |
+            ${{ inputs.go_version_file }}
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - name: Publish
+        id: publish
+        env:
+          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
+          RELEASE_SEMVER_INITIAL: ${{ inputs.semver_initial }}
+        run: make release
+        working-directory: ${{ inputs.working_directory }}
