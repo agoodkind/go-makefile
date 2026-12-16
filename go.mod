@@ -17,7 +17,7 @@ require (
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
-	goodkind.io/gklog v0.5.0
+	goodkind.io/gklog v0.5.1
 )
 
 require (
