@@ -28,19 +28,17 @@ find_makefile_dir() {
     return 1
 }
 
-declare -A by_dir
+# Keep one argument per directory. Bash 3.2 lacks associative arrays.
+set --
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     if mk_dir=$(find_makefile_dir "$f"); then
-        # Convert f (relative to git_root) into a path relative to mk_dir.
-        # Pure shell, no python dep.
-        mk_dir_rel="${mk_dir#$git_root/}"
-        if [ "$mk_dir_rel" = "$mk_dir" ]; then
-            rel_path="$f"
-        else
-            rel_path="${f#$mk_dir_rel/}"
-        fi
-        by_dir[$mk_dir]+="$rel_path "
+        for seen in "$@"; do
+            if [ "$seen" = "$mk_dir" ]; then
+                continue 2
+            fi
+        done
+        set -- "$@" "$mk_dir"
     fi
 done <<< "$staged"
 
@@ -48,7 +46,7 @@ done <<< "$staged"
 # staged .go files, baseline-gated. Same target agents call directly. Single
 # entry point; "lint" means all gates.
 status=0
-for mk_dir in "${!by_dir[@]}"; do
+for mk_dir in "$@"; do
     (cd "$mk_dir" && make lint-diff >&2) || status=$?
 done
 exit "$status"
