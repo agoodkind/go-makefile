@@ -40,12 +40,13 @@ const (
 	stageBuild   releaseStage = "build"
 	stagePublish releaseStage = "publish"
 
-	releaseStageEnv  = "RELEASE_STAGE"
-	quillSignP12Env  = "QUILL_SIGN_P12"
-	githubOutputEnv  = "GITHUB_OUTPUT"
-	pkgConfigPathEnv = "PKG_CONFIG_PATH"
-	darwinOSName     = "darwin"
-	readmeFilename   = "README.md"
+	releaseStageEnv   = "RELEASE_STAGE"
+	quillSignP12Env   = "QUILL_SIGN_P12"
+	githubOutputEnv   = "GITHUB_OUTPUT"
+	pkgConfigPathEnv  = "PKG_CONFIG_PATH"
+	darwinOSName      = "darwin"
+	readmeFilename    = "README.md"
+	checksumsFileMode = 0o644
 )
 
 var (
@@ -809,7 +810,8 @@ func writeZipMember(zipWriter *zip.Writer, member archiveMember) error {
 // writeChecksums writes a sha256 checksums file over the archives, formatted
 // like sha256sum output, and returns its path.
 func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error) {
-	checksumsPath := filepath.Join(cfg.DistDir, cfg.ChecksumsFileName())
+	checksumsName := cfg.ChecksumsFileName()
+	checksumsPath := filepath.Join(cfg.DistDir, checksumsName)
 	slog.Info(
 		"release checksums",
 		slog.String("path", checksumsPath),
@@ -826,7 +828,16 @@ func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error)
 		fmt.Fprintf(&builder, "%s  %s\n", sum, filepath.Base(archive))
 	}
 
-	if err := os.WriteFile(checksumsPath, []byte(builder.String()), 0o600); err != nil {
+	root, err := os.OpenRoot(cfg.DistDir)
+	if err != nil {
+		slog.Error("open release directory", slog.String("path", cfg.DistDir), slog.Any("err", err))
+
+		return "", fmt.Errorf("open release directory: %w", err)
+	}
+
+	defer func() { _ = root.Close() }()
+
+	if err := root.WriteFile(checksumsName, []byte(builder.String()), 0o600); err != nil {
 		slog.Error(
 			"write release checksums",
 			slog.String("path", checksumsPath),
@@ -834,6 +845,18 @@ func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error)
 		)
 
 		return "", fmt.Errorf("write release checksums: %w", err)
+	}
+
+	// The checksums file is a public release asset. Set mode 0644 after
+	// writing so non-root readers such as the GitHub Actions runner can open it.
+	if err := root.Chmod(checksumsName, checksumsFileMode); err != nil {
+		slog.Error(
+			"set release checksums permissions",
+			slog.String("path", checksumsPath),
+			slog.Any("err", err),
+		)
+
+		return "", fmt.Errorf("set release checksums permissions: %w", err)
 	}
 
 	return checksumsPath, nil
