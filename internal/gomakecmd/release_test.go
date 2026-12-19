@@ -959,6 +959,82 @@ func TestPublishStageCreatesTagThroughGitHubAPI(t *testing.T) {
 	}
 }
 
+func TestPublishStageWritesWorldReadableChecksums(t *testing.T) {
+	engine := gomk.BuiltTestEngine(t)
+	releasePath := fmt.Sprintf(
+		"/repos/%s/releases/%d",
+		testPublishGitHubRepository,
+		testPublishReleaseID,
+	)
+	server := httptest.NewServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			switch {
+			case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/releases"):
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(writer).Encode(map[string]any{
+					"id":       testPublishReleaseID,
+					"tag_name": testPublishTag,
+					"draft":    true,
+				})
+			case req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/assets"):
+				_, _ = io.Copy(io.Discard, req.Body)
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(writer).Encode(map[string]any{
+					"id":   1,
+					"name": req.URL.Query().Get("name"),
+				})
+			case req.Method == http.MethodPatch && req.URL.Path == releasePath:
+				writer.Header().Set("Content-Type", "application/json")
+				writer.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(writer).Encode(map[string]any{
+					"id":    testPublishReleaseID,
+					"draft": false,
+				})
+			default:
+				writer.WriteHeader(http.StatusNotFound)
+			}
+		}),
+	)
+	t.Cleanup(server.Close)
+
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+	initSingleCommitRepo(t, workDir)
+
+	distDir := "dist"
+	archive := filepath.Join(distDir, "agent-gate_linux_amd64.tar.gz")
+	gomk.WriteFixtureFile(t, archive, "archive")
+
+	t.Setenv("BINARY", "agent-gate")
+	t.Setenv("RELEASE_BINS", "")
+	t.Setenv("RELEASE_STAGE", "publish")
+	t.Setenv("RELEASE_TAG", testPublishTag)
+	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
+	t.Setenv("GITHUB_SHA", testPublishTargetSHA)
+	t.Setenv("DIST_DIR", distDir)
+	t.Setenv("GH_TOKEN", testPublishGitHubToken)
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GITHUB_REPOSITORY", testPublishGitHubRepository)
+	t.Setenv("GITHUB_API_URL", server.URL)
+	t.Setenv("GITHUB_UPLOAD_URL", server.URL)
+
+	if output, err := exec.Command(engine, "release").CombinedOutput(); err != nil {
+		t.Fatalf("go-mk release: %v\n%s", err, output)
+	}
+
+	checksumsPath := filepath.Join(distDir, "checksums.txt")
+	info, err := os.Stat(checksumsPath)
+	if err != nil {
+		t.Fatalf("stat %s: %v", checksumsPath, err)
+	}
+
+	if perm := info.Mode().Perm(); perm != 0o644 {
+		t.Fatalf("checksums.txt permissions = %04o, want 0644", perm)
+	}
+}
+
 func initSingleCommitRepo(t *testing.T, dir string) {
 	t.Helper()
 
