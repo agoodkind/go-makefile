@@ -8,11 +8,11 @@ tool github.com/fzipp/gocyclo/cmd/gocyclo
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.3.0
+	charm.land/bubbletea/v2 v2.4.1
 	charm.land/fang/v2 v2.1.0
 	github.com/google/go-github/v93 v93.0.0
 	github.com/in-toto/attestation v1.2.0
-	github.com/sigstore/sigstore-go v1.4.1
+	github.com/sigstore/sigstore-go v1.4.2
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0
@@ -63,9 +63,9 @@ require (
 	github.com/go-openapi/validate v1.0.4 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/gofrs/flock v0.13.2 // indirect
-	github.com/google/certificate-transparency-go v1.5.0 // indirect
 	github.com/google/go-containerregistry v0.22.1 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect
+	github.com/google/trillian v1.8.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/in-toto/in-toto-golang v0.11.0 // indirect
@@ -84,8 +84,8 @@ require (
 	github.com/secure-systems-lab/go-securesystemslib v0.11.1 // indirect
 	github.com/shibumi/go-pathspec v1.3.0 // indirect
 	github.com/sigstore/protobuf-specs v0.5.3-0.20261112181914-a84bc5ff572a // indirect
-	github.com/sigstore/rekor v1.6.5 // indirect
-	github.com/sigstore/rekor-tiles/v2 v2.4.9 // indirect
+	github.com/sigstore/rekor v1.6.6 // indirect
+	github.com/sigstore/rekor-tiles/v2 v2.4.11 // indirect
 	github.com/sigstore/sigstore v1.11.4 // indirect
 	github.com/sigstore/timestamp-authority/v2 v2.2.2 // indirect
 	github.com/spf13/pflag v1.1.0 // indirect
@@ -109,5 +109,4 @@ require (
 	google.golang.org/grpc v1.85.1 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
-	k8s.io/klog/v2 v2.140.0 // indirect
 )
