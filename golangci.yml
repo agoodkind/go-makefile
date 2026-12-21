@@ -270,6 +270,15 @@ linters:
           - gocritic
         text: dupSubExpr
         source: C\.[A-Za-z_]
+      # cgo rewrites calls and defers passing pointers into single-line
+      # closures with `_cgoCheckPointer(...)` followed immediately by `return`,
+      # and its line directives attribute that generated text to the calling
+      # source line. nlreturn then reports a missing blank line before `return`
+      # against code the author never wrote and cannot restructure away.
+      # Confined to lines that call into C, so ordinary Go keeps the check.
+      - linters:
+          - nlreturn
+        source: C\.[A-Za-z_]
 
 issues:
   uniq-by-line: false
