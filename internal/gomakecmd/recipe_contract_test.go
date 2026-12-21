@@ -15,10 +15,7 @@ import (
 func TestMakeRejectsConsumerRecipeReplacements(t *testing.T) {
 	t.Parallel()
 
-	repoRoot, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	engine := gomk.BuiltTestEngine(t)
 

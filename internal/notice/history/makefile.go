@@ -10,6 +10,15 @@ import (
 
 var errMakefileType = errors.New("historical preparation requires a regular Makefile")
 
+// preparationMakefile checks that path leads to a regular Makefile and
+// returns its absolute path without resolving symbolic links.
+//
+// Make reads the file through any link in the path. Make also splits
+// Makefile paths at spaces, and a link can avoid a space in the target path.
+//
+// Result for "go.mk" in /tmp/link, which links to "/Volumes/External Storage/repo":
+//
+//	"/tmp/link/go.mk", nil
 func preparationMakefile(path string) (string, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -46,5 +55,5 @@ func preparationMakefile(path string) (string, error) {
 		return "", fmt.Errorf("%w: %s", errMakefileType, resolved)
 	}
 
-	return resolved, nil
+	return absolute, nil
 }

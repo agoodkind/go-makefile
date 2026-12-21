@@ -25,7 +25,7 @@ func TestStaticcheckReleaseFailurePreservesInstalledAnalyzer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before, err := os.ReadFile(builtTestAnalyzer(t, filepath.Join("..", "..")))
+	before, err := os.ReadFile(builtTestAnalyzer(t, gomk.TestRepositoryRoot(t)))
 	if err != nil {
 		t.Fatal(err)
 	}

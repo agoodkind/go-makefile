@@ -249,7 +249,7 @@ func TestManagedLintToolsUseConsumerBinaries(t *testing.T) {
 	}
 
 	source, err := os.ReadFile(
-		filepath.Join(gomk.TestRepoRootForTest(t), filepath.FromSlash(lintTestFixtureFile)),
+		filepath.Join(gomk.TestRepositoryRoot(t), filepath.FromSlash(lintTestFixtureFile)),
 	)
 	if err != nil {
 		t.Fatal(err)

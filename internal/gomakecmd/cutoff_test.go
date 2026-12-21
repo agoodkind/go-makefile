@@ -412,7 +412,7 @@ func TestDocStructureNoticeRejectsChangedAndNewComments(t *testing.T) {
 func newConsumerRepositoryWithNotice(t *testing.T, noticeID string) string {
 	t.Helper()
 	consumer := newConsumerRepository(t, beforeNoticeDate)
-	registry, err := os.ReadFile(filepath.Join(gomk.TestRepoRootForTest(t), "notices.txt"))
+	registry, err := os.ReadFile(filepath.Join(gomk.TestRepositoryRoot(t), "notices.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -119,10 +119,7 @@ func TestLegacyMakefileNoticePreservesEffectiveDate(t *testing.T) {
 	t.Parallel()
 
 	engine := gomk.BuiltTestEngine(t)
-	repository, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	repository := gomk.TestRepositoryRoot(t)
 
 	for _, scenario := range []struct {
 		name       string

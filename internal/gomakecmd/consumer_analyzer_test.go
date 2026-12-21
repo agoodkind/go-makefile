@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	gomk "goodkind.io/go-makefile/internal/gomakecmd"
 )
 
 func TestStaticcheckExtraReportsACompilerErrorOnce(t *testing.T) {
@@ -112,10 +114,7 @@ func Double(value int) int { return value * 2 }
 
 func staticcheckResultArguments(t *testing.T) []string {
 	t.Helper()
-	repository, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	repository := gomk.TestRepositoryRoot(t)
 
 	return []string{
 		"staticcheck-extra",

@@ -25,7 +25,7 @@ import (
 func newConsumer(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	repoRoot := gomk.TestRepoRootForTest(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	source := filepath.Join(repoRoot, "bootstrap.mk")
 	body, err := os.ReadFile(source)
@@ -156,7 +156,7 @@ func devDirTree(t *testing.T, marker string) string {
 
 		if name == "scripts/go-mk-bootstrap.sh" {
 			helperBody, err := os.ReadFile(
-				filepath.Join(gomk.TestRepoRootForTest(t), "scripts", "go-mk-bootstrap.sh"),
+				filepath.Join(gomk.TestRepositoryRoot(t), "scripts", "go-mk-bootstrap.sh"),
 			)
 			if err != nil {
 				t.Fatalf("read helper: %v", err)
@@ -274,7 +274,7 @@ func consumerFiles(t *testing.T) map[string]string {
 	files["go.mk"] = "help:\n\t@printf 'stub help\\n'\n"
 
 	for _, asset := range []string{"scripts/go-mk-bootstrap.sh", "scripts/go-mk-bin.sh"} {
-		helperBody, err := os.ReadFile(filepath.Join(gomk.TestRepoRootForTest(t), asset))
+		helperBody, err := os.ReadFile(filepath.Join(gomk.TestRepositoryRoot(t), asset))
 		if err != nil {
 			t.Fatalf("read %s: %v", asset, err)
 		}
@@ -376,7 +376,7 @@ func TestProvisionedRejectsAnEmptyHelper(t *testing.T) {
 // Including go.mk directly leaves GO_MK_BOOTSTRAP_FETCHED unset, so 0 must
 // still fetch rather than fail on a missing .make/golangci.yml.
 func TestProvisionedZeroStillFetchesGolangci(t *testing.T) {
-	repoRoot := gomk.TestRepoRootForTest(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
 	dir := t.TempDir()
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n" +
 		"include " + filepath.Join(repoRoot, "go.mk") + "\n"
@@ -481,7 +481,7 @@ func TestDevDirHelperAcquisitionReplacesRatherThanOverwrites(t *testing.T) {
 // and could not build until the network returned.
 func TestOldBootstrapPrimePreservesCachedAssetsOffline(t *testing.T) {
 	dir := t.TempDir()
-	realGoMk, err := os.ReadFile(filepath.Join(gomk.TestRepoRootForTest(t), "go.mk"))
+	realGoMk, err := os.ReadFile(filepath.Join(gomk.TestRepositoryRoot(t), "go.mk"))
 	if err != nil {
 		t.Fatalf("read go.mk: %v", err)
 	}
@@ -664,7 +664,7 @@ endif
 // requires scripts/go-mk-fetch-one.sh, scripts/go-mk-sync.sh, or
 // notices.txt, none of which the old bootstrap.mk ever fetched.
 func TestOldBootstrapMkParsesWithCurrentGoMkAndNoGoMkProvision(t *testing.T) {
-	repoRoot := gomk.TestRepoRootForTest(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
 	devDir := t.TempDir()
 
 	goMkBody, err := os.ReadFile(filepath.Join(repoRoot, "go.mk"))
@@ -741,7 +741,7 @@ func TestHelperAcquisitionBoundedWhenBootstrapURLStalls(t *testing.T) {
 	server.StallUntilCanceled()
 	dir := t.TempDir()
 
-	source := filepath.Join(gomk.TestRepoRootForTest(t), "bootstrap.mk")
+	source := filepath.Join(gomk.TestRepositoryRoot(t), "bootstrap.mk")
 	body, err := os.ReadFile(source)
 	if err != nil {
 		t.Fatalf("read bootstrap.mk: %v", err)
@@ -786,7 +786,7 @@ func TestHelperAcquisitionBoundedWhenBootstrapURLStalls(t *testing.T) {
 }
 
 func TestDeadCacheVariablesAreGone(t *testing.T) {
-	body, err := os.ReadFile(filepath.Join(gomk.TestRepoRootForTest(t), "go.mk"))
+	body, err := os.ReadFile(filepath.Join(gomk.TestRepositoryRoot(t), "go.mk"))
 	if err != nil {
 		t.Fatalf("read go.mk: %v", err)
 	}
@@ -799,7 +799,7 @@ func TestDeadCacheVariablesAreGone(t *testing.T) {
 }
 
 func TestMoratoriumWordingIsGone(t *testing.T) {
-	root := gomk.TestRepoRootForTest(t)
+	root := gomk.TestRepositoryRoot(t)
 
 	for _, relative := range []string{
 		"bootstrap.mk",
@@ -824,7 +824,7 @@ func TestMoratoriumWordingIsGone(t *testing.T) {
 func TestOldBootstrapStillParsesWithNewGoMk(t *testing.T) {
 	files := consumerFiles(t)
 	// Serve the real go.mk so its own provisioning path is what runs.
-	realGoMk, err := os.ReadFile(filepath.Join(gomk.TestRepoRootForTest(t), "go.mk"))
+	realGoMk, err := os.ReadFile(filepath.Join(gomk.TestRepositoryRoot(t), "go.mk"))
 	if err != nil {
 		t.Fatalf("read go.mk: %v", err)
 	}
@@ -908,7 +908,7 @@ $(shell mkdir -p .make && curl -sS -o .make/snapshot.tar.gz "$(GO_MK_CODELOAD_BA
 // internet, which this asserts against.
 func TestGoMkSkipsItsOwnPrimeWhenHelperProvisioned(t *testing.T) {
 	files := consumerFiles(t)
-	realGoMk, err := os.ReadFile(filepath.Join(gomk.TestRepoRootForTest(t), "go.mk"))
+	realGoMk, err := os.ReadFile(filepath.Join(gomk.TestRepositoryRoot(t), "go.mk"))
 	if err != nil {
 		t.Fatalf("read go.mk: %v", err)
 	}

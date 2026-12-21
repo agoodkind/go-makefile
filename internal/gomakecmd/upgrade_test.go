@@ -19,10 +19,7 @@ func TestUpgradeNoticesPreservePassingConsumerBuild(t *testing.T) {
 	engine := gomk.BuiltTestEngine(t)
 	tempDir := t.TempDir()
 	consumer := newConsumerRepository(t, beforeNoticeDate)
-	repository, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	repository := gomk.TestRepositoryRoot(t)
 
 	original := upgradeFixture(t, "widget.go")
 	writeConsumerFile(t, consumer, "widget/widget.go", original)
@@ -135,10 +132,7 @@ func TestUpgradeNoticeRejectsUncommittedViolation(t *testing.T) {
 	engine := gomk.BuiltTestEngine(t)
 	tempDir := t.TempDir()
 	consumer := newConsumerRepositoryWithNotice(t, "21")
-	repository, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	repository := gomk.TestRepositoryRoot(t)
 
 	original := upgradeFixture(t, "widget.go")
 	writeConsumerFile(t, consumer, "widget/widget.go", original)
