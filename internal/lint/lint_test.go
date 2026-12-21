@@ -132,25 +132,20 @@ func TestStaticcheckScopePattern(t *testing.T) {
 		{
 			name:     "explicit wins",
 			explicit: "custom",
-			flags:    "-time_now_outside_clock",
+			flags:    "-no_any_or_empty_interface",
 			want:     "custom",
 		},
 		{name: "no flags", flags: "", want: ""},
 		{
-			name:  "single scoped flag",
-			flags: "-time_now_outside_clock",
-			want:  "time_now_outside_clock",
-		},
-		{
 			name:  "unscoped flag collapses",
-			flags: "-time_now_outside_clock -no_any_or_empty_interface",
+			flags: "-no_any_or_empty_interface",
 			want:  "",
 		},
-		{name: "disabled flag skipped", flags: "-time_now_outside_clock=false", want: ""},
+		{name: "disabled flag skipped", flags: "-no_any_or_empty_interface=false", want: ""},
 		{
 			name:  "non-flag word skipped",
-			flags: "./... -time_now_outside_clock",
-			want:  "time_now_outside_clock",
+			flags: "./... -no_any_or_empty_interface",
+			want:  "",
 		},
 	}
 	for _, testCase := range cases {
@@ -181,8 +176,8 @@ func TestStaticcheckSuppressFixed(t *testing.T) {
 		},
 		{
 			name:  "flags with scope keeps",
-			flags: "-time_now_outside_clock",
-			scope: "time_now_outside_clock",
+			flags: "-no_any_or_empty_interface",
+			scope: "custom_scope",
 			want:  false,
 		},
 		{name: "no flags keeps", flags: "", scope: "", want: false},

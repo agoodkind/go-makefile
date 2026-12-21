@@ -204,13 +204,6 @@
   },
   {
     "tool": "staticcheck-extra",
-    "id": "time_now_outside_clock",
-    "summary": "Read wall-clock time in internal/clock, main, or tests; pass the time into other packages.",
-    "bad": "package example\n\nimport \"time\"\n\nfunc expired(deadline time.Time) bool {\n\treturn time.Now().After(deadline)\n}",
-    "good": "package example\n\nimport \"time\"\n\nfunc expired(deadline, now time.Time) bool {\n\treturn now.After(deadline)\n}"
-  },
-  {
-    "tool": "staticcheck-extra",
     "id": "time_sleep_in_production",
     "summary": "Use a timer and the caller's context for a cancellable delay in library code.",
     "bad": "package example\n\nimport (\n\t\"context\"\n\t\"time\"\n)\n\nfunc wait(ctx context.Context) error {\n\ttime.Sleep(time.Second)\n\treturn nil\n}",

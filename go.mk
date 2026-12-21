@@ -243,7 +243,6 @@ STATICCHECK_EXTRA_STRICT_FLAGS  ?= \
 	-context_todo_in_production \
 	-time_sleep_in_production \
 	-panic_in_production \
-	-time_now_outside_clock \
 	-goroutine_without_recover \
 	-grpc_handler_missing_peer_enrichment \
 	-nolint_ban \

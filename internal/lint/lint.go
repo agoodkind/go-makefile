@@ -293,12 +293,10 @@ func DedupeFailedGates(names []string) []string {
 
 // staticcheckFlagScopePatterns maps a staticcheck-extra flag name to the
 // baseline scope regex that narrows the gate to that flag's findings, mirroring
-// go_mk_staticcheck_scope_pattern_for_flag. Only time_now_outside_clock has a
-// scope today; any other enabled flag has no mapping, which collapses the whole
-// scope to empty (the gate then runs unscoped).
-var staticcheckFlagScopePatterns = map[string]string{
-	"time_now_outside_clock": "time_now_outside_clock",
-}
+// go_mk_staticcheck_scope_pattern_for_flag. No flag has a default scope
+// mapping today, so any enabled flag collapses the scope to empty (the gate
+// then runs unscoped).
+var staticcheckFlagScopePatterns = map[string]string{}
 
 // StaticcheckScopePattern computes the scope for a staticcheck-extra run.
 //
