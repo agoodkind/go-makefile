@@ -146,15 +146,18 @@ func TestGolangciCacheSaveDecision(t *testing.T) {
 }
 
 func TestRepositoryMakefileForwardsGolangciCacheSaveDecision(t *testing.T) {
-	repoRoot := gomk.TestRepoRootForTest(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
 	cacheDir := filepath.Join(t.TempDir(), "golangci-lint-cache")
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		t.Fatalf("create lint cache: %v", err)
 	}
 
 	githubOutput := filepath.Join(t.TempDir(), "github-output")
+	// Make sets CURDIR to the physical directory, which can contain a space
+	// that the checkout path from TestMain avoids.
 	command := exec.Command(
 		"make",
+		"CURDIR="+repoRoot,
 		"go-mk-golangci-cache-save-decision",
 		"GO_MK_CI_PRIMARY_COMMAND=make build-check",
 		"GO_MK_CI_PRIMARY_OUTCOME=success",

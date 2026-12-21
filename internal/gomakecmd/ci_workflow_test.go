@@ -226,7 +226,7 @@ func readBuildWorkflow(t *testing.T) string {
 
 func readReusableWorkflow(t *testing.T, name string) string {
 	t.Helper()
-	path := filepath.Join("..", "..", ".github", "workflows", name)
+	path := filepath.Join(gomk.TestRepositoryRoot(t), ".github", "workflows", name)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)

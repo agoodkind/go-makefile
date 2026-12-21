@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	gomk "goodkind.io/go-makefile/internal/gomakecmd"
 )
 
 func TestHistoricalNoticeRunsOnlyItsScopedAnalyzer(t *testing.T) {
@@ -44,10 +46,7 @@ Stream: streamRequested || strings.Contains(contentType, "text/event-stream"),
 		"notices.txt",
 		"201\tINTRODUCED=2026-11-07T13:41:31-08:00 GATE=staticcheck-extra PATTERN=doc_structure:\tRequire structured comments\n",
 	)
-	repository, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	repository := gomk.TestRepositoryRoot(t)
 
 	arguments := []string{
 		"staticcheck-extra",
