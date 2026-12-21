@@ -105,7 +105,7 @@ func TestLegacyBypassNamesRemovedFromBlockingGateSurfaces(t *testing.T) {
 	paths := []string{
 		"verification.go",
 		"quality.go",
-		filepath.Join("..", "..", "go.mk"),
+		filepath.Join(gomk.TestRepositoryRoot(t), "go.mk"),
 	}
 	for _, path := range paths {
 		body, err := os.ReadFile(path)

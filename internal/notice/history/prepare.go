@@ -101,7 +101,7 @@ func prepareSource(ctx context.Context) error {
 	}
 
 	arguments = append(arguments, "GO_MK_BIN="+engine, "go-mk-workspace", "go-mk-cgo-deps")
-	// #nosec G702 -- preparationMakefile resolves the required regular file.
+	// #nosec G702 -- preparationMakefile checks that the absolute path leads to a regular file.
 	command := exec.CommandContext(ctx, "make", arguments...)
 	command.Env = append(os.Environ(), "MAKEFLAGS=", "MFLAGS=", "MAKEOVERRIDES=")
 	command.Stdout = os.Stdout

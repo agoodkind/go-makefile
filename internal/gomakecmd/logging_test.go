@@ -221,7 +221,7 @@ func readGoMkLogRecords(t *testing.T, dir string) string {
 
 func engineAssets(t *testing.T) map[string]string {
 	t.Helper()
-	root := gomk.TestRepoRootForTest(t)
+	root := gomk.TestRepositoryRoot(t)
 	assets := make(map[string]string)
 
 	for _, name := range []string{

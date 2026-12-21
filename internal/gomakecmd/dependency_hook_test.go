@@ -17,10 +17,7 @@ func TestGoMkCgoDepsCgoHookResolvesCompilerEnvironment(t *testing.T) {
 		t.Skip("make not available")
 	}
 
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("repo root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	testCases := []struct {
 		name    string
@@ -164,10 +161,7 @@ func TestGoMkCgoDepsFoldsIntoBuildPrereqs(t *testing.T) {
 		t.Skip("make not available")
 	}
 
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("repo root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	testCases := []struct {
 		name         string

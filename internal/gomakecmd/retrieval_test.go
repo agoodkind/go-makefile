@@ -725,7 +725,7 @@ func TestHelperSerializesConcurrentParses(t *testing.T) {
 	const parallel = 4
 	dir := t.TempDir()
 
-	helper := filepath.Join(gomk.TestRepoRootForTest(t), "scripts", "go-mk-bootstrap.sh")
+	helper := filepath.Join(gomk.TestRepositoryRoot(t), "scripts", "go-mk-bootstrap.sh")
 	gomk.SeedTestEngine(t, dir)
 	t.Chdir(dir)
 	lock, err := gomk.TestProvisionLockDir()
@@ -954,7 +954,7 @@ func writeDevDirAsset(t *testing.T, devDir string, relative string, body string)
 func runHelper(t *testing.T, dir string, env map[string]string) (string, string, int) {
 	t.Helper()
 	gomk.SeedTestEngine(t, dir)
-	helper := filepath.Join(gomk.TestRepoRootForTest(t), "scripts", "go-mk-bootstrap.sh")
+	helper := filepath.Join(gomk.TestRepositoryRoot(t), "scripts", "go-mk-bootstrap.sh")
 	command := exec.Command("bash", helper)
 	command.Dir = dir
 	defaults := map[string]string{

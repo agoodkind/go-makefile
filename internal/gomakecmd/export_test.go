@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -34,7 +33,6 @@ var (
 	TestNestedWorktreeRoots              = nestedWorktreeRoots
 	TestPathInAnyRoot                    = pathInAnyRoot
 	TestPrepareSubmodulesForOutputs      = prepareSubmodulesForOutputs
-	TestRepoRootForTest                  = repoRootForTest
 	TestResolveEngineBinary              = resolveEngineBinary
 	TestRunGolangciCacheSaveDecision     = runGolangciCacheSaveDecision
 	TestTestProcessEnvironment           = testProcessEnvironment
@@ -237,20 +235,17 @@ func mustMkdirAll(t *testing.T, directoryPath string) {
 	}
 }
 
+// testRepoRoot returns the go-makefile checkout path that TestMain set.
+//
+// Tests read the checkout path only from this function.
+//
+// Result for a checkout at "/Volumes/External Storage/go-makefile":
+//
+//	"/var/folders/xy/T/go-makefile-tests-123/go-makefile"
 func testRepoRoot(t *testing.T) string {
 	t.Helper()
 
-	return filepath.Clean(filepath.Join(filepath.Dir(testFilePath(t)), "..", ".."))
-}
-
-func testFilePath(t *testing.T) string {
-	t.Helper()
-	_, filePath, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller(0) failed")
-	}
-
-	return filePath
+	return testCheckoutRoot
 }
 
 // WriteFixtureFile creates a file and its parent directories for a test.
@@ -286,18 +281,6 @@ var (
 	TestToolFailedWithoutFindings = toolFailedWithoutFindings
 )
 
-// repoRootForTest resolves the engine checkout so a test can invoke a script by
-// its committed path regardless of the temp working directory.
-func repoRootForTest(t *testing.T) string {
-	t.Helper()
-	output, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		t.Fatalf("resolve repo root: %v", err)
-	}
-
-	return strings.TrimSpace(string(output))
-}
-
 var (
 	testEngineOnce sync.Once
 	testEnginePath string
@@ -313,7 +296,7 @@ var SeedTestEngine = seedTestEngine
 func builtTestEngine(t *testing.T) string {
 	t.Helper()
 	testEngineOnce.Do(func() {
-		root := repoRootForTest(t)
+		root := testRepoRoot(t)
 		dir, err := os.MkdirTemp("", "go-mk-test-engine.")
 		if err != nil {
 			testEngineErr = err

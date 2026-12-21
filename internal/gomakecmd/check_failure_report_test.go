@@ -113,7 +113,7 @@ func workflowScriptOutput(script string, environment map[string]string) ([]byte,
 
 func workflowStepScript(t *testing.T, name string) string {
 	t.Helper()
-	workflowPath := filepath.Join(gomk.TestRepoRootForTest(t), ".github", "workflows", "_ci.yml")
+	workflowPath := filepath.Join(gomk.TestRepositoryRoot(t), ".github", "workflows", "_ci.yml")
 	workflowBytes, err := os.ReadFile(workflowPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", workflowPath, err)

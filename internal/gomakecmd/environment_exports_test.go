@@ -4,15 +4,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	gomk "goodkind.io/go-makefile/internal/gomakecmd"
 )
 
 const testAllowlistedCgoPackage = "github.com/google/certificate-transparency-go/x509"
 
 func TestReleaseExportsCgoOptionalFromConsumerMakefile(t *testing.T) {
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("resolve repository root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	consumerDir := newReleaseMakeFixture(t)
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n_GO_MK_PROVISIONED := 1\n" +
@@ -39,10 +38,7 @@ func TestReleaseExportsCgoOptionalFromConsumerMakefile(t *testing.T) {
 }
 
 func TestReleaseExportsLibraryFromConsumerMakefile(t *testing.T) {
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("resolve repository root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	consumerDir := newReleaseMakeFixture(t)
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n_GO_MK_PROVISIONED := 1\n" +

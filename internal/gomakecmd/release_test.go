@@ -104,10 +104,7 @@ func TestGoBuildMkStampsGklogVersionForLocalBuilds(t *testing.T) {
 		t.Skip("make not available")
 	}
 
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("repo root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	workDir := t.TempDir()
 	makefile := "BINARY := demo\n" +
@@ -142,10 +139,7 @@ func TestGoReleaseMkExportsReleaseBins(t *testing.T) {
 		t.Skip("make not available")
 	}
 
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("repo root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	workDir := t.TempDir()
 	makefile := fmt.Sprintf(
@@ -729,10 +723,7 @@ func TestGoMkCgoDepsHookProvisionsConsumerTarget(t *testing.T) {
 		t.Skip("make not available")
 	}
 
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("repo root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	workDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(workDir, ".make"), 0o755); err != nil {

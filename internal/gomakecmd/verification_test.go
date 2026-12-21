@@ -84,7 +84,7 @@ func TestBuildCheckLeavesGovulncheckStandalone(t *testing.T) {
 
 	dir, env := govulncheckProject(t)
 	download := exec.Command(govulncheckTestGoCommand, "mod", "download")
-	download.Dir = filepath.Join(gomk.TestRepoRootForTest(t), "staticcheck")
+	download.Dir = filepath.Join(gomk.TestRepositoryRoot(t), "staticcheck")
 	downloadEnvironment := maps.Clone(env)
 	downloadEnvironment[lintTestGoProxyEnv] = govulncheckTestGoProxy
 	downloadEnvironment[lintTestGoSumDBEnv] = govulncheckTestGoSumDB
@@ -111,7 +111,7 @@ func TestBuildCheckLeavesGovulncheckStandalone(t *testing.T) {
 	}
 
 	env[govulncheckTestLintGatesEnv] = " "
-	env[lintTestStaticcheckRepoEnv] = filepath.Join(gomk.TestRepoRootForTest(t), "staticcheck")
+	env[lintTestStaticcheckRepoEnv] = filepath.Join(gomk.TestRepositoryRoot(t), "staticcheck")
 	env[govulncheckTestStaticcheckPackageEnv] = "./cmd/staticcheck-extra"
 	gomk.WriteFixtureFile(
 		t,
@@ -232,13 +232,7 @@ func govulncheckTools(t *testing.T) string {
 			return
 		}
 
-		root, err := filepath.Abs("../..")
-		if err != nil {
-			govulncheckToolsErr = err
-
-			return
-		}
-
+		root := gomk.TestRepositoryRoot(t)
 		goMk, err := os.ReadFile(filepath.Join(root, "go.mk"))
 		if err != nil {
 			govulncheckToolsErr = err

@@ -155,7 +155,7 @@ esac
 	assetName := fmt.Sprintf("go-mk_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	checksums := fmt.Sprintf("%s  %s\n", digest, assetName)
 	server := newTestReleaseServer(t, assetName, archiveBytes, checksums, false)
-	repoRoot := gomk.TestRepoRootForTest(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	t.Run(
 		"go-mk-bootstrap.sh",
@@ -208,7 +208,7 @@ func TestShellScriptsFailLoudlyOnReleaseVerificationErrors(t *testing.T) {
 	archiveBytes, _ := buildTestReleaseArchive(t, stubBody)
 	assetName := fmt.Sprintf("go-mk_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	badChecksums := fmt.Sprintf("%s  %s\n", strings.Repeat("0", 64), assetName)
-	repoRoot := gomk.TestRepoRootForTest(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	failureCases := []struct {
 		name      string

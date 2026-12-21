@@ -15,10 +15,7 @@ import (
 func TestMakeEntryPoints(t *testing.T) {
 	t.Parallel()
 
-	repoRoot, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	canonical, err := os.ReadFile(filepath.Join(repoRoot, "templates", "Makefile.tmpl"))
 	if err != nil {

@@ -105,10 +105,7 @@ func TestStaticcheckExtraDoesNotBaselineAConsumerNewerThanTheNotice(t *testing.T
 func newConsumerRepository(t *testing.T, commitDate string) string {
 	t.Helper()
 
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatalf("resolve repository root: %v", err)
-	}
+	repoRoot := gomk.TestRepositoryRoot(t)
 
 	consumerDir := t.TempDir()
 
