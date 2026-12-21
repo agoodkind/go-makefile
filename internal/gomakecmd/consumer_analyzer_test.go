@@ -88,9 +88,9 @@ func TestStaticcheckExtraReportsACompletedAnalysis(t *testing.T) {
 //
 // It multiplies the supplied value by two.
 //
-// For example:
+// Result for the input 3:
 //
-//     Double(3) == 6
+//     6
 func Double(value int) int { return value * 2 }
 `,
 	)

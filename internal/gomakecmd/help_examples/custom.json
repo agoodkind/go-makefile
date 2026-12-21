@@ -16,9 +16,9 @@
   {
     "tool": "staticcheck-extra",
     "id": "doc_structure",
-    "summary": "Include an introduction, an explanation, and an example that shows behavior or a concrete layout. Show the result, error, effect, or how the caller uses the value. A copied signature, bare call, unused value, parameter list, or placeholder does not count as an example.",
-    "bad": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}",
-    "good": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\n//\tfmt.Println(found) // false\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}"
+    "summary": "Include an introduction, an explanation, and a real example of the data the function accepts or returns, such as a struct literal, a map or slice literal, a JSON or YAML document, a string or number, or the exact output text. Go code such as a call, statement, or declaration does not count as an example.",
+    "bad": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example:\n//\n//\tcache := Cache{\"color\": \"blue\"}\n//\t_, found := cache.Lookup(\"missing\")\n//\tfmt.Println(found) // false\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}",
+    "good": "package example\n\ntype Cache map[string]string\n\n// Lookup returns the stored value and reports whether the key exists.\n//\n// A missing key returns an empty string and false.\n//\n// Example cache contents:\n//\n//\tCache{\"color\": \"blue\"}\n//\n// Result for the key \"color\":\n//\n//\t\"blue\", true\nfunc (cache Cache) Lookup(key string) (string, bool) {\n\tvalue, found := cache[key]\n\treturn value, found\n}"
   },
   {
     "tool": "staticcheck-extra",

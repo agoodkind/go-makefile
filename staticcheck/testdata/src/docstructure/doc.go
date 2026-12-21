@@ -10,7 +10,7 @@ func Short() int { return 1 }
 // # Examples
 func Heading() int { return 1 }
 
-// Complete returns one.
+// Complete returns one. // want `doc_structure: replace the Go code`
 //
 // The result is always one.
 //
@@ -124,7 +124,7 @@ func (cache) UnrelatedValue(string) entry { return entry{} }
 //	_ = len(c.UnusedLength("missing").Key)
 func (cache) UnusedLength(string) entry { return entry{} }
 
-// PrintedField returns a cache entry.
+// PrintedField returns a cache entry. // want `doc_structure: replace the Go code`
 //
 // A missing entry has an empty key.
 //
@@ -182,7 +182,7 @@ func (cache) EmptyOutput(string) entry { return entry{} }
 //   - c.BareList("missing")
 func (cache) BareList(string) string { return "" }
 
-// Lookup returns a cached entry and reports whether the key exists.
+// Lookup returns a cached entry and reports whether the key exists. // want `doc_structure: replace the Go code`
 //
 // A missing entry returns an empty string and false.
 //
@@ -192,7 +192,7 @@ func (cache) BareList(string) string { return "" }
 //	println(found) // false
 func (cache) Lookup(string) (string, bool) { return "", false }
 
-// Reset clears the cache.
+// Reset clears the cache. // want `doc_structure: replace the Go code`
 //
 // All keys become unavailable after a reset.
 //
@@ -211,6 +211,95 @@ func (cache) Reset() {}
 //
 //	{"key": "blue"}
 func Layout() string { return `{"key":"blue"}` }
+
+// Value returns a cache entry.
+//
+// A missing entry has an empty key.
+//
+// Result for the key "color":
+//
+//	entry{Key: "color"}
+func (cache) Value(string) entry { return entry{} }
+
+// Text returns a cached entry.
+//
+// A missing entry returns an empty string.
+//
+// Result for the key "color":
+//
+//	"blue"
+func (cache) Text(string) string { return "" }
+
+// Pair returns a cached entry and reports whether the key exists.
+//
+// A missing entry returns an empty string and false.
+//
+// Example cache contents:
+//
+//	cache{"color": "blue"}
+//
+// Result for the key "color":
+//
+//	"blue", true
+func (cache) Pair(string) (string, bool) { return "", false }
+
+// Printed writes the cache contents.
+//
+// Each line contains one key and value.
+//
+// Example:
+//
+//	Output:
+//	color=blue
+func (cache) Printed() {}
+
+// Settings returns the default settings.
+//
+// The port is always set.
+//
+// Result:
+//
+//	name: web
+//	port: 80
+func Settings() string { return "" }
+
+// Offset returns the default offset.
+//
+// The offset moves one step back.
+//
+// Result:
+//
+//	-1
+func Offset() int { return -1 }
+
+// Entries returns the cached entries.
+//
+// Each entry has a key.
+//
+// Result for a cache with one key:
+//
+//	[]*entry{{Key: "a"}}
+func (cache) Entries() []*entry { return nil }
+
+// Dump returns the cached entries.
+//
+// Each entry has a key.
+//
+// Example:
+//
+//	[]entry{{Key: "color"}}
+//	Output:
+//	color=blue
+func (cache) Dump() []entry { return nil }
+
+// Declared returns a record. // want `doc_structure: replace the Go code`
+//
+// Each record includes a key.
+//
+// A record has this layout:
+//
+//	type record struct { Key string }
+func Declared() string { return "" }
 
 // private returns one.
 func private() int { return 1 }

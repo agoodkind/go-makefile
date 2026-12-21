@@ -75,7 +75,7 @@ func TestMakeQualityHelpAfterAllFindings(t *testing.T) {
 
 	assertQualityHelpAfter(t, output, "(errcheck)", docFinding)
 
-	accepted := strings.Replace(qualityExampleSource, `Lookup("")`, `Lookup("") == false`, 1)
+	accepted := strings.Replace(qualityExampleSource, `Lookup("")`, `Result: false`, 1)
 	writeConsumerFile(t, consumer, "widget/quality.go", accepted)
 	output, err = runConsumerMake(consumer, "staticcheck-extra", analyzer)
 	if err != nil || strings.Contains(output, qualityHelpLine) {

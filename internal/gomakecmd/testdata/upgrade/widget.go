@@ -8,9 +8,9 @@ func sum(left, right int) int {
 //
 // It combines additions without changing the input.
 //
-// For example:
+// Result for the input 2:
 //
-//	Double(2) == 4
+//	4
 func Double(value int) int {
 	first := sum(value, value)
 	second := sum(first, value)
