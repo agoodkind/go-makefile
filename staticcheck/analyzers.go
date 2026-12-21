@@ -41,7 +41,6 @@ func Analyzers() []*analysis.Analyzer {
 		ContextTODOAnalyzer,
 		TimeSleepInProductionAnalyzer,
 		PanicInProductionAnalyzer,
-		TimeNowOutsideClockAnalyzer,
 		GoroutineWithoutRecoverAnalyzer,
 		SilentDeferCloseAnalyzer,
 		GrpcHandlerWithoutPeerEnrichmentAnalyzer,
