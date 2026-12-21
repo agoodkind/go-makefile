@@ -19,15 +19,18 @@ const docStructureParagraphCount = 2
 //
 // The analyzer requires a summary paragraph, a separate explanation, and
 // an example that shows a result, error, effect, or use of the result.
-// A concrete layout can serve as the illustration.
+// The example must show data, such as a struct literal, a JSON document,
+// or output text. A call, statement, or declaration in the example fails
+// the check.
 //
 // Run this check by itself with:
 //
 //	staticcheck-extra -doc_structure ./...
 var DocStructureAnalyzer = &analysis.Analyzer{
 	Name: "doc_structure",
-	Doc:  "require an introduction, explanation, and an example that shows an outcome or a concrete layout",
-	Run:  runDocStructure,
+	Doc: "require an introduction, explanation, and an example that shows " +
+		"data or an outcome without Go code",
+	Run: runDocStructure,
 }
 
 func runDocStructure(pass *analysis.Pass) (any, error) {
@@ -66,33 +69,194 @@ func docStructureDiagnostic(function *ast.FuncDecl) string {
 		}
 	}
 
+	const goCode = "replace the Go code with a real example of the data the function " +
+		"accepts or returns, such as a struct literal, a map or slice literal, a JSON " +
+		"or YAML document, a string or number, or the exact output text"
+
 	blocks = blocks[docStructureParagraphCount:]
-	hasIllustration := false
+	hasIllustration, showsBehavior, hasGoCode := false, false, false
 
 	for index, block := range blocks {
 		switch typed := block.(type) {
 		case *comment.Code:
 			hasIllustration = true
-			if docExampleShowsBehavior(
+			hasGoCode = hasGoCode || docExampleIsGoCode(typed.Text)
+			showsBehavior = showsBehavior || docExampleShowsBehavior(
 				typed.Text,
 				function.Name.Name,
 				nextDocBlock(blocks, index),
-			) {
-				return ""
-			}
+			)
 		case *comment.List:
 			hasIllustration = true
-			if docListShowsBehavior(typed, function) {
-				return ""
+			hasGoCode = hasGoCode || docListContainsGoCode(typed)
+			showsBehavior = showsBehavior || docListShowsBehavior(typed, function)
+		}
+	}
+
+	// The two earlier messages keep their conditions because committed
+	// baselines match findings by message text.
+	switch {
+	case showsBehavior && hasGoCode:
+		return goCode
+	case showsBehavior:
+		return ""
+	case hasIllustration:
+		return "show an example result, error, effect, or use of the result"
+	default:
+		return missing
+	}
+}
+
+func docListContainsGoCode(list *comment.List) bool {
+	for _, item := range list.Items {
+		for _, block := range item.Content {
+			if docExampleIsGoCode(docBlockText(block)) {
+				return true
 			}
 		}
 	}
 
-	if hasIllustration {
-		return "show an example result, error, effect, or use of the result"
+	return false
+}
+
+// docExampleSource removes the spaces and backticks around example text.
+//
+// The analyzer compares and parses example text only after this cleanup.
+//
+// Result for the text " `Cache{}` ":
+//
+//	"Cache{}"
+func docExampleSource(text string) string {
+	return strings.Trim(strings.TrimSpace(text), "`")
+}
+
+// docExampleIsGoCode reports whether example text contains Go code other
+// than a value snippet.
+//
+// The check reads the text up to the first line that starts with an outcome
+// label, such as Output:, and treats the rest as output. A Go expression
+// made only of literals, composite literals, keys, names, and signs is a
+// value snippet. Lines in the form key: value, such as YAML, are also value
+// snippets. A call, binary operator, assignment, or declaration is Go code.
+// Text that does not parse as Go, such as JSON, is not Go code.
+//
+// Results for four example texts:
+//
+//	`Record{Name: "web"}`     false
+//	`{"name": "web"}`         false
+//	`port: 80`                false
+//	`Lookup("color") == "x"`  true
+func docExampleIsGoCode(text string) bool {
+	var example strings.Builder
+
+	for line := range strings.SplitSeq(docExampleSource(text), "\n") {
+		label, _, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if ok && docExampleOutcomeLabel(label) {
+			break
+		}
+
+		example.WriteString(line)
+		example.WriteByte('\n')
 	}
 
-	return missing
+	source := strings.TrimSpace(example.String())
+	if source == "" {
+		return false
+	}
+
+	root := parseDocExample(source)
+
+	return root != nil && !docExampleRootIsValue(root, "")
+}
+
+// docExampleRootIsValue reports whether a parsed example contains only
+// value snippets.
+//
+// A bare name that matches the documented function does not count as a
+// value. The parser wraps example lines in a function body, and a function
+// declaration root stands for those lines.
+//
+// Results for the documented function Lookup:
+//
+//	`Lookup`            false
+//	`name: web`         true
+//	`Lookup("color")`   false
+func docExampleRootIsValue(root ast.Node, name string) bool {
+	switch typed := root.(type) {
+	case *ast.Ident:
+		return typed.Name != name
+	case ast.Expr:
+		return docExampleIsValue(typed)
+	case *ast.FuncDecl:
+		for _, statement := range typed.Body.List {
+			if !docExampleStatementIsValue(statement) {
+				return false
+			}
+		}
+
+		return len(typed.Body.List) > 0
+	default:
+		return false
+	}
+}
+
+// docExampleStatementIsValue reports whether a parsed example line is a
+// value, a key: value pair, or an empty line.
+//
+// Results for three parsed lines:
+//
+//	`"blue"`             true
+//	`server: port: 80`   true
+//	`total := 1`         false
+func docExampleStatementIsValue(statement ast.Stmt) bool {
+	switch typed := statement.(type) {
+	case *ast.ExprStmt:
+		return docExampleIsValue(typed.X)
+	case *ast.LabeledStmt:
+		return docExampleStatementIsValue(typed.Stmt)
+	case *ast.EmptyStmt:
+		return true
+	default:
+		return false
+	}
+}
+
+// docExampleIsValue reports whether an expression is a value snippet.
+//
+// A value snippet is a literal, a name, a signed or addressed value, or a
+// composite literal of any type with value elements.
+//
+// Results for four expressions:
+//
+//	`[]*Record{{Name: "a"}}`  true
+//	`-1`                      true
+//	`time.Second`             true
+//	`Lookup("color")`         false
+func docExampleIsValue(expression ast.Expr) bool {
+	switch typed := expression.(type) {
+	case *ast.BasicLit, *ast.Ident:
+		return true
+	case *ast.SelectorExpr:
+		return docExampleIsValue(typed.X)
+	case *ast.ParenExpr:
+		return docExampleIsValue(typed.X)
+	case *ast.UnaryExpr:
+		signs := []token.Token{token.SUB, token.ADD, token.AND}
+
+		return slices.Contains(signs, typed.Op) && docExampleIsValue(typed.X)
+	case *ast.KeyValueExpr:
+		return docExampleIsValue(typed.Key) && docExampleIsValue(typed.Value)
+	case *ast.CompositeLit:
+		for _, element := range typed.Elts {
+			if !docExampleIsValue(element) {
+				return false
+			}
+		}
+
+		return true
+	default:
+		return false
+	}
 }
 
 func nextDocBlock(blocks []comment.Block, index int) string {
@@ -154,7 +318,7 @@ func docListListsParameters(list *comment.List, parameters *ast.FieldList) bool 
 }
 
 func docExampleShowsBehavior(source, name, following string) bool {
-	source = strings.Trim(strings.TrimSpace(source), "`")
+	source = docExampleSource(source)
 	if docExamplePlaceholder(source) {
 		return false
 	}
@@ -177,7 +341,8 @@ func docExampleShowsBehavior(source, name, following string) bool {
 
 	called, used := docExampleUsesResults(root, name)
 	if !called {
-		return docExampleIsLayout(root) || docExampleStatesOutcome(source)
+		return docExampleRootIsValue(root, name) || docExampleIsLayout(root) ||
+			docExampleStatesOutcome(source)
 	}
 
 	return used || docExampleCommentOutcome(source) || docExampleStatesOutcome(following)
