@@ -12,6 +12,53 @@ import (
 	gomk "goodkind.io/go-makefile/internal/gomakecmd"
 )
 
+// Make splits include directives at unescaped spaces.
+func makeIncludePath(repoRoot, filename string) string {
+	return strings.ReplaceAll(filepath.Join(repoRoot, filename), " ", `\ `)
+}
+
+func TestCleanRemovesOnlyTheRequestedPath(t *testing.T) {
+	t.Parallel()
+
+	root := gomk.TestRepositoryRoot(t)
+	for _, test := range []struct {
+		target   string
+		makefile string
+		path     string
+	}{
+		{"clean", "go.mk", "build output"},
+		{"clean-dist", "go-build.mk", "build output/probe"},
+	} {
+		dir := t.TempDir()
+		writeConsumerFile(t, dir, "build", "keep")
+		writeConsumerFile(t, dir, "output", "keep")
+		writeConsumerFile(t, dir, test.path, "remove")
+
+		output, err := runConsumerMake(
+			dir,
+			"-f",
+			filepath.Join(root, test.makefile),
+			test.target,
+			"BINARY=build output",
+			"CMD=.",
+			"DIST_DIR=build output",
+			"GO_MK_DEV_DIR="+root,
+			"GO_MK_BIN="+gomk.BuiltTestEngine(t),
+		)
+		if err != nil {
+			t.Fatalf("make %s: %v\n%s", test.target, err, output)
+		}
+
+		if _, err := os.Stat(filepath.Join(dir, "build output")); !os.IsNotExist(err) {
+			t.Fatalf("expected make %s to remove build output, got %v", test.target, err)
+		}
+
+		for _, name := range []string{"build", "output"} {
+			gomk.AssertFixtureFileText(t, filepath.Join(dir, name), "keep")
+		}
+	}
+}
+
 func TestMakeEntryPoints(t *testing.T) {
 	t.Parallel()
 
@@ -38,7 +85,11 @@ func TestMakeEntryPoints(t *testing.T) {
 				func(t *testing.T) {
 					t.Parallel()
 
-					consumer := t.TempDir()
+					consumer, err := os.MkdirTemp(t.TempDir(), "consumer checkout ")
+					if err != nil {
+						t.Fatal(err)
+					}
+
 					if err := os.WriteFile(
 						filepath.Join(consumer, "go.mod"),
 						[]byte("module example.com/probe\n\ngo 1.26.4\n"),

@@ -208,7 +208,7 @@ version-info:
 	@echo "install_dir: $(INSTALL_DIR)"
 
 clean-dist:
-	@rm -rf $(DIST_DIR)
+	@rm -rf -- "$(DIST_DIR)"
 	@echo "cleaned: $(DIST_DIR)"
 
 endif

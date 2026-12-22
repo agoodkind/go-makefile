@@ -112,7 +112,7 @@ go-mk-cgo-dep-demolib:
 	@printf '%%s\n' "$$CXX" > "%s"
 `,
 		repoRoot,
-		filepath.Join(repoRoot, "go.mk"),
+		makeIncludePath(repoRoot, "go.mk"),
 		ccObservedPath,
 		cxxObservedPath,
 	)
@@ -230,7 +230,7 @@ _GO_MK_PROVISIONED := 1
 %s`,
 		repoRoot,
 		depsLine,
-		filepath.Join(repoRoot, "go.mk"),
+		makeIncludePath(repoRoot, "go.mk"),
 		depTarget,
 	)
 	if err := os.WriteFile(

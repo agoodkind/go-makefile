@@ -153,11 +153,8 @@ func TestRepositoryMakefileForwardsGolangciCacheSaveDecision(t *testing.T) {
 	}
 
 	githubOutput := filepath.Join(t.TempDir(), "github-output")
-	// Make sets CURDIR to the physical directory, which can contain a space
-	// that the checkout path from TestMain avoids.
 	command := exec.Command(
 		"make",
-		"CURDIR="+repoRoot,
 		"go-mk-golangci-cache-save-decision",
 		"GO_MK_CI_PRIMARY_COMMAND=make build-check",
 		"GO_MK_CI_PRIMARY_OUTCOME=success",
