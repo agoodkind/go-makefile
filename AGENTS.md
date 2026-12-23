@@ -1,9 +1,9 @@
 # go-makefile agent notes
 
-Unpinned consumers adopt this repository's main at parse time, so a landing
-here ships on their next build. A cold parse needs Go on PATH to obtain the
-engine. A local checkout override still wins. An air-gapped run reuses a
-pre-provisioned tree.
+Unpinned projects that run the bootstrap helper use the latest published
+go-mk binary. Test release changes with the bundled rules and test older
+consumers with the source archive. Keep the committed bootstrap compatible
+with both paths. A local checkout override builds the engine with Go.
 
 The reusable CI pipeline (prepare, compile and quality in parallel, then the
 release dry run) is described in [docs/ci/overview.md](docs/ci/overview.md). The

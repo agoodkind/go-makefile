@@ -1,7 +1,7 @@
 # go-makefile
 
-Shared Go build, lint, and release automation for `agoodkind` Go projects, driven
-by one fetched file, `go.mk`.
+The go-mk binary runs shared build, lint, and release commands for Go projects.
+Make runs project prerequisites before each command.
 
 ## Adopt it in your repo
 
@@ -18,10 +18,14 @@ by one fetched file, `go.mk`.
   `go run goodkind.io/go-makefile/cmd/go-mk@main scaffold`. Pass
   `--module=<path>` for a new repo when inference from git remote or directory
   name is not enough.
-- `go.mk` and its helpers fetch into `.make/` on every run and are never
-  committed; scaffold gitignores `.make/`. Run `make update-go-mk` to
-  refetch. Set `GO_MK_DEV_DIR` to a local go-makefile checkout to fetch from
-  there instead of `main`.
+- Existing projects keep their committed Makefiles. On the next source refresh,
+  the previous engine installs the updated [bootstrap helper](scripts/go-mk-bootstrap.sh).
+  The next Make invocation uses that helper to check the latest release.
+  The helper verifies the archive checksum before replacing the cached binary.
+  The binary installs its own Make rules, notices, and lint configuration.
+- Set `GO_MK_DEV_DIR` to test a local checkout. A source pin other than
+  `main` keeps the archive for that revision. Set `_GO_MK_PROVISIONED=1`
+  to use a complete cache offline.
 - Repos that generate source before compiling (for example a tree-sitter parser
   or proto) set `GO_MK_GENERATE` to the codegen target name(s) before
   `include bootstrap.mk`. go.mk runs them as an order-only prerequisite of every

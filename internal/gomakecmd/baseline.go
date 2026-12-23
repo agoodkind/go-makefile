@@ -64,7 +64,7 @@ func runBaseline(args []string) int {
 }
 
 func runBaselineForNotice(args []string, directive noticeDirective) int {
-	mode, ok := normalizeBaselineMode(os.Getenv("BASELINE_UPDATE_MODE"))
+	mode, ok := normalizeBaselineMode(os.Getenv(lint.BaselineUpdateModeEnv))
 	if !ok {
 		return cliUsageExitStatus
 	}

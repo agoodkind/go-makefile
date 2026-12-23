@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -749,7 +750,7 @@ func cgoOriginEnvironment(t *testing.T, libraryDir string) []string {
 
 	return []string{
 		"CGO_ENABLED=1",
-		"CGO_LDFLAGS=-L" + libraryDir + " -lprobe -Wl,-rpath," + originRunpath,
+		"CGO_LDFLAGS=" + strconv.Quote("-L"+libraryDir) + " -lprobe -Wl,-rpath," + originRunpath,
 	}
 }
 

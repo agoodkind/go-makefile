@@ -4,7 +4,7 @@
 # (build/lint/fmt) and per-linter sub-targets.
 #
 # Layout: two Go modules in this tree.
-#   .            render.go (scaffold renderer) plus the project README/configs.
+#   .            go-mk and the release assets it embeds.
 #   staticcheck/ the custom analyzer set (clyde-staticcheck-style strict checks).
 # Each gate runs the central go.mk pipeline against all modules.
 

@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/shlex"
+
 	"goodkind.io/go-makefile/internal/cioutput"
 	"goodkind.io/go-makefile/internal/lint"
 )
@@ -453,13 +455,12 @@ func cgoCacheCompilerFingerprint(compilerCommand string) cgoCacheCompilerMetadat
 
 func cgoCacheCompilerOutput(compilerCommand string, arg string) (string, error) {
 	slog.Info("cache-manifest cgo compiler probe", slog.String("arg", arg))
-	// Split the compiler command on whitespace and exec it directly rather than
-	// through a shell. A wrapped compiler such as "ccache oa64-clang" splits into
-	// the program and its leading argument, so the two-word form still works
-	// without concatenating the value into a `sh -c` string (which would be a
-	// shell-injection surface, even though the compiler command is trusted CI
-	// configuration).
-	fields := strings.Fields(compilerCommand)
+	// Preserve quoted compiler paths when a wrapper precedes the compiler.
+	fields, err := shlex.Split(compilerCommand)
+	if err != nil {
+		return "", recordOperationError("parse cgo compiler command", err)
+	}
+
 	if len(fields) == 0 {
 		return "", errEmptyCompilerCommand
 	}

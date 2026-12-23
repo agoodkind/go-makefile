@@ -104,17 +104,30 @@ func ParseEnvironmentPairs(entries []string) ([]EnvironmentPair, error) {
 //	}
 //	// Effect: launchd sends stdout and stderr to widget.log.
 func InstallLaunchdService(options LaunchdServiceOptions) error {
+	rendered, err := RenderLaunchdPlist(options)
+	if err != nil {
+		return err
+	}
+
+	return InstallLaunchdPlist(options, rendered)
+}
+
+// InstallLaunchdPlist installs an application-defined property list.
+//
+// The caller supplies the complete file contents. An unchanged property list
+// leaves a loaded service running.
+//
+// Example output after loading a service:
+//
+//	installed: /Users/demo/Library/LaunchAgents/io.example.app.plist
+//	  logs: /Users/demo/Library/Logs/app.log
+func InstallLaunchdPlist(options LaunchdServiceOptions, rendered string) error {
 	slog.Info(
 		"install launchd service",
 		slog.String("label", options.Label),
 		slog.String("plist_path", options.PlistPath),
 	)
 	if err := validateLaunchdServiceOptions(options); err != nil {
-		return err
-	}
-
-	rendered, err := RenderLaunchdPlist(options)
-	if err != nil {
 		return err
 	}
 
@@ -196,17 +209,30 @@ func InstallLaunchdService(options LaunchdServiceOptions) error {
 //	}
 //	// Effect: systemd restarts the user service after a failure.
 func InstallSystemdUserService(options SystemdUserServiceOptions) error {
+	rendered, err := RenderSystemdUserUnit(options)
+	if err != nil {
+		return err
+	}
+
+	return InstallSystemdUserUnitFile(options, rendered)
+}
+
+// InstallSystemdUserUnitFile installs an application-defined systemd user unit.
+//
+// The caller supplies the complete file contents. An unchanged unit leaves an
+// active service running.
+//
+// Example output after starting a user service:
+//
+//	installed: /home/demo/.config/systemd/user/app.service
+//	  logs: journalctl --user -u app.service -f
+func InstallSystemdUserUnitFile(options SystemdUserServiceOptions, rendered string) error {
 	slog.Info(
 		"install systemd user service",
 		slog.String("unit", options.Unit),
 		slog.String("unit_path", options.UnitPath),
 	)
 	if err := validateSystemdUserServiceOptions(options); err != nil {
-		return err
-	}
-
-	rendered, err := RenderSystemdUserUnit(options)
-	if err != nil {
 		return err
 	}
 

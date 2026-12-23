@@ -1,11 +1,6 @@
-// install orchestration for go-mk. It builds every binary a repo declares and
-// installs each into its target directory, replacing the per-binary build and
-// atomic-install shell that consumers otherwise copy by hand. The build flags,
-// version stamping, and codesign inputs are assembled by the make layer and
-// exported as environment values; this command consumes them, so the one place
-// that knows ldflags stays the make layer. It owns process execution and file
-// I/O; process boundaries emit a structured slog event and return the raw error
-// for the caller to surface.
+// The Make target and CLI share the build and installation commands.
+// The Make target prepares version stamps and signing settings before
+// these commands read the environment.
 
 package gomakecmd
 
@@ -18,6 +13,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/google/shlex"
 
 	"goodkind.io/go-makefile/internal/lint"
 )
@@ -96,7 +93,7 @@ func runBuild() int {
 		return statusFromError(err)
 	}
 
-	if reuseSatisfied("build", cfg) {
+	if reuseSatisfied(goBuildSubcommand, cfg) {
 		writeStdout("build      reused (no build input changed)\n")
 
 		return 0
@@ -116,7 +113,7 @@ func runBuild() int {
 		return code
 	}
 
-	recordReuse("build", cfg)
+	recordReuse(goBuildSubcommand, cfg)
 
 	return 0
 }
@@ -140,18 +137,18 @@ func runUninstall() int {
 
 // loadInstallConfig resolves the install inputs from the environment.
 func loadInstallConfig() (installConfig, error) {
-	binary := strings.TrimSpace(os.Getenv("BINARY"))
+	binary := strings.TrimSpace(os.Getenv(makeBinaryEnv))
 	mainPkg := strings.TrimSpace(os.Getenv(lint.CommandEnv))
 	if mainPkg == "" {
 		mainPkg = "."
 	}
 
-	installDir := strings.TrimSpace(os.Getenv("INSTALL_DIR"))
+	installDir := strings.TrimSpace(os.Getenv(makeInstallDirEnv))
 	if installDir == "" {
 		installDir = defaultInstallDir()
 	}
 
-	distDir := strings.TrimSpace(os.Getenv("DIST_DIR"))
+	distDir := strings.TrimSpace(os.Getenv(makeDistDirEnv))
 	if distDir == "" {
 		distDir = "dist"
 	}
@@ -166,16 +163,21 @@ func loadInstallConfig() (installConfig, error) {
 		timestamp = "none"
 	}
 
+	extraFlags, err := shlex.Split(os.Getenv("GO_BUILD_EXTRA_FLAGS"))
+	if err != nil {
+		return installConfig{}, recordOperationError("parse GO_BUILD_EXTRA_FLAGS", err)
+	}
+
 	return installConfig{
 		bins:                 bins,
 		distDir:              distDir,
-		buildTags:            strings.TrimSpace(os.Getenv("GO_BUILD_TAGS")),
-		ldflags:              strings.TrimSpace(os.Getenv("GO_BUILD_LDFLAGS")),
-		extraFlags:           strings.Fields(os.Getenv("GO_BUILD_EXTRA_FLAGS")),
-		codesignIdentity:     strings.TrimSpace(os.Getenv("CODESIGN_IDENTITY")),
+		buildTags:            strings.TrimSpace(os.Getenv(makeBuildTagsEnv)),
+		ldflags:              strings.TrimSpace(os.Getenv(makeBuildLdflagsEnv)),
+		extraFlags:           extraFlags,
+		codesignIdentity:     strings.TrimSpace(os.Getenv(makeIdentityEnv)),
 		bundleID:             strings.TrimSpace(os.Getenv("BUNDLE_ID")),
 		codesignTimestamp:    timestamp,
-		codesignEntitlements: strings.TrimSpace(os.Getenv("CODESIGN_ENTITLEMENTS")),
+		codesignEntitlements: strings.TrimSpace(os.Getenv(makeEntitlementsEnv)),
 		installPreCommand:    strings.TrimSpace(os.Getenv("GO_MK_INSTALL_PRE_CMD")),
 		installPostCommand:   strings.TrimSpace(os.Getenv("GO_MK_INSTALL_POST_CMD")),
 	}, nil
@@ -264,7 +266,7 @@ func buildAll(cfg installConfig) error {
 // stay inherited from the environment.
 func buildOne(cfg installConfig, bin binSpec) (bool, error) {
 	out := filepath.Join(cfg.distDir, bin.name)
-	args := []string{"build"}
+	args := []string{goBuildSubcommand}
 	if cfg.buildTags != "" {
 		args = append(args, "-tags", cfg.buildTags)
 	}
@@ -369,11 +371,11 @@ func runInstallHook(label string, command string) error {
 // ELF to codesign. An empty identity on macOS is an error, matching the former
 // make macro.
 func signBinary(cfg installConfig, bin string) (bool, error) {
-	if compileGOOS() != "darwin" {
+	if compileGOOS() != darwinOS {
 		return false, nil
 	}
 
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != darwinOS {
 		return false, nil
 	}
 
