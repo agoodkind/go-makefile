@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -433,7 +434,8 @@ func TestCgoCacheCompilerProbeRunsTwoWordCommand(t *testing.T) {
 	writeFakeCcache(t, repoDir)
 	t.Setenv("PATH", repoDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	available, dumpMachine, versionLine := gomk.CgoCacheCompilerForTest("ccache " + fakeCompiler)
+	command := "ccache " + strconv.Quote(fakeCompiler)
+	available, dumpMachine, versionLine := gomk.CgoCacheCompilerForTest(command)
 
 	if !available {
 		t.Fatal("compiler probe did not resolve the ccache-wrapped compiler")

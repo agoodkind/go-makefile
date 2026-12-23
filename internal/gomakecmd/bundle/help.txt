@@ -1,0 +1,32 @@
+Canonical entry points:
+  help-examples [LINTER=... RULE=...]      List choices. Narrow to one rule to print its examples
+  build                                    Run local checks and compile
+  check                                    Unsupported. Run make build directly
+  lint                                     Unsupported. Run make build directly
+  build-check                              vet + lint + Go version
+  govulncheck                              run vulnerability scanning explicitly
+  fmt                                      apply configured Go formatters
+  test                                     go test ./...
+  mutation MUTATION_PACKAGES=...           Run mutation tests and write the report under .make
+  go-version-check                         report whether go.mod tracks the latest Go release
+
+Scoped iteration:
+  lint-diff                                run scoped lint against staged Go files
+  lint-files LINT_FILES=...                run scoped lint against listed files
+  lint-golangci-scope LINTER=.. RULE=..    run one golangci linter or rule against its baseline slice
+
+Lint sub-targets:
+  lint-tools                               install golangci-lint, gofumpt, and goimports
+  lint-golangci                            golangci-lint with baseline gate
+  lint-format                              formatter diff gate
+  lint-gocyclo                             gocyclo with baseline gate
+  lint-deadcode                            deadcode with baseline gate
+  staticcheck-extra                        custom analyzers with baseline gate
+
+Baseline maintenance (requires maintainer confirmation):
+  baseline                                 refresh the recorded baselines
+  lint-golangci-baseline-scope LINTER=.. RULE=.. baseline only one golangci linter or rule slice
+
+Pipeline maintenance:
+  go-mk-sync / update-go-mk                Refresh the bundled Make rules and configuration
+  smoke-fetch                              Verify that the release can provision its files

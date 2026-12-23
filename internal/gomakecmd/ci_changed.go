@@ -179,7 +179,7 @@ func runCIChanged() int {
 		head:           head,
 		defaultBranch:  strings.TrimSpace(os.Getenv("GO_MK_DEFAULT_BRANCH")),
 		refName:        strings.TrimSpace(os.Getenv("GO_MK_REF_NAME")),
-		workspaceUse:   os.Getenv("GO_MK_WORKSPACE_USE"),
+		workspaceUse:   os.Getenv(workspaceUseEnv),
 		generate:       strings.TrimSpace(os.Getenv("GO_MK_GENERATE")),
 		generateInputs: os.Getenv("GO_MK_GENERATE_INPUTS"),
 		outputPath:     outputPath,

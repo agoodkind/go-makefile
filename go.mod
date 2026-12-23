@@ -11,6 +11,7 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	charm.land/fang/v2 v2.1.0
 	github.com/google/go-github/v93 v93.0.0
+	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
 	github.com/in-toto/attestation v1.2.0
 	github.com/sigstore/sigstore-go v1.4.2
 	github.com/spf13/cobra v1.10.2

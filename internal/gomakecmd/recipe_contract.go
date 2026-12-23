@@ -216,7 +216,7 @@ func validateMakeContract(options makeContractOptions) error {
 
 // makeContractArguments preserves argument boundaries while removing directory
 // options because the running Make process has already changed directories.
-const makeReplayExtraArgCount = 7
+const makeReplayExtraArgCount = 8
 
 func makeContractArguments(arguments []string) (makeReplayArguments, error) {
 	result := makeReplayArguments{
@@ -357,6 +357,7 @@ func finishMakeContractArguments(
 		result,
 		"_GO_MK_VALIDATE_PARSE=1",
 		"_GO_MK_PROVISIONED=1",
+		"GO_MK_SKIP_FETCH=1",
 		"-j1",
 		"-f",
 		stopPath,

@@ -239,6 +239,7 @@ func registerEngineCommands(root *cobra.Command) {
 			},
 		},
 		{"provision", "Provision go-makefile assets into .make from the git tarball", runProvision},
+		{"provision-bundle", "Install Make rules from this release", runProvisionBundle},
 		{"mutation", "Run mutation tests and write a report and a summary", runMutation},
 	}
 	for _, entry := range commands {
@@ -273,6 +274,7 @@ func registerEngineCommands(root *cobra.Command) {
 // and the gate. Flag parsing is disabled so each handler keeps its own
 // argument parsing, which the make layer drives with fixed argument strings.
 func registerInputCommands(root *cobra.Command) {
+	root.AddCommand(passThroughCommand("make", "Run a shared Make target", runMakeTarget))
 	root.AddCommand(
 		passThroughCommand(
 			"validate-make",

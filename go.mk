@@ -1,4 +1,7 @@
-# Bootstrap
+# Projects that include this file directly can use the release binary.
+# Older binaries and source pins still need the archive rules below.
+
+# Source selection
 
 GO_MK_BASE_URL      ?= https://raw.githubusercontent.com/agoodkind/go-makefile/main
 GO_MK_API_REPO      ?= agoodkind/go-makefile
@@ -7,11 +10,51 @@ GO_MK_CODELOAD_BASE ?= https://codeload.github.com
 GO_MK_MODULES       ?=
 GO_MK_GOLANGCI_CONFIG ?= .make/golangci.yml
 
+# Direct downloads
+
+# Keep the loader on disk. The helper installs the release rules beside it.
+define __go_mk_direct
+	helper=.make/scripts/go-mk-bootstrap.sh;
+	if [ ! -s "$$helper" ]; then
+		test -z "$(filter 1,$(_GO_MK_PROVISIONED) $(GO_MK_SKIP_FETCH))" || exit 1;
+		mkdir -p .make/scripts || exit 1;
+		tmp=$$(mktemp "$$helper.tmp.XXXXXX") || exit 1;
+		trap 'rm -f "$$tmp"' EXIT;
+		curl -fsSL --connect-timeout 5 --max-time 15 "$(GO_MK_BASE_URL)/scripts/go-mk-bootstrap.sh" -o "$$tmp" &&
+			test -s "$$tmp" && mv "$$tmp" "$$helper" || exit 1;
+	fi;
+	export _GO_MK_DIRECT=1 GO_MK_MODULES="$(GO_MK_MODULES)" GO_MK_API_REPO="$(GO_MK_API_REPO)";
+	export _GO_MK_PROVISIONED="$(_GO_MK_PROVISIONED)" GO_MK_SKIP_FETCH="$(GO_MK_SKIP_FETCH)";
+	bash "$$helper" || echo failed
+endef
+
+# A project that already ran the helper must not start it again.
+__offline := $(filter 1,$(_GO_MK_PROVISIONED) $(GO_MK_SKIP_FETCH))
+__source_ready := $(strip $(GO_MK_PROVISION)$(GO_MK_DEV_DIR))
+__pinned_ref := $(filter-out main,$(GO_MK_API_REF))
+__custom_source := $(filter-out https://codeload.github.com,$(GO_MK_CODELOAD_BASE))
+__use_archive := $(or $(__source_ready),$(__pinned_ref),$(__custom_source))
+
+ifndef __use_archive
+__direct_file := $(filter .make/go.mk,$(lastword $(MAKEFILE_LIST)))
+__entry := $(and $(__direct_file),$(shell $(__go_mk_direct)))
+__failed := $(filter failed,$(__entry))
+ifdef __failed
+$(error Failed to prepare the go-mk release)
+endif
+__bundled := $(filter bundle,$(__entry))
+endif
+
+ifdef __bundled
+include .make/direct.mk
+else
+
+# Archive compatibility
+
 _GO_MK_SCRIPT_FILES := scripts/go-mk-fetch-one.sh scripts/go-mk-bin.sh
 _GO_MK_SCRIPT_FILES += scripts/go-mk-sync.sh notices.txt
 
-# Older projects download only go.mk. Install the helpers before Make caches
-# the first directory listing. A failed download leaves cached files in place.
+# Install the helpers before Make caches the directory listing.
 __GO_MK_ARCHIVE := $(GO_MK_CODELOAD_BASE)/$(GO_MK_API_REPO)/tar.gz/$(GO_MK_API_REF)
 define __go_mk_prime
 	tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/go-mk.XXXXXXXX") || exit 1;
@@ -30,20 +73,22 @@ define __go_mk_prime
 	rm -rf "$$tmp"
 endef
 
-ifneq ($(strip $(_GO_MK_PROVISIONED)),1)
-ifeq ($(strip $(GO_MK_PROVISION)$(GO_MK_DEV_DIR)),)
+__skip_archive := $(or $(__offline),$(__source_ready))
+ifndef __skip_archive
 $(shell mkdir -p .make && { $(__go_mk_prime); } 1>&2)
 endif
-endif
 
-# Keep checkout paths intact. Only Make's wildcard function needs escaped spaces.
+# Helper paths
+
+# Make needs escaped spaces only for file lookups.
 __go_mk_space := $(subst ,, )
 __go_mk_exists = $(wildcard $(subst $(__go_mk_space),\ ,$(1)))
 
 # Make removes the escapes from include paths in MAKEFILE_LIST.
 # If the last word is only part of a path, find the complete file name.
 _GO_MK_SELF := $(lastword $(MAKEFILE_LIST))
-ifeq ($(call __go_mk_exists,$(_GO_MK_SELF)),)
+__known_file := $(call __go_mk_exists,$(_GO_MK_SELF))
+ifndef __known_file
 define __go_mk_find_self
 	file='$(subst ','"'"',$(MAKEFILE_LIST))';
 	while [ ! -f "$$file" ]; do
@@ -55,7 +100,7 @@ define __go_mk_find_self
 	printf '%s' "$$file"
 endef
 _GO_MK_SELF := $(shell $(__go_mk_find_self))
-ifeq ($(_GO_MK_SELF),)
+ifndef _GO_MK_SELF
 $(error Cannot locate go.mk in $(MAKEFILE_LIST))
 endif
 endif
@@ -64,16 +109,20 @@ __GO_MK_ASSET_DIR := $(or $(GO_MK_DEV_DIR),$(_GO_MK_SELF_DIR))
 
 __GO_MK_FETCHED_SCRIPT_DIR := .make/scripts
 _GO_MK_HELPER_DIR := $(__GO_MK_FETCHED_SCRIPT_DIR)
-ifneq ($(call __go_mk_exists,$(__GO_MK_ASSET_DIR)/scripts/go-mk-bin.sh),)
+__local_helpers := $(call __go_mk_exists,$(__GO_MK_ASSET_DIR)/scripts/go-mk-bin.sh)
+ifdef __local_helpers
 _GO_MK_HELPER_DIR := $(__GO_MK_ASSET_DIR)/scripts
 endif
 
 _GO_MK_NOTICES_FILE := .make/notices.txt
-ifneq ($(call __go_mk_exists,$(__GO_MK_ASSET_DIR)/notices.txt),)
+__local_notices := $(call __go_mk_exists,$(__GO_MK_ASSET_DIR)/notices.txt)
+ifdef __local_notices
 _GO_MK_NOTICES_FILE := $(__GO_MK_ASSET_DIR)/notices.txt
 endif
 
-# The fetch script must exist before it can download missing files.
+# Missing files
+
+# Install the fetch script before requesting any other files.
 __GO_MK_FETCH_SCRIPT := $(_GO_MK_HELPER_DIR)/go-mk-fetch-one.sh
 define __go_mk_install_fetcher
 	mkdir -p .make/scripts || exit 1;
@@ -111,19 +160,22 @@ define __go-mk-require-one
 $(if $(call __go_mk_exists,$(1)),,$(error go-makefile expected $(1); rerun without _GO_MK_PROVISIONED))
 endef
 
-ifeq ($(_GO_MK_HELPER_DIR),$(__GO_MK_FETCHED_SCRIPT_DIR))
-ifeq ($(strip $(_GO_MK_PROVISIONED)),1)
+__cached_helpers := $(filter $(__GO_MK_FETCHED_SCRIPT_DIR),$(_GO_MK_HELPER_DIR))
+ifdef __cached_helpers
+ifdef __offline
 $(foreach s,$(_GO_MK_SCRIPT_FILES),$(call __go-mk-require-one,.make/$(s)))
 else
-ifneq ($(shell $(__go_mk_install_fetcher)),ok)
+__fetcher_ready := $(filter ok,$(shell $(__go_mk_install_fetcher)))
+ifndef __fetcher_ready
 $(error go-makefile failed to install $(__GO_MK_FETCH_SCRIPT))
 endif
 $(foreach s,$(_GO_MK_SCRIPT_FILES),$(if $(call __go_mk_exists,.make/$(s)),,$(call __go-mk-fetch-one,$(s))))
 endif
 endif
 
-# Offline builds and projects that already fetched the modules use local files.
-ifneq ($(filter 1,$(GO_MK_BOOTSTRAP_FETCHED) $(_GO_MK_PROVISIONED)),)
+# Check local modules when the helper already installed them.
+__local_modules := $(filter 1,$(GO_MK_BOOTSTRAP_FETCHED) $(__offline))
+ifdef __local_modules
 $(foreach m,$(GO_MK_MODULES),$(call __go-mk-require-one,.make/$(m)))
 $(call __go-mk-require-one,$(GO_MK_GOLANGCI_CONFIG))
 else
@@ -210,7 +262,8 @@ export DEADCODE_DEFAULT_EXCLUDE_PATHS DEADCODE_EXCLUDE_PATHS
 
 STATICCHECK_EXTRA_BIN ?=
 __GO_MK_ANALYZER = $(call __go_mk_exists,$(GO_MK_DEV_DIR)/staticcheck/cmd/staticcheck-extra)
-ifneq ($(and $(GO_MK_DEV_DIR),$(__GO_MK_ANALYZER)),)
+__local_analyzer := $(and $(GO_MK_DEV_DIR),$(__GO_MK_ANALYZER))
+ifdef __local_analyzer
 STATICCHECK_EXTRA_BUILD_REPO ?= $(GO_MK_DEV_DIR)/staticcheck
 endif
 STATICCHECK_EXTRA_BUILD_PKG ?= $(if $(STATICCHECK_EXTRA_BUILD_REPO),./cmd/staticcheck-extra)
@@ -267,8 +320,7 @@ export STATICCHECK_EXTRA_EXCLUDE_PATHS
 
 # Baseline updates
 
-# Gate tokens default to today's Wikipedia featured article slug, but can be
-# swapped to any rotating public or private endpoint that emits one string.
+# Projects can override the command that supplies the daily token.
 GO_MK_GATE_TOKEN_CMD ?= curl -fsSL "https://en.wikipedia.org/api/rest_v1/feed/featured/$$(date -u +%Y/%m/%d)" | jq -r '.tfa.titles.canonical'
 
 BASELINE_CONFIRM   ?=
@@ -300,7 +352,8 @@ export MUTATION_TIMEOUT_COEFFICIENT MUTATION_MIN_SCORE MUTATION_REPORT MUTATION_
 # Engine selection
 
 GO_MK_BIN ?=
-ifneq ($(and $(GO_MK_DEV_DIR),$(call __go_mk_exists,$(GO_MK_DEV_DIR)/cmd/go-mk)),)
+__local_engine := $(and $(GO_MK_DEV_DIR),$(call __go_mk_exists,$(GO_MK_DEV_DIR)/cmd/go-mk))
+ifdef __local_engine
 GO_MK_BUILD_REPO ?= $(GO_MK_DEV_DIR)
 endif
 GO_MK_BUILD_PKG ?= $(if $(GO_MK_BUILD_REPO),./cmd/go-mk)
@@ -315,7 +368,8 @@ export GO_MK_BIN GO_MK_BUILD_REPO GO_MK_BUILD_PKG GO_MK_RELEASE_BASE_URL
 # Build and installation
 
 .PHONY: build deploy clean
-ifeq ($(filter go-build.mk,$(GO_MK_MODULES)),)
+__build_module := $(filter go-build.mk,$(GO_MK_MODULES))
+ifndef __build_module
 build: go-mk-bin
 	@"$(__GO_MK_ENGINE)" build-gate
 	go build $(GO_BUILD_OUTPUT_FLAGS) $(GO_BUILD_FLAGS) $(GO_BUILD_TARGETS)
@@ -470,8 +524,7 @@ smoke-fetch:
 
 # Generated files and Go workspaces
 
-# Set these before including bootstrap.mk. CI watches inputs for changes and
-# caches ignored outputs. The project supplies the generation targets.
+# Projects supply generation targets. CI caches their outputs.
 GO_MK_GENERATE ?=
 GO_MK_GENERATE_INPUTS ?=
 GO_MK_GENERATE_OUTPUTS ?=
@@ -490,8 +543,7 @@ go-mk-workspace: | $(GO_MK_GENERATE)
 
 # C libraries
 
-# Each dependency needs a go-mk-cgo-dep-<name> target. CI includes version
-# pairs and build inputs in the cache key.
+# Each dependency needs a go-mk-cgo-dep-<name> target in the project.
 GO_MK_CGO_DEPS ?=
 GO_MK_CGO_CACHE_VERSIONS ?=
 GO_MK_CGO_CACHE_INPUTS ?=
@@ -508,13 +560,13 @@ __GO_MK_CGO_PLATFORM = $(if $(__GO_MK_HAS_TARGET),$(__GO_MK_CGO_TARGET),$(__GO_M
 GO_MK_CGO_PREFIX ?= $(CURDIR)/.make/cgo/$(__GO_MK_CGO_PLATFORM)
 
 .PHONY: go-mk-cgo-deps
-ifneq ($(strip $(GO_MK_CGO_DEPS)),)
+ifdef GO_MK_CGO_DEPS
 __GO_MK_HOST_GOOS := $(shell go env GOOS)
 __GO_MK_HOST_GOARCH := $(shell go env GOARCH)
 
 # Dependency recipes and Go tools must find the same pkg-config files.
 __GO_MK_PKG_CONFIG := $(GO_MK_CGO_PREFIX)/lib/pkgconfig
-ifneq ($(strip $(PKG_CONFIG_PATH)),)
+ifdef PKG_CONFIG_PATH
 __GO_MK_PKG_CONFIG := $(__GO_MK_PKG_CONFIG):$(PKG_CONFIG_PATH)
 endif
 export PKG_CONFIG_PATH := $(__GO_MK_PKG_CONFIG)
@@ -524,10 +576,10 @@ go-mk-cgo-deps: export GO_MK_TARGET_GOARCH := $(GO_MK_TARGET_GOARCH)
 go-mk-cgo-deps: export GO_MK_CGO_PREFIX := $(GO_MK_CGO_PREFIX)
 go-mk-cgo-deps: export PKG_CONFIG_PATH := $(__GO_MK_PKG_CONFIG)
 
-ifneq ($(strip $(GO_MK_CC)),)
+ifdef GO_MK_CC
 go-mk-cgo-deps: export CC := $(GO_MK_CC)
 endif
-ifneq ($(strip $(GO_MK_CXX)),)
+ifdef GO_MK_CXX
 go-mk-cgo-deps: export CXX := $(GO_MK_CXX)
 endif
 
@@ -538,21 +590,24 @@ go-mk-cgo-deps:
 
 # Only targets that load packages need the full set of prerequisites.
 GO_MK_PREREQS := go-mk-workspace $(GO_MK_GENERATE)
-ifneq ($(strip $(GO_MK_CGO_DEPS)),)
+ifdef GO_MK_CGO_DEPS
 GO_MK_PREREQS += go-mk-cgo-deps
 endif
 build build-check fmt vet test mutation govulncheck: | $(GO_MK_PREREQS)
 lint-golangci lint-deadcode staticcheck-extra: | $(GO_MK_PREREQS)
 
-ifneq ($(strip $(GO_MK_WORKSPACE_USE)),)
+ifdef GO_MK_WORKSPACE_USE
 lint-format: | go-mk-workspace
 endif
+
+# Recipe validation
 
 # Load project modules before checking for duplicate recipes.
 $(foreach m,$(GO_MK_MODULES),$(eval -include .make/$(m)))
 
 _GO_MK_VALIDATE_PARSE ?=
-ifneq ($(strip $(_GO_MK_VALIDATE_PARSE)),1)
+__validation_pass := $(filter 1,$(_GO_MK_VALIDATE_PARSE))
+ifndef __validation_pass
 __GO_MK_VALIDATE_PID := $(shell echo $$PPID)
 __GO_MK_VALIDATE_ENV := GO_MK_BIN="$(GO_MK_BIN)"
 __GO_MK_VALIDATE_ENV += GO_MK_BUILD_REPO="$(GO_MK_BUILD_REPO)"
@@ -566,8 +621,11 @@ __GO_MK_VALIDATE_CMD += --shared-file "$(_GO_MK_SELF)"
 __GO_MK_VALIDATE_CMD += $(foreach m,$(GO_MK_MODULES),--shared-file ".make/$(m)")
 
 __GO_MK_VALIDATE_RESULT := $(shell $(__GO_MK_VALIDATE_ENV) $(__GO_MK_VALIDATE_CMD) 2>&1)
-ifneq ($(lastword $(__GO_MK_VALIDATE_RESULT)),__GO_MK_VALIDATE_EXIT_0)
+__validated := $(filter __GO_MK_VALIDATE_EXIT_0,$(lastword $(__GO_MK_VALIDATE_RESULT)))
+ifndef __validated
 __GO_MK_VALIDATE_ERROR := $(filter-out __GO_MK_VALIDATE_EXIT_%,$(__GO_MK_VALIDATE_RESULT))
 $(error $(or $(__GO_MK_VALIDATE_ERROR),go-makefile recipe validation failed; check engine installation))
 endif
+endif
+
 endif
