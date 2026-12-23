@@ -376,10 +376,14 @@ func TestProvisionedRejectsAnEmptyHelper(t *testing.T) {
 // Including go.mk directly leaves GO_MK_BOOTSTRAP_FETCHED unset, so 0 must
 // still fetch rather than fail on a missing .make/golangci.yml.
 func TestProvisionedZeroStillFetchesGolangci(t *testing.T) {
-	repoRoot := gomk.TestRepositoryRoot(t)
+	repoRoot := filepath.Join(t.TempDir(), "shared makefiles")
+	for name, body := range engineAssets(t) {
+		writeDevDirAsset(t, repoRoot, name, body)
+	}
+
 	dir := t.TempDir()
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n" +
-		"include " + filepath.Join(repoRoot, "go.mk") + "\n"
+		"include " + makeIncludePath(repoRoot, "go.mk") + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte(makefile), 0o644); err != nil {
 		t.Fatalf("write Makefile: %v", err)
 	}

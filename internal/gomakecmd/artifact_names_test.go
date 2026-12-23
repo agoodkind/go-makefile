@@ -1,7 +1,6 @@
 package gomakecmd_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	gomk "goodkind.io/go-makefile/internal/gomakecmd"
@@ -17,8 +16,8 @@ func TestReleaseAssetsListsEveryBinaryAndPlatform(t *testing.T) {
 		"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
 		"BINARY := widget\nCMD := ./widget\n" +
 		"RELEASE_BINS := widget:./widget widget-cgo:./widget:cgo=1,platforms=linux/amd64\n" +
-		"include " + filepath.Join(repoRoot, "go.mk") + "\n" +
-		"include " + filepath.Join(repoRoot, "go-release.mk") + "\n"
+		"include " + makeIncludePath(repoRoot, "go.mk") + "\n" +
+		"include " + makeIncludePath(repoRoot, "go-release.mk") + "\n"
 	writeConsumerFile(t, consumerDir, "Makefile", makefile)
 
 	output, err := runConsumerMake(

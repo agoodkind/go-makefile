@@ -122,7 +122,7 @@ func newConsumerRepository(t *testing.T, commitDate string) string {
 			"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
 			"STATICCHECK_EXTRA_BIN := " + builtTestAnalyzer(t, repoRoot) + "\n" +
 			"GOLANGCI_LINT := " + builtTestLinter(t) + "\n" +
-			"_GO_MK_PROVISIONED := 1\ninclude " + filepath.Join(repoRoot, "go.mk") + "\n",
+			"_GO_MK_PROVISIONED := 1\ninclude " + makeIncludePath(repoRoot, "go.mk") + "\n",
 	}
 	for name, content := range files {
 		writeConsumerFile(t, consumerDir, name, content)

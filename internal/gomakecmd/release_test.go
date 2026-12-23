@@ -110,7 +110,7 @@ func TestGoBuildMkStampsGklogVersionForLocalBuilds(t *testing.T) {
 	makefile := "BINARY := demo\n" +
 		"CMD := ./cmd/demo\n" +
 		"GKLOG_VPKG := goodkind.io/gklog/version\n" +
-		"include " + filepath.Join(repoRoot, "go-build.mk") + "\n\n" +
+		"include " + makeIncludePath(repoRoot, "go-build.mk") + "\n\n" +
 		"print-ldflags:\n" +
 		"\t@printf '%s\\n' '$(GO_BUILD_LDFLAGS)'\n"
 	if err := os.WriteFile(
@@ -151,7 +151,7 @@ include %s
 print-release-bins:
 	@printf '%%s\n' "$$RELEASE_BINS"
 `,
-		filepath.Join(repoRoot, "go-release.mk"),
+		makeIncludePath(repoRoot, "go-release.mk"),
 	)
 	if err := os.WriteFile(
 		filepath.Join(workDir, "Makefile"),
@@ -741,7 +741,7 @@ func TestGoMkCgoDepsHookProvisionsConsumerTarget(t *testing.T) {
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n" +
 		"_GO_MK_PROVISIONED := 1\n" +
 		"GO_MK_CGO_DEPS := demolib\n" +
-		"include " + filepath.Join(repoRoot, "go.mk") + "\n\n" +
+		"include " + makeIncludePath(repoRoot, "go.mk") + "\n\n" +
 		".PHONY: go-mk-cgo-dep-demolib\n" +
 		"go-mk-cgo-dep-demolib:\n" +
 		"\t@mkdir -p \"$$GO_MK_CGO_PREFIX/lib/pkgconfig\"\n" +

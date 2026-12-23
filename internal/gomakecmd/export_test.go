@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -235,17 +236,14 @@ func mustMkdirAll(t *testing.T, directoryPath string) {
 	}
 }
 
-// testRepoRoot returns the go-makefile checkout path that TestMain set.
-//
-// Tests read the checkout path only from this function.
-//
-// Result for a checkout at "/Volumes/External Storage/go-makefile":
-//
-//	"/var/folders/xy/T/go-makefile-tests-123/go-makefile"
 func testRepoRoot(t *testing.T) string {
 	t.Helper()
+	_, source, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate the go-makefile checkout")
+	}
 
-	return testCheckoutRoot
+	return filepath.Clean(filepath.Join(filepath.Dir(source), "..", ".."))
 }
 
 // WriteFixtureFile creates a file and its parent directories for a test.
