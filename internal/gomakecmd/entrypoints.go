@@ -78,6 +78,10 @@ func runMakeTarget(args []string) int {
 		"go-mk-sync":           runProvisionBundle,
 		"update-go-mk":         runProvisionBundle,
 		"release":              runRelease,
+		"release-tag":          runReleaseTag,
+		"release-compile":      runReleaseCompile,
+		"release-package":      runReleasePackage,
+		"release-publish":      runReleasePublish,
 		"go-mk-release-assets": runReleaseAssets,
 	}
 	if handler, ok := commands[target]; ok {

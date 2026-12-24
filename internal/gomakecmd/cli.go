@@ -196,6 +196,22 @@ func registerEngineCommands(root *cobra.Command) {
 			runBuildCheck,
 		},
 		{"release", "Cross-compile, sign, archive, and publish a GitHub release", runRelease},
+		{"release-tag", "Compute and emit the release tag", runReleaseTag},
+		{
+			"release-compile",
+			"Cross-compile release binaries for the target platform",
+			runReleaseCompile,
+		},
+		{
+			"release-package",
+			"Sign, notarize, and archive compiled release binaries",
+			runReleasePackage,
+		},
+		{
+			"release-publish",
+			"Publish release archives and checksums to GitHub",
+			runReleasePublish,
+		},
 		{
 			"release-assets",
 			"Print one archive file name for each binary and platform combination in a release",
