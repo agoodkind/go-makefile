@@ -159,11 +159,9 @@ func writeMutationOutputs(summary mutation.Summary, rendered string) error {
 		return recordOperationError("encode mutation summary", err)
 	}
 
-	if err := os.WriteFile(reportPath, append(encoded, '\n'), 0o600); err != nil {
-		return recordOperationError("write mutation report", err)
+	if err := writeAtomicFile(reportPath, append(encoded, '\n'), workspaceFileMode); err != nil {
+		return err
 	}
 
-	err = os.WriteFile(summaryPath, []byte(rendered), 0o600)
-
-	return recordOperationError("write mutation summary", err)
+	return writeAtomicFile(summaryPath, []byte(rendered), workspaceFileMode)
 }

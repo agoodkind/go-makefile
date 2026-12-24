@@ -341,14 +341,17 @@ func installProvisionAsset(sourcePath string, targetPath string) error {
 		}
 	}
 
+	mode := os.FileMode(workspaceFileMode)
 	if strings.HasSuffix(targetPath, ".sh") {
-		if err := os.Chmod(tempName, 0o755); err != nil {
-			_ = os.Remove(tempName)
+		mode = workspaceExecutableMode
+	}
 
-			return commandError{
-				kind:    errInstallProvisionAsset,
-				message: "error: could not mark " + targetPath + " executable",
-			}
+	if err := os.Chmod(tempName, mode); err != nil {
+		_ = os.Remove(tempName)
+
+		return commandError{
+			kind:    errInstallProvisionAsset,
+			message: "error: could not set permissions on " + targetPath,
 		}
 	}
 
@@ -639,10 +642,7 @@ func writeProvisionState(ref string, etag string) error {
 	slog.Info("provision write state", slog.String("ref", ref))
 	content := fmt.Sprintf("ref=%s\netag=%s\ntimestamp=%d\n", ref, etag, clock.Now().Unix())
 
-	return recordOperationError(
-		"write provisioning state",
-		os.WriteFile(provisionStatePath, []byte(content), 0o600),
-	)
+	return writeAtomicFile(provisionStatePath, []byte(content), workspaceFileMode)
 }
 
 func clearProvisionState() error {
@@ -694,7 +694,8 @@ func recordProvisionCommit(archivePath string) {
 	}
 
 	slog.Info("provision write commit", slog.String("commit", commit))
-	if err := os.WriteFile(provisionCommitPath, []byte(commit+"\n"), 0o600); err != nil {
+	err = writeAtomicFile(provisionCommitPath, []byte(commit+"\n"), workspaceFileMode)
+	if err != nil {
 		slog.Error(
 			"provision write commit failed",
 			slog.String("path", provisionCommitPath),

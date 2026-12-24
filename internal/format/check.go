@@ -252,6 +252,10 @@ func compareCopies(
 		return Verification{}, failure("write formatting comparison", err)
 	}
 
+	if err := os.Chmod(output, 0o644); err != nil {
+		return Verification{}, failure("set formatting comparison permissions", err)
+	}
+
 	return result, nil
 }
 

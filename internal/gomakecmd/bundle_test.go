@@ -142,3 +142,82 @@ func TestDirectDownloadUsesReleaseWithoutReplacingLoader(t *testing.T) {
 		gomk.AssertFixtureFileText(t, filepath.Join(dir, ".make", "go.mk"), loader)
 	}
 }
+
+func TestProvisionCreatesWorldReadableMakeFiles(t *testing.T) {
+	t.Parallel()
+
+	engine := gomk.BuiltTestEngine(t)
+	root := gomk.TestRepositoryRoot(t)
+
+	assertMode := func(t *testing.T, filePath string, want os.FileMode) {
+		t.Helper()
+		info, err := os.Stat(filePath)
+		if err != nil {
+			t.Fatalf("stat %s: %v", filePath, err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Fatalf("%s mode = %04o, want %04o", filePath, got, want)
+		}
+	}
+
+	t.Run(
+		"provision-bundle",
+		func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			cmd := exec.CommandContext(t.Context(), engine, "provision-bundle")
+			cmd.Dir = dir
+			env := map[string]string{"GO_MK_MODULES": "go-build.mk go-release.mk"}
+			cmd.Env = gomk.TestTestProcessEnvironment(env)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("go-mk provision-bundle: %v\n%s", err, output)
+			}
+
+			for _, rel := range []string{".make/go.mk", ".make/golangci.yml", ".make/notices.txt"} {
+				assertMode(t, filepath.Join(dir, rel), 0o644)
+			}
+			assertMode(t, filepath.Join(dir, ".make/scripts/go-mk-bootstrap.sh"), 0o755)
+
+			commitPath := filepath.Join(dir, ".make/.go-mk-commit")
+			if _, err := os.Stat(commitPath); err == nil {
+				assertMode(t, commitPath, 0o644)
+			}
+
+			// Verify stale 0600 permissions are repaired on re-run even when content matches.
+			goMkPath := filepath.Join(dir, ".make/go.mk")
+			if err := os.Chmod(goMkPath, 0o600); err != nil {
+				t.Fatalf("chmod %s: %v", goMkPath, err)
+			}
+			retry := exec.CommandContext(t.Context(), engine, "provision-bundle")
+			retry.Dir = dir
+			retry.Env = gomk.TestTestProcessEnvironment(env)
+			if output, err := retry.CombinedOutput(); err != nil {
+				t.Fatalf("go-mk provision-bundle retry: %v\n%s", err, output)
+			}
+			assertMode(t, goMkPath, 0o644)
+		},
+	)
+
+	t.Run(
+		"provision-dev-dir",
+		func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			cmd := exec.CommandContext(t.Context(), engine, "provision")
+			cmd.Dir = dir
+			env := map[string]string{
+				"GO_MK_DEV_DIR": root,
+				"GO_MK_MODULES": "go-build.mk go-release.mk",
+			}
+			cmd.Env = gomk.TestTestProcessEnvironment(env)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("go-mk provision: %v\n%s", err, output)
+			}
+
+			for _, rel := range []string{".make/go.mk", ".make/golangci.yml", ".make/notices.txt"} {
+				assertMode(t, filepath.Join(dir, rel), 0o644)
+			}
+			assertMode(t, filepath.Join(dir, ".make/scripts/go-mk-bootstrap.sh"), 0o755)
+		},
+	)
+}
