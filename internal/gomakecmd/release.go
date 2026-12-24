@@ -66,6 +66,31 @@ func runRelease() int {
 	return statusFromError(newReleaseRunner().RunConfiguredStage(loadReleaseConfig))
 }
 
+func runReleaseStage(stage string) int {
+	cfg, err := loadReleaseConfig()
+	if err != nil {
+		return statusFromError(err)
+	}
+
+	return statusFromError(newReleaseRunner().Run(stage, cfg))
+}
+
+func runReleaseTag() int {
+	return runReleaseStage("tag")
+}
+
+func runReleaseCompile() int {
+	return runReleaseStage("compile")
+}
+
+func runReleasePackage() int {
+	return runReleaseStage("package")
+}
+
+func runReleasePublish() int {
+	return runReleaseStage("publish")
+}
+
 func runCIReleaseDetect() int {
 	return statusFromError(detectCIReleaseConfiguration())
 }

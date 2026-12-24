@@ -43,7 +43,7 @@
 # Detached GPG signing reads GPG_PRIVATE_KEY (and optional GPG_PASSPHRASE), and
 # registry publication reads RELEASE_REGISTRY_TOKEN.
 
-.PHONY: release
+.PHONY: release release-tag release-compile release-package release-publish
 
 LIBRARY                             ?=
 RELEASE_PLATFORMS                   ?=
@@ -99,6 +99,9 @@ export GO_MK_CGO_OPTIONAL
 release: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" release
 
+release-tag release-compile release-package release-publish: | go-mk-bin
+	@"$(__GO_MK_ENGINE)" $@
+
 .PHONY: go-mk-release-assets
 go-mk-release-assets: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" release-assets
@@ -112,6 +115,7 @@ go-mk-release-assets: | go-mk-bin
 # default is a no-op.
 ifneq ($(strip $(GO_MK_PREREQS)),)
 ifneq ($(strip $(LIBRARY)),1)
+release-compile: | $(GO_MK_PREREQS)
 ifeq ($(filter tag publish package,$(RELEASE_STAGE)),)
 release: | $(GO_MK_PREREQS)
 endif

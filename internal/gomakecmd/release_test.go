@@ -1455,3 +1455,72 @@ type sentinelRetryError string
 func (e sentinelRetryError) Error() string {
 	return string(e)
 }
+
+func TestReleaseStageTargetsHonorPrereqs(t *testing.T) {
+	makeBin, err := exec.LookPath("make")
+	if err != nil {
+		t.Skip("make not available")
+	}
+
+	engine, fixture := relProcCgoCommandFixture(t)
+	repoRoot := gomk.TestRepositoryRoot(t)
+	prereqMarker := filepath.Join(fixture.workDir, "prereq-ran")
+	makefile := fmt.Sprintf(
+		`BINARY := consumer
+CMD := .
+GO_MK_MODULES := go-release.mk
+GO_MK_PREREQS := mark-prereq
+__GO_MK_ENGINE := %s
+include %s
+
+go-mk-bin:
+	@:
+
+mark-prereq:
+	@printf 'ran\n' > %s
+`,
+		engine,
+		makeIncludePath(repoRoot, "go-release.mk"),
+		prereqMarker,
+	)
+	makefilePath := filepath.Join(fixture.workDir, "Makefile")
+	if err := os.WriteFile(makefilePath, []byte(makefile), 0o644); err != nil {
+		t.Fatalf("write Makefile: %v", err)
+	}
+
+	tagCmd := exec.Command(makeBin, "--no-print-directory", "release-tag")
+	tagCmd.Dir = fixture.workDir
+	tagEnv := relProcCgoCommandEnv(fixture)
+	tagCmd.Env = append(tagEnv, "RELEASE_STAGE=", "RELEASE_TAG=v1.2.3")
+	tagOutput, err := tagCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make release-tag failed: %v\n%s", err, tagOutput)
+	}
+	if !strings.Contains(string(tagOutput), "v1.2.3") {
+		t.Fatalf("make release-tag output = %q, want v1.2.3", tagOutput)
+	}
+	if _, err := os.Stat(prereqMarker); !os.IsNotExist(err) {
+		t.Fatalf("release-tag ran GO_MK_PREREQS unexpectedly: stat err = %v", err)
+	}
+
+	compileCmd := exec.Command(makeBin, "--no-print-directory", "release-compile")
+	compileCmd.Dir = fixture.workDir
+	compileEnv := relProcCgoCommandEnv(fixture)
+	compileCmd.Env = append(
+		compileEnv,
+		"RELEASE_STAGE=",
+		"RELEASE_PLATFORMS=linux/amd64",
+		"GO_MK_CGO_DEPS=",
+	)
+	compileOutput, err := compileCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make release-compile failed: %v\n%s", err, compileOutput)
+	}
+	if got := relProcReadFile(t, prereqMarker); got != "ran\n" {
+		t.Fatalf("release-compile prereq marker = %q, want ran", got)
+	}
+	binaryPath := filepath.Join(fixture.workDir, "dist", "consumer_linux_amd64", "consumer")
+	if _, err := os.Stat(binaryPath); err != nil {
+		t.Fatalf("stat compiled consumer: %v", err)
+	}
+}

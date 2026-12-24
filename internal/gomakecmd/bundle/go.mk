@@ -385,7 +385,11 @@ export GO_MK_DEFAULT_PLATFORMS
 # Releases
 
 ifdef __release_module
-__commands += release go-mk-release-assets
+__commands += release release-tag release-compile release-package release-publish go-mk-release-assets
+
+ifndef __library_mode
+release-compile: | $(GO_MK_PREREQS)
+endif
 
 # Only the compile stage needs generated code and C libraries.
 __skip_release_build := $(or $(__library_mode),$(filter tag publish package,$(RELEASE_STAGE)))
