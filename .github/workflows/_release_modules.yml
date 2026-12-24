@@ -77,9 +77,7 @@ jobs:
             ${{ steps.publish.outputs.directory }}/go.mod
             ${{ steps.publish.outputs.directory }}/go.sum
       - id: tag
-        env:
-          RELEASE_STAGE: tag
-        run: make release
+        run: make release-tag
         working-directory: ${{ steps.publish.outputs.directory }}
       - id: platforms
         env:
@@ -167,9 +165,8 @@ jobs:
       - name: Publish
         env:
           RELEASE_PRERELEASE: ${{ inputs.prerelease }}
-          RELEASE_STAGE: publish
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
-        run: make release
+        run: make release-publish
         working-directory: ${{ needs.tag.outputs.publish_directory }}
       - name: Attest checksums
         uses: actions/attest@v4

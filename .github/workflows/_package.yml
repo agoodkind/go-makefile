@@ -174,7 +174,6 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
       - name: Package
         env:
-          RELEASE_STAGE: package
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_PLATFORMS: ${{ matrix.goos }}/${{ matrix.goarch }}
           RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
@@ -186,7 +185,7 @@ jobs:
           QUILL_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
           QUILL_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           QUILL_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
-        run: make release
+        run: make release-package
         working-directory: ${{ inputs.working_directory }}
       - name: Save quill
         if: matrix.goos == 'darwin' && steps.quill-cache.outputs.cache-hit != 'true'
