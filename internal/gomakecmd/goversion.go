@@ -120,11 +120,7 @@ func freshCachedGoVersion(cachePath string) (string, bool) {
 // errors because the check is best-effort.
 func writeGoVersionCache(cachePath, version string) {
 	slog.Info("go version cache write", slog.String("path", cachePath))
-	if err := os.MkdirAll(makeDir, 0o755); err != nil {
-		return
-	}
-
-	_ = os.WriteFile(cachePath, []byte(version+"\n"), 0o600)
+	_ = writeAtomicFile(cachePath, []byte(version+"\n"), workspaceFileMode)
 }
 
 // fetchLatestStableGo queries the Go release endpoint and returns the version

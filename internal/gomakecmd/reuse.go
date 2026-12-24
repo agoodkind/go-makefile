@@ -333,17 +333,7 @@ func writeReuseStamp(mode string, record reuseRecord) {
 		return
 	}
 
-	if mkdirErr := os.MkdirAll(filepath.Dir(reuseStampFile), 0o755); mkdirErr != nil {
-		slog.Warn(
-			"build reuse could not create its stamp directory",
-			slog.String("path", filepath.Dir(reuseStampFile)),
-			slog.String("err", mkdirErr.Error()),
-		)
-
-		return
-	}
-
-	if writeErr := os.WriteFile(reuseStampFile, encoded, 0o600); writeErr != nil {
+	if writeErr := writeAtomicFile(reuseStampFile, encoded, workspaceFileMode); writeErr != nil {
 		slog.Warn(
 			"build reuse could not write its stamp",
 			slog.String("path", reuseStampFile),

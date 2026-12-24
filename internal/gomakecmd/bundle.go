@@ -113,6 +113,11 @@ func bundleRevision() string {
 // Preserve modification times when Make parses the same rules again.
 func publishBundleFile(name string, body []byte, offline bool) error {
 	path := filepath.Join(makeDir, name)
+	mode := os.FileMode(workspaceFileMode)
+	if name == provisionSelfAsset {
+		mode = workspaceExecutableMode
+	}
+
 	info, err := os.Lstat(path)
 	if err == nil && info.Mode().IsRegular() {
 		current, readErr := os.ReadFile(path)
@@ -120,7 +125,10 @@ func publishBundleFile(name string, body []byte, offline bool) error {
 			return recordOperationError("read cached release file", readErr)
 		}
 
-		if bytes.Equal(current, body) {
+		// Online runs rewrite a cached file when its permissions do not match (such as
+		// mode 0600 from an older release). Offline runs refuse to write files, so they
+		// accept matching bytes instead of failing on stale permissions.
+		if bytes.Equal(current, body) && (offline || info.Mode().Perm() == mode) {
 			return nil
 		}
 	}
@@ -133,26 +141,6 @@ func publishBundleFile(name string, body []byte, offline bool) error {
 	}
 
 	slog.Info("install bundled asset", slog.String("path", path))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return recordOperationError("create asset directory", err)
-	}
 
-	temp, err := os.CreateTemp(filepath.Dir(path), ".asset-*")
-	if err != nil {
-		return recordOperationError("stage release asset", err)
-	}
-
-	defer func() { _ = os.Remove(temp.Name()) }()
-	_, writeErr := temp.Write(body)
-	if err := errors.Join(writeErr, temp.Close()); err != nil {
-		return recordOperationError("write release asset", err)
-	}
-
-	if name == provisionSelfAsset {
-		if err := os.Chmod(temp.Name(), 0o755); err != nil {
-			return recordOperationError("mark bootstrap helper executable", err)
-		}
-	}
-
-	return recordOperationError("install release asset", os.Rename(temp.Name(), path))
+	return writeAtomicFile(path, body, mode)
 }

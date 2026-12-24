@@ -192,6 +192,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ needs.tag.outputs.publish_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ needs.tag.outputs.publish_directory }}/go.mod
+            ${{ needs.tag.outputs.publish_directory }}/go.sum
       - name: Verify release assets
         env:
           RELEASE_BINARIES: ${{ inputs.binary }}
