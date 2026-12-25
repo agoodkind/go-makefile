@@ -290,13 +290,12 @@ jobs:
       - name: Compile
         env:
           GOCACHE: ${{ github.workspace }}/.make/ci-go-build
-          RELEASE_STAGE: compile
           RELEASE_TAG: ${{ inputs.release_tag }}
           RELEASE_PLATFORMS: ${{ matrix.goos }}/${{ matrix.goarch }}
           CGO_ENABLED: ${{ inputs.cgo && '1' || '0' }}
           GO_MK_CGO_CACHE_KEY: ${{ steps.go-mk-cache.outputs.cgo_cache_key }}
           GO_MK_CGO_CACHE_HIT: ${{ steps.cgo-cache-restore.outputs.cache-hit }}
-        run: make release
+        run: make release-compile
         working-directory: ${{ inputs.working_directory }}
       - name: Show ccache stats
         if: inputs.cgo

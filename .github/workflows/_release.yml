@@ -206,12 +206,11 @@ jobs:
           fi
       - id: tag
         env:
-          RELEASE_STAGE: tag
           RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
           RELEASE_SEMVER_INITIAL: ${{ inputs.semver_initial }}
           RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
           RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
-        run: make release
+        run: make release-tag
         working-directory: ${{ inputs.working_directory }}
       - id: platforms
         env:
@@ -295,7 +294,6 @@ jobs:
       - name: Publish
         env:
           RELEASE_PRERELEASE: ${{ inputs.prerelease }}
-          RELEASE_STAGE: publish
           RELEASE_TAG: ${{ needs.tag.outputs.tag }}
           RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
           RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
@@ -312,7 +310,7 @@ jobs:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
-        run: make release
+        run: make release-publish
         working-directory: ${{ inputs.working_directory }}
       - name: Attest checksums
         uses: actions/attest@v4
