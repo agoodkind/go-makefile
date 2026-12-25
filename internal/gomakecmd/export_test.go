@@ -140,6 +140,7 @@ var (
 	CgoPrefixForTarget          = cgoPrefixForTarget
 	ProvisionCgoDeps            = provisionCgoDeps
 	SignDarwinWithRetry         = signDarwinWithRetry
+	VerifyDarwinSigningIdentity = verifyDarwinSigningIdentity
 	DirWritable                 = dirWritable
 )
 

@@ -211,3 +211,36 @@ func TestLoadReleaseConfigRejectsReleaseBinsWithoutPrimary(t *testing.T) {
 		t.Fatalf("releaseconfig.Load(gitRevision, defaultPlatforms) error = %v", err)
 	}
 }
+
+func TestLoadReleaseConfigBundleIDAndExtraLdflags(t *testing.T) {
+	t.Setenv("BINARY", "clyde")
+	t.Setenv("RELEASE_BINS", "")
+	t.Setenv("BUNDLE_ID", "")
+	t.Setenv(
+		"GO_BUILD_CUSTOM_LDFLAGS",
+		"-X goodkind.io/clyde/internal/daemonsupervisor.BuildFingerprint=deadbeef",
+	)
+	t.Setenv("RELEASE_LDFLAGS", "-X example.com/extra.Flag=1")
+
+	cfg, err := releaseconfig.Load(gitRevision, defaultPlatforms)
+	if err != nil {
+		t.Fatalf("releaseconfig.Load() error: %v", err)
+	}
+
+	if cfg.BundleID != "io.goodkind.clyde" {
+		t.Fatalf("BundleID = %q, want io.goodkind.clyde", cfg.BundleID)
+	}
+
+	if got := cfg.SigningIdentity("clyde"); got != "io.goodkind.clyde" {
+		t.Fatalf("SigningIdentity(clyde) = %q, want io.goodkind.clyde", got)
+	}
+
+	if got := cfg.SigningIdentity("clyde-helper"); got != "io.goodkind.clyde-helper" {
+		t.Fatalf("SigningIdentity(clyde-helper) = %q, want io.goodkind.clyde-helper", got)
+	}
+
+	wantLdflags := "-X goodkind.io/clyde/internal/daemonsupervisor.BuildFingerprint=deadbeef -X example.com/extra.Flag=1"
+	if cfg.ExtraLdflags != wantLdflags {
+		t.Fatalf("ExtraLdflags = %q, want %q", cfg.ExtraLdflags, wantLdflags)
+	}
+}

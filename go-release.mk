@@ -6,6 +6,9 @@
 #
 # Inputs (from go-build.mk and the project Makefile):
 #   BINARY, CMD, VPKG, GKLOG_VPKG   build identity and version stamping
+#   BUNDLE_ID                       macOS signing identifier (default io.goodkind.$(BINARY))
+#   GO_BUILD_CUSTOM_LDFLAGS         project linker flags captured before go-build.mk stamps
+#   RELEASE_LDFLAGS                 additional linker flags appended for release builds
 #   LIBRARY                         set to 1 for a tag-only library release (no binaries or archives)
 #   RELEASE_BINS                    full name:cmd[:opts] set to release (default BINARY:CMD; must
 #                                   include BINARY). opts is a comma-separated key=value list:
@@ -45,6 +48,9 @@
 
 .PHONY: release release-tag release-compile release-package release-publish
 
+BUNDLE_ID                           ?= $(if $(strip $(BINARY)),io.goodkind.$(BINARY),)
+GO_BUILD_CUSTOM_LDFLAGS             ?=
+RELEASE_LDFLAGS                     ?=
 LIBRARY                             ?=
 RELEASE_PLATFORMS                   ?=
 RELEASE_BINS                        ?=
@@ -71,6 +77,9 @@ export BINARY
 export CMD
 export VPKG
 export GKLOG_VPKG
+export BUNDLE_ID
+export GO_BUILD_CUSTOM_LDFLAGS
+export RELEASE_LDFLAGS
 export LIBRARY
 export DIST_DIR
 export RELEASE_PRERELEASE
