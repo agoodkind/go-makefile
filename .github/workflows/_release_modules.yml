@@ -103,6 +103,7 @@ jobs:
     name: Compile ${{ matrix.module.working_directory }}
     needs: tag
     strategy:
+      fail-fast: false
       matrix:
         module: ${{ fromJSON(needs.tag.outputs.modules) }}
     permissions:
@@ -122,6 +123,7 @@ jobs:
     name: Package ${{ matrix.module.working_directory }}
     needs: [tag, compile]
     strategy:
+      fail-fast: false
       matrix:
         module: ${{ fromJSON(needs.tag.outputs.modules) }}
     permissions:

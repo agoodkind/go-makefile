@@ -31,9 +31,10 @@ GO_MK_BOOTSTRAP_URL := $(GO_MK_BOOTSTRAP_BASE_URL)/$(GO_MK_API_REPO)/$(GO_MK_API
 # a fetched file can: any future change here needs another consumer PR. The
 # curl flags below give it the same treatment go-mk provision got.
 # --speed-limit/--speed-time abort a stalled connection by lack of
-# progress rather than elapsed time (a stall dies in ~3s instead of riding
-# --max-time out), and --retry-max-time caps the retry cascade at two attempts
-# instead of leaving it unbounded (curl treats a speed-limit or max-time abort
+# progress rather than elapsed time (a stall dies in ~10s instead of riding
+# --max-time out), and --retry-max-time caps the retry cascade at 30s so
+# transient stalls get up to three attempts instead of exhausting the budget
+# on the first slow connect (curl treats a speed-limit or max-time abort
 # as a retriable transient error, so uncapped retries would cost roughly 4x
 # --max-time). --connect-timeout is 5, not tighter, for the same reason
 # the provisioned fetch's is: connect time (DNS, TCP, TLS setup) has nothing to do with
@@ -57,9 +58,9 @@ define _go_mk_get_bootstrap
 		mkdir -p .make/scripts; \
 		tmp=$$(mktemp "$(GO_MK_BOOTSTRAP).tmp.XXXXXX") || exit 1; \
 		if curl -fsSL --connect-timeout 5 --max-time 15 \
-			--speed-limit 1024 --speed-time 3 \
-			--retry 3 --retry-delay 2 --retry-max-time 4 \
-			"$(GO_MK_BOOTSTRAP_URL)" -o "$$tmp" 2>/dev/null && [ -s "$$tmp" ]; then \
+			--speed-limit 1024 --speed-time 10 \
+			--retry 3 --retry-delay 2 --retry-max-time 30 \
+			"$(GO_MK_BOOTSTRAP_URL)" -o "$$tmp" && [ -s "$$tmp" ]; then \
 			mv "$$tmp" "$(GO_MK_BOOTSTRAP)"; \
 		else \
 			rm -f "$$tmp"; \
