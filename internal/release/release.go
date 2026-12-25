@@ -64,7 +64,7 @@ type Runner struct {
 	provisionCgoDeps            func(string, string) (string, error)
 	buildPlatformEnv            func(string, string, string, string) []string
 	resolveQuill                func() (string, error)
-	signAndNotarizeDarwinBinary func(string, string, string) error
+	signAndNotarizeDarwinBinary func(string, string, string, string) error
 	runProcess                  func(string, []string, []string) error
 	writeStdout                 func(string)
 }
@@ -82,7 +82,7 @@ func New(
 	provisionCgoDeps func(string, string) (string, error),
 	buildPlatformEnv func(string, string, string, string) []string,
 	resolveQuill func() (string, error),
-	signAndNotarizeDarwinBinary func(string, string, string) error,
+	signAndNotarizeDarwinBinary func(string, string, string, string) error,
 	runProcess func(string, []string, []string) error,
 	writeStdout func(string),
 ) *Runner {
@@ -193,7 +193,13 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 				fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch),
 				binary.Name,
 			)
-			if err := runner.signAndNotarizeDarwinBinary(quill, bin, cfg.Entitlements); err != nil {
+			identity := cfg.SigningIdentity(binary.Name)
+			if err := runner.signAndNotarizeDarwinBinary(
+				quill,
+				bin,
+				identity,
+				cfg.Entitlements,
+			); err != nil {
 				return err
 			}
 		}
@@ -514,6 +520,10 @@ func (runner *Runner) buildReleaseBinary(
 //	fmt.Println(release.Ldflags(releaseconfig.Config{})) // -s -w
 func Ldflags(cfg releaseconfig.Config) string {
 	parts := []string{"-s", "-w"}
+	if extra := strings.TrimSpace(cfg.ExtraLdflags); extra != "" {
+		parts = append(parts, extra)
+	}
+
 	if cfg.VersionPkg != "" {
 		parts = append(
 			parts,

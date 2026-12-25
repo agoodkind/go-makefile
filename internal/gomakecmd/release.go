@@ -12,6 +12,9 @@ package gomakecmd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -28,7 +31,8 @@ import (
 )
 
 const (
-	errMissingQuill sentinelError = "cannot locate quill"
+	errMissingQuill         sentinelError = "cannot locate quill"
+	errDarwinIdentityVerify sentinelError = "darwin signing identifier verification failed"
 
 	// defaultReleasePlatforms is the os/arch matrix built when RELEASE_PLATFORMS is
 	// unset. CGO is disabled, so darwin binaries cross-compile from any host.
@@ -317,27 +321,54 @@ func cgoEnabledValue() string {
 	return releaseconfig.CGOEnabledValue()
 }
 
-func signAndNotarizeDarwinBinary(quill string, bin string, entitlements string) error {
-	return signDarwinWithRetry(
+type quillMachoDetails struct {
+	SuperBlob *quillSuperBlobDetails `json:"superBlob"`
+}
+
+type quillSuperBlobDetails struct {
+	CodeDirectories []quillCodeDirectoryDetails `json:"codeDirectories"`
+}
+
+type quillCodeDirectoryDetails struct {
+	ID string `json:"id"`
+}
+
+func signAndNotarizeDarwinBinary(
+	quill string,
+	bin string,
+	identity string,
+	entitlements string,
+) error {
+	if err := signDarwinWithRetry(
 		quill,
 		bin,
+		identity,
 		entitlements,
 		runProcess,
 		func(delay time.Duration) {
 			timer := time.NewTimer(delay)
 			<-timer.C
 		},
-	)
+	); err != nil {
+		return err
+	}
+
+	return verifyDarwinSigningIdentity(quill, bin, identity, runQuillDescribe)
 }
 
 func signDarwinWithRetry(
 	quill string,
 	bin string,
+	identity string,
 	entitlements string,
 	sign func(string, []string, []string) error,
 	wait func(time.Duration),
 ) error {
 	args := []string{"sign-and-notarize", bin, "-vv"}
+	if identity != "" {
+		args = append(args, "--identity", identity)
+	}
+
 	if entitlements != "" {
 		args = append(args, "--entitlements", entitlements)
 	}
@@ -366,6 +397,84 @@ func signDarwinWithRetry(
 	}
 
 	return lastErr
+}
+
+func verifyDarwinSigningIdentity(
+	quill string,
+	bin string,
+	expectedIdentity string,
+	describe func(string, []string) ([]byte, error),
+) error {
+	expected := strings.TrimSpace(expectedIdentity)
+	if expected == "" {
+		return nil
+	}
+
+	output, err := describe(quill, []string{"describe", bin, "-o", "json"})
+	if err != nil {
+		return err
+	}
+
+	var machoSlices []quillMachoDetails
+	if err := json.Unmarshal(output, &machoSlices); err != nil {
+		return recordOperationError("decode quill describe output", err)
+	}
+
+	if len(machoSlices) == 0 {
+		return commandError{
+			kind:    errDarwinIdentityVerify,
+			message: fmt.Sprintf("release: quill describe returned zero Mach-O slices for %s", bin),
+		}
+	}
+
+	for sliceIndex, slice := range machoSlices {
+		if slice.SuperBlob == nil || len(slice.SuperBlob.CodeDirectories) == 0 {
+			return commandError{
+				kind: errDarwinIdentityVerify,
+				message: fmt.Sprintf(
+					"release: Mach-O slice %d of %s is missing a code directory",
+					sliceIndex,
+					bin,
+				),
+			}
+		}
+
+		for dirIndex, directory := range slice.SuperBlob.CodeDirectories {
+			if directory.ID != expected {
+				return commandError{
+					kind: errDarwinIdentityVerify,
+					message: fmt.Sprintf(
+						"release: Mach-O slice %d code directory %d of %s recorded signing identifier %q, want %q",
+						sliceIndex,
+						dirIndex,
+						bin,
+						directory.ID,
+						expected,
+					),
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+func runQuillDescribe(quill string, args []string) ([]byte, error) {
+	slog.Info("release describe signed darwin binary", slog.String("command", quill))
+	output, err := exec.CommandContext(context.Background(), quill, args...).Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			slog.Warn(
+				"release quill describe failed",
+				slog.String("stderr", strings.TrimSpace(string(exitErr.Stderr))),
+			)
+		}
+
+		return nil, recordOperationError("describe signed darwin binary", err)
+	}
+
+	return output, nil
 }
 
 // resolveQuill returns the quill executable path, preferring PATH and falling

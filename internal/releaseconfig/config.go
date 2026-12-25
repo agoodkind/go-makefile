@@ -21,6 +21,9 @@ const (
 	distDirEnv                      = "DIST_DIR"
 	vpkgEnv                         = "VPKG"
 	gklogVpkgEnv                    = "GKLOG_VPKG"
+	bundleIDEnv                     = "BUNDLE_ID"
+	goBuildCustomLdflagsEnv         = "GO_BUILD_CUSTOM_LDFLAGS"
+	releaseLdflagsEnv               = "RELEASE_LDFLAGS"
 	releaseEntitlementsEnv          = "RELEASE_ENTITLEMENTS"
 	requireDarwinCodesignEnv        = "REQUIRE_DARWIN_CODESIGN"
 	releaseTagFormatEnv             = "RELEASE_TAG_FORMAT"
@@ -48,12 +51,13 @@ const (
 	releaseRegistrySourceURLEnv     = "RELEASE_REGISTRY_SOURCE_URL"
 	releaseRegistryTrustSigEnv      = "RELEASE_REGISTRY_TRUST_SIGNATURE"
 
-	defaultDistDir   = "dist"
-	defaultMainPkg   = "."
-	defaultRunNumber = "0"
-	buildTimeLayout  = "2006-01-02T15:04:05Z"
-	tagRefPrefix     = "refs/tags/"
-	tagVersionPrefix = "v"
+	defaultDistDir        = "dist"
+	defaultMainPkg        = "."
+	defaultRunNumber      = "0"
+	defaultBundleIDPrefix = "io.goodkind."
+	buildTimeLayout       = "2006-01-02T15:04:05Z"
+	tagRefPrefix          = "refs/tags/"
+	tagVersionPrefix      = "v"
 )
 
 // Config contains the inputs for building and publishing a release.
@@ -64,6 +68,8 @@ type Config struct {
 	Binaries              []Binary
 	VersionPkg            string
 	GKLogPkg              string
+	BundleID              string
+	ExtraLdflags          string
 	Entitlements          string
 	RequireDarwinCodesign bool
 	Platforms             []string
@@ -165,12 +171,17 @@ func Load(
 	registry := loadRegistryConfig(tag)
 
 	return Config{
-		Library:               library,
-		Binary:                binary,
-		MainPkg:               mainPkg,
-		Binaries:              binaries,
-		VersionPkg:            strings.TrimSpace(os.Getenv(vpkgEnv)),
-		GKLogPkg:              strings.TrimSpace(os.Getenv(gklogVpkgEnv)),
+		Library:    library,
+		Binary:     binary,
+		MainPkg:    mainPkg,
+		Binaries:   binaries,
+		VersionPkg: strings.TrimSpace(os.Getenv(vpkgEnv)),
+		GKLogPkg:   strings.TrimSpace(os.Getenv(gklogVpkgEnv)),
+		BundleID:   resolveBundleID(os.Getenv(bundleIDEnv), binary),
+		ExtraLdflags: combineLdflags(
+			os.Getenv(goBuildCustomLdflagsEnv),
+			os.Getenv(releaseLdflagsEnv),
+		),
 		Entitlements:          strings.TrimSpace(os.Getenv(releaseEntitlementsEnv)),
 		RequireDarwinCodesign: envTruthy(os.Getenv(requireDarwinCodesignEnv)),
 		Platforms:             strings.Fields(platformsText),
@@ -188,6 +199,69 @@ func Load(
 		BuildTime:             now.Format(buildTimeLayout),
 		Prerelease:            envTruthy(os.Getenv(releasePrereleaseEnv)),
 	}, nil
+}
+
+// SigningIdentity returns the macOS CodeDirectory signing identifier for one
+// release binary.
+//
+// The primary binary uses BundleID. Additional binaries replace the trailing
+// primary-binary segment of BundleID with their own binary name so each
+// executable uses a distinct signing identifier.
+//
+// For binary "go-mk-install" under BundleID "io.goodkind.go-mk", it returns:
+//
+//	"io.goodkind.go-mk-install"
+func (cfg Config) SigningIdentity(binaryName string) string {
+	name := strings.TrimSpace(binaryName)
+	if name == "" {
+		return ""
+	}
+
+	bundleID := strings.TrimSpace(cfg.BundleID)
+	if bundleID == "" {
+		return defaultBundleIDPrefix + name
+	}
+
+	primary := strings.TrimSpace(cfg.Binary)
+	if primary == "" || name == primary {
+		return bundleID
+	}
+
+	primarySuffix := "." + primary
+	if prefix, ok := strings.CutSuffix(bundleID, primarySuffix); ok && prefix != "" {
+		return prefix + "." + name
+	}
+
+	if dot := strings.LastIndex(bundleID, "."); dot >= 0 {
+		return bundleID[:dot+1] + name
+	}
+
+	return defaultBundleIDPrefix + name
+}
+
+func resolveBundleID(raw string, binary string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed != "" {
+		return trimmed
+	}
+
+	binary = strings.TrimSpace(binary)
+	if binary == "" {
+		return ""
+	}
+
+	return defaultBundleIDPrefix + binary
+}
+
+func combineLdflags(inputs ...string) string {
+	parts := make([]string, 0, len(inputs))
+	for _, input := range inputs {
+		if trimmed := strings.TrimSpace(input); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+
+	return strings.Join(parts, " ")
 }
 
 func loadBinaryInputs(declaredPlatforms func() []string) (string, string, []Binary, string, error) {

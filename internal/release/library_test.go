@@ -216,7 +216,7 @@ func TestLibraryExecuteReleasePublishesTagOnlyAndEmitsTagOutput(t *testing.T) {
 
 			return "", nil
 		},
-		func(string, string, string) error {
+		func(string, string, string, string) error {
 			t.Fatal("signAndNotarizeDarwinBinary called in library mode")
 
 			return nil
@@ -294,7 +294,7 @@ func TestLibraryCompileAndPackageStagesAreNoOps(t *testing.T) {
 
 						return "", nil
 					},
-					func(string, string, string) error {
+					func(string, string, string, string) error {
 						t.Fatalf("signAndNotarizeDarwinBinary called during %s", stage)
 
 						return nil

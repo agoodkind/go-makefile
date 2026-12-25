@@ -230,6 +230,7 @@ func TestSignAndNotarizeDarwinBinaryRetriesThenSucceeds(t *testing.T) {
 	if err := gomk.SignDarwinWithRetry(
 		"quill",
 		"dist/agent-gate",
+		"io.goodkind.agent-gate",
 		"",
 		sign,
 		func(_ time.Duration) {},
@@ -248,7 +249,16 @@ func TestSignAndNotarizeDarwinBinaryReturnsLastError(t *testing.T) {
 	sign := func(tool string, args []string, _ []string) error {
 		calls++
 		if tool != "quill" ||
-			!slices.Equal(args, []string{"sign-and-notarize", "dist/program", "-vv"}) {
+			!slices.Equal(
+				args,
+				[]string{
+					"sign-and-notarize",
+					"dist/program",
+					"-vv",
+					"--identity",
+					"io.goodkind.program",
+				},
+			) {
 			t.Fatalf("signing command = %s %v", tool, args)
 		}
 
@@ -264,7 +274,7 @@ func TestSignAndNotarizeDarwinBinaryReturnsLastError(t *testing.T) {
 		delays = append(delays, delay)
 	}
 
-	err := gomk.SignDarwinWithRetry("quill", "dist/program", "", sign, wait)
+	err := gomk.SignDarwinWithRetry("quill", "dist/program", "io.goodkind.program", "", sign, wait)
 	if !errors.Is(err, finalError) {
 		t.Fatalf("signing error = %v, want the final error %v", err, finalError)
 	}
@@ -277,6 +287,107 @@ func TestSignAndNotarizeDarwinBinaryReturnsLastError(t *testing.T) {
 		if delay != gomk.DarwinSignRetryDelay {
 			t.Fatalf("retry delay = %s, want %s", delay, gomk.DarwinSignRetryDelay)
 		}
+	}
+}
+
+func TestVerifyDarwinSigningIdentityChecksEveryMachOSlice(t *testing.T) {
+	validJSON := []byte(`[{"superBlob":{"codeDirectories":[{"id":"io.goodkind.clyde"}]}}]`)
+	var capturedArgs []string
+	describe := func(tool string, args []string) ([]byte, error) {
+		if tool != "quill" {
+			t.Fatalf("describe tool = %q, want quill", tool)
+		}
+
+		capturedArgs = append([]string(nil), args...)
+
+		return validJSON, nil
+	}
+
+	if err := gomk.VerifyDarwinSigningIdentity(
+		"quill",
+		"dist/clyde_darwin_arm64/clyde",
+		"io.goodkind.clyde",
+		describe,
+	); err != nil {
+		t.Fatalf("VerifyDarwinSigningIdentity() error = %v, want nil", err)
+	}
+
+	wantArgs := []string{"describe", "dist/clyde_darwin_arm64/clyde", "-o", "json"}
+	if !slices.Equal(capturedArgs, wantArgs) {
+		t.Fatalf("describe args = %v, want %v", capturedArgs, wantArgs)
+	}
+}
+
+func TestVerifyDarwinSigningIdentityRejectsMismatchAndMissingCodeDirectory(t *testing.T) {
+	cases := []struct {
+		name       string
+		output     string
+		wantSubstr string
+	}{
+		{
+			name:       "identifier mismatch",
+			output:     `[{"superBlob":{"codeDirectories":[{"id":"clyde"}]}}]`,
+			wantSubstr: `recorded signing identifier "clyde", want "io.goodkind.clyde"`,
+		},
+		{
+			name:       "missing code directory",
+			output:     `[{"superBlob":{"codeDirectories":[]}}]`,
+			wantSubstr: "missing a code directory",
+		},
+		{
+			name:       "zero slices",
+			output:     `[]`,
+			wantSubstr: "zero Mach-O slices",
+		},
+	}
+
+	for _, testCase := range cases {
+		t.Run(
+			testCase.name,
+			func(t *testing.T) {
+				err := gomk.VerifyDarwinSigningIdentity(
+					"quill",
+					"dist/clyde",
+					"io.goodkind.clyde",
+					func(string, []string) ([]byte, error) {
+						return []byte(testCase.output), nil
+					},
+				)
+				if err == nil {
+					t.Fatal("VerifyDarwinSigningIdentity() = nil, want error")
+				}
+
+				if !strings.Contains(err.Error(), testCase.wantSubstr) {
+					t.Fatalf("error = %q, want substring %q", err.Error(), testCase.wantSubstr)
+				}
+			},
+		)
+	}
+}
+
+func TestReleaseLdflagsPlacesExtraLdflagsBeforeVersionStamps(t *testing.T) {
+	flags := release.Ldflags(releaseconfig.Config{
+		GKLogPkg:     "goodkind.io/gklog/version",
+		ExtraLdflags: "-X goodkind.io/clyde/internal/daemonsupervisor.BuildFingerprint=abc123 -X goodkind.io/gklog/version.Version=stale",
+		Tag:          "202612250117-22c-a901634b",
+		ShortSHA:     "a901634b",
+		BuildTime:    "2026-12-25T01:17:00Z",
+	})
+	fingerprintIdx := strings.Index(
+		flags,
+		"-X goodkind.io/clyde/internal/daemonsupervisor.BuildFingerprint=abc123",
+	)
+	staleIdx := strings.Index(flags, "-X goodkind.io/gklog/version.Version=stale")
+	releaseIdx := strings.Index(
+		flags,
+		"-X goodkind.io/gklog/version.Version=202612250117-22c-a901634b",
+	)
+	if fingerprintIdx < 0 {
+		t.Fatalf("release.Ldflags() = %q, want BuildFingerprint flag", flags)
+	}
+
+	if staleIdx < 0 || releaseIdx < 0 || releaseIdx <= staleIdx {
+		t.Fatalf("release.Ldflags() = %q, want release Version stamp after custom flags", flags)
 	}
 }
 

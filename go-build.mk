@@ -117,6 +117,7 @@ BUILD_TIME  := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 # $(GO_MK); the ?= here preserves their value, and the conditional += blocks
 # below still extend it for VPKG/GKLOG_VPKG when set.
 GO_BUILD_LDFLAGS ?=
+GO_BUILD_CUSTOM_LDFLAGS := $(GO_BUILD_LDFLAGS)
 ifneq ($(strip $(VPKG)),)
 GO_BUILD_LDFLAGS += \
 	-X $(VPKG).Commit=$(GIT_COMMIT) \
@@ -168,6 +169,7 @@ export INSTALL_DIR
 export INSTALL_BINS
 export RELEASE_BINS
 export GO_BUILD_TAGS
+export GO_BUILD_CUSTOM_LDFLAGS
 export GO_BUILD_LDFLAGS
 export GO_BUILD_EXTRA_FLAGS
 export BUNDLE_ID
