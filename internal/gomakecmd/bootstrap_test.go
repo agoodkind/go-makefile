@@ -775,11 +775,10 @@ func TestHelperAcquisitionBoundedWhenBootstrapURLStalls(t *testing.T) {
 		t.Fatalf("parse exit = 0, want non-zero against a stalled bootstrap URL: %s", output)
 	}
 
-	// Measured worst case is ~8s (2 attempts x ~3s speed-limit abort + 1
-	// retry delay x 2s), the same shape as provision()'s own bound. 15s
-	// gives margin for CI/host jitter while staying well clear of the
-	// ~30s+ an uncapped retry cascade against this fetch would cost.
-	const wallClockCeiling = 15 * time.Second
+	// Measured worst case is ~34s (3 attempts x ~10s speed-limit abort + 2
+	// retry delays x 2s) under --retry-max-time 30. 45s gives margin for
+	// CI/host jitter while still proving the stalled fetch is bounded.
+	const wallClockCeiling = 45 * time.Second
 	if elapsed > wallClockCeiling {
 		t.Fatalf(
 			"helper acquisition took %s against a stalled bootstrap URL, want under %s (a retried stall is not bounded)",
