@@ -9,5 +9,5 @@ import "embed"
 //
 // Example file: golangci.yml.
 //
-//go:embed golangci.yml notices.txt scripts/go-mk-bootstrap.sh
+//go:embed go-build.mk go-release.mk golangci.yml notices.txt scripts/go-mk-bootstrap.sh
 var Assets embed.FS
