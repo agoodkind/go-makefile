@@ -1,7 +1,9 @@
 package gomakecmd_test
 
 import (
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -59,52 +61,55 @@ func TestReleaseExportsLibraryFromConsumerMakefile(t *testing.T) {
 	}
 }
 
-func TestReleaseExportsBundleIDAndCustomLdflagsFromConsumerMakefile(t *testing.T) {
-	repoRoot := gomk.TestRepositoryRoot(t)
+func TestReleaseCompilePreservesProjectFlags(t *testing.T) {
+	t.Parallel()
 
-	consumerDir := newReleaseMakeFixture(t)
-	for _, moduleName := range []string{"go-build.mk", "go-release.mk"} {
-		if err := gomk.CopyFixtureFile(
-			filepath.Join(repoRoot, moduleName),
-			filepath.Join(consumerDir, ".make", moduleName),
-		); err != nil {
-			t.Fatalf("seed %s: %v", moduleName, err)
-		}
-	}
+	for _, mode := range []string{"provision-bundle", "provision"} {
+		t.Run(
+			mode,
+			func(t *testing.T) {
+				dir := newReleaseMakeFixture(t)
+				writeConsumerFile(
+					t,
+					dir,
+					"Makefile",
+					gomk.ReadFixtureFile(t, "testdata/release-flags.mk"),
+				)
+				writeConsumerFile(
+					t,
+					dir,
+					"main.go",
+					gomk.ReadFixtureFile(t, "testdata/release-flags.go"),
+				)
+				writeConsumerFile(t, dir, "go.mod", "module example.org/probe\n\ngo 1.26\n")
 
-	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n_GO_MK_PROVISIONED := 1\n" +
-		"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
-		"BINARY := clyde\nCMD := ./cmd/clyde\n" +
-		"GKLOG_VPKG := goodkind.io/gklog/version\n" +
-		"GO_MK_MODULES := go-build.mk go-release.mk\n" +
-		"GO_BUILD_LDFLAGS += -X goodkind.io/clyde/internal/daemonsupervisor.BuildFingerprint=abc123\n" +
-		"RELEASE_LDFLAGS := -X example.com/release.Only=1\n" +
-		"include " + makeIncludePath(repoRoot, "go.mk") + "\n" +
-		"probe-release-signing:\n" +
-		"\t@printf 'bundle_id=%s\\n' \"$$BUNDLE_ID\"\n" +
-		"\t@printf 'custom_ldflags=%s\\n' \"$$GO_BUILD_CUSTOM_LDFLAGS\"\n" +
-		"\t@printf 'release_ldflags=%s\\n' \"$$RELEASE_LDFLAGS\"\n"
-	writeConsumerFile(t, consumerDir, "Makefile", makefile)
+				platform := runtime.GOOS + "/" + runtime.GOARCH
+				provision := exec.CommandContext(t.Context(), gomk.BuiltTestEngine(t), mode)
+				provision.Dir = dir
+				provision.Env = gomk.TestTestProcessEnvironment(map[string]string{
+					"GO_MK_DEV_DIR": gomk.TestRepositoryRoot(t),
+					"GO_MK_MODULES": "go-build.mk go-release.mk",
+				})
+				if out, err := provision.CombinedOutput(); err != nil {
+					t.Fatalf("%s: %v\n%s", mode, err, out)
+				}
 
-	output, err := runConsumerMake(consumerDir, "--silent", "probe-release-signing")
-	if err != nil {
-		t.Fatalf("make probe-release-signing: %v\n%s", err, output)
-	}
+				out, err := runConsumerMake(
+					dir,
+					"release-compile",
+					"RELEASE_PLATFORMS="+platform,
+					"RELEASE_TAG=v1.2.3",
+				)
+				if err != nil {
+					t.Fatalf("release-compile: %v\n%s", err, out)
+				}
 
-	if !strings.Contains(output, "bundle_id=io.goodkind.clyde\n") {
-		t.Fatalf("recipe environment lacks BUNDLE_ID=io.goodkind.clyde:\n%s", output)
-	}
-
-	wantCustom := "custom_ldflags=-X goodkind.io/clyde/internal/daemonsupervisor.BuildFingerprint=abc123\n"
-	if !strings.Contains(output, wantCustom) {
-		t.Fatalf("recipe environment lacks captured GO_BUILD_CUSTOM_LDFLAGS:\n%s", output)
-	}
-
-	if strings.Contains(output, "goodkind.io/gklog/version.Version=") {
-		t.Fatalf("GO_BUILD_CUSTOM_LDFLAGS leaked local gklog version stamp:\n%s", output)
-	}
-
-	if !strings.Contains(output, "release_ldflags=-X example.com/release.Only=1\n") {
-		t.Fatalf("recipe environment lacks RELEASE_LDFLAGS:\n%s", output)
+				bin := filepath.Join(dir, "dist", "probe_"+runtime.GOOS+"_"+runtime.GOARCH, "probe")
+				got, err := exec.CommandContext(t.Context(), bin).CombinedOutput()
+				if err != nil || string(got) != "project release v1.2.3" {
+					t.Fatalf("compiled release printed %q, error %v", got, err)
+				}
+			},
+		)
 	}
 }

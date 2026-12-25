@@ -73,16 +73,15 @@ RELEASE_REGISTRY_SOURCE_URL         ?=
 RELEASE_REGISTRY_TRUST_SIGNATURE    ?=
 RELEASE_DOWNLOAD_BASE_URL           ?=
 
-export BINARY
-export CMD
-export VPKG
-export GKLOG_VPKG
+# Make 3.81 can define an unset variable on export and block later project defaults.
+__release_inputs := BINARY CMD VPKG GKLOG_VPKG DIST_DIR RELEASE_PRERELEASE GO_MK_CGO_OPTIONAL
+ifeq ($(MAKE_VERSION),3.81)
+__release_inputs := $(filter $(__release_inputs),$(.VARIABLES))
+endif
+export LIBRARY $(__release_inputs)
 export BUNDLE_ID
 export GO_BUILD_CUSTOM_LDFLAGS
 export RELEASE_LDFLAGS
-export LIBRARY
-export DIST_DIR
-export RELEASE_PRERELEASE
 export RELEASE_BINS
 export RELEASE_PLATFORMS
 export RELEASE_ENTITLEMENTS
@@ -103,8 +102,8 @@ export RELEASE_REGISTRY_SOURCE
 export RELEASE_REGISTRY_SOURCE_URL
 export RELEASE_REGISTRY_TRUST_SIGNATURE
 export RELEASE_DOWNLOAD_BASE_URL
-export GO_MK_CGO_OPTIONAL
 
+ifndef __go_mk_bundled
 release: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" release
 
@@ -114,6 +113,8 @@ release-tag release-compile release-package release-publish: | go-mk-bin
 .PHONY: go-mk-release-assets
 go-mk-release-assets: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" release-assets
+
+endif
 
 # GO_MK_PREREQS (see go.mk): codegen and go.work routing. Only the stages that
 # compile the module (compile, the transitional fused build stage, or the

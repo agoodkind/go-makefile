@@ -55,7 +55,13 @@ func provisionBundle(cfg provisionConfig) error {
 		}
 	}
 
-	for _, name := range []string{bundleLintConfig, "notices.txt", provisionSelfAsset} {
+	for _, name := range []string{
+		bundleLintConfig,
+		"notices.txt",
+		provisionSelfAsset,
+		"go-build.mk",
+		"go-release.mk",
+	} {
 		body, readErr := gomakefile.Assets.ReadFile(name)
 		if readErr != nil {
 			return recordOperationError("read release asset", readErr)

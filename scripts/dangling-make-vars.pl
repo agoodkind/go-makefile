@@ -48,7 +48,7 @@ for my $path (@ARGV) {
 # Names make itself provides, names a consumer supplies, names that arrive
 # from the environment, and the single-letter $(foreach) loop variables.
 my %supplied_elsewhere = map { $_ => 1 } qw(
-    CURDIR MAKE MAKEFILE_LIST MAKEFLAGS MFLAGS MAKELEVEL SHELL
+    CURDIR MAKE MAKE_VERSION MAKEFILE_LIST MAKEFLAGS MFLAGS MAKELEVEL SHELL
     HOME PWD PATH USER TMPDIR GOPATH GOBIN
     BINARY CMD VPKG GKLOG_VPKG LIBRARY XDG_BIN_HOME CGO_ENABLED GOFLAGS
     GOOS GOARCH CERT_ID LAUNCHD_LABEL SYSTEMD_UNIT RELEASE_STAGE

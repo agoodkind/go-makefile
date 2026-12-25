@@ -11,7 +11,7 @@ export _GO_MK_MODULES := $(GO_MK_MODULES)
 __build_module := $(filter go-build.mk,$(GO_MK_MODULES))
 __release_module := $(filter go-release.mk,$(GO_MK_MODULES))
 __service_module := $(filter go-service.mk,$(GO_MK_MODULES))
-__library_mode := $(filter 1,$(strip $(LIBRARY)))
+__go_mk_bundled := 1
 
 # Use the project's default goal when it already has one.
 ifdef __build_module
@@ -160,72 +160,9 @@ deploy: export _GO_MK_INPUT_GO_INSTALL_TARGET = $(GO_INSTALL_TARGET)
 clean: export _GO_MK_INPUT_BINARY = $(BINARY)
 else
 __commands += install uninstall clean-dist version-info
-GO_MK_REUSE_OUTPUTS ?= 1
-export GO_MK_REUSE_OUTPUTS
-
+include .make/go-build.mk
 .PHONY: deploy
 deploy: install
-install: | $(GO_MK_PREREQS)
-endif
-
-# Binary projects
-
-__binary_project := $(if $(__library_mode),,$(__build_module))
-ifdef __binary_project
-__required_binary := $(or $(strip $(BINARY)),$(error go-build.mk: BINARY is not set))
-__required_cmd := $(or $(strip $(CMD)),$(error go-build.mk: CMD is not set))
-
-DIST_DIR ?= dist
-DIST_BIN := $(DIST_DIR)/$(BINARY)
-INSTALL_DIR ?= $(or $(XDG_BIN_HOME),$(HOME)/.local/bin)
-INSTALL_BIN := $(INSTALL_DIR)/$(BINARY)
-INSTALL_BINS ?=
-RELEASE_BINS ?=
-
-# Version stamps
-
-GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
-GIT_VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-GIT_DIRTY := $(shell git diff --quiet 2>/dev/null && echo false || echo true)
-BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-
-GO_BUILD_LDFLAGS ?=
-ifdef VPKG
-GO_BUILD_LDFLAGS += -X $(VPKG).Commit=$(GIT_COMMIT)
-GO_BUILD_LDFLAGS += -X $(VPKG).Version=$(GIT_VERSION)
-GO_BUILD_LDFLAGS += -X $(VPKG).Dirty=$(GIT_DIRTY)
-GO_BUILD_LDFLAGS += -X $(VPKG).BuildTime=$(BUILD_TIME)
-endif
-
-ifdef GKLOG_VPKG
-GO_BUILD_LDFLAGS += -X $(GKLOG_VPKG).Version=$(GIT_VERSION)
-GO_BUILD_LDFLAGS += -X $(GKLOG_VPKG).Commit=$(GIT_COMMIT)
-GO_BUILD_LDFLAGS += -X $(GKLOG_VPKG).Dirty=$(GIT_DIRTY)
-GO_BUILD_LDFLAGS += -X $(GKLOG_VPKG).BuildTime=$(BUILD_TIME)
-GO_BUILD_LDFLAGS += -X $(GKLOG_VPKG).BinHash=
-endif
-
-# Build flags and signing
-
-GO_BUILD_TAGS ?=
-GO_BUILD_TAGS_FLAG := $(if $(strip $(GO_BUILD_TAGS)),-tags '$(GO_BUILD_TAGS)',)
-GO_BUILD_LDFLAGS_FLAG := $(if $(strip $(GO_BUILD_LDFLAGS)),-ldflags '$(GO_BUILD_LDFLAGS)',)
-GO_BUILD_EXTRA_FLAGS ?=
-
-GO_BUILD_FLAGS := $(GO_BUILD_TAGS_FLAG) $(GO_BUILD_LDFLAGS_FLAG) $(GO_BUILD_EXTRA_FLAGS)
-
-BUNDLE_ID ?= io.goodkind.$(BINARY)
-CODESIGN_IDENTITY ?= $(or $(CERT_ID),$(shell "$(__GO_MK_ENGINE)" make identity))
-CODESIGN_TIMESTAMP ?= none
-CODESIGN_ENTITLEMENTS ?=
-
-GO_MK_INSTALL_PRE_CMD ?=
-GO_MK_INSTALL_POST_CMD ?=
-
-export BINARY CMD VPKG GKLOG_VPKG DIST_DIR INSTALL_DIR INSTALL_BINS RELEASE_BINS
-export GO_BUILD_TAGS GO_BUILD_LDFLAGS GO_BUILD_EXTRA_FLAGS BUNDLE_ID CODESIGN_IDENTITY
-export CODESIGN_TIMESTAMP CODESIGN_ENTITLEMENTS GO_MK_INSTALL_PRE_CMD
-export GO_MK_INSTALL_POST_CMD
 endif
 
 # Tests and vulnerability checks
@@ -387,49 +324,7 @@ export GO_MK_DEFAULT_PLATFORMS
 ifdef __release_module
 __commands += release release-tag release-compile release-package release-publish go-mk-release-assets
 
-ifndef __library_mode
-release-compile: | $(GO_MK_PREREQS)
-endif
-
-# Only the compile stage needs generated code and C libraries.
-__skip_release_build := $(or $(__library_mode),$(filter tag publish package,$(RELEASE_STAGE)))
-ifndef __skip_release_build
-release: | $(GO_MK_PREREQS)
-endif
-
-export RELEASE_PLATFORMS ?=
-RELEASE_BINS ?=
-export RELEASE_ENTITLEMENTS ?=
-export REQUIRE_DARWIN_CODESIGN ?=
-export RELEASE_TAG_FORMAT ?=
-export RELEASE_SEMVER_INITIAL ?=
-export RELEASE_ARCHIVE_FORMAT ?=
-
-# Archive names and checksums
-export RELEASE_ARCHIVE_INCLUDE_VERSION ?=
-export RELEASE_BINARY_INCLUDE_VERSION ?=
-export RELEASE_CHECKSUMS_FILE ?=
-export RELEASE_REQUIRE_GPG_SIGN ?=
-export RELEASE_DOWNLOAD_BASE_URL ?=
-
-# Package registry
-export RELEASE_REGISTRY_URL ?=
-export RELEASE_REGISTRY_ORG_ID ?=
-export RELEASE_REGISTRY_PACKAGE_NAME ?=
-export RELEASE_REGISTRY_PACKAGE_DESCRIPTION ?=
-export RELEASE_REGISTRY_PROTOCOLS ?=
-export RELEASE_REGISTRY_SOURCE ?=
-export RELEASE_REGISTRY_SOURCE_URL ?=
-export RELEASE_REGISTRY_TRUST_SIGNATURE ?=
-
-# Make 3.81 left missing inputs undefined when it loaded the release module.
-# Preserve that behavior for projects that set defaults after the include.
-__release_inputs := BINARY CMD VPKG GKLOG_VPKG DIST_DIR RELEASE_PRERELEASE GO_MK_CGO_OPTIONAL
-__make_381 := $(filter 3.81,$(MAKE_VERSION))
-ifdef __make_381
-__release_inputs := $(filter $(__release_inputs),$(.VARIABLES))
-endif
-export LIBRARY RELEASE_BINS $(__release_inputs)
+include .make/go-release.mk
 endif
 
 # User services

@@ -44,6 +44,7 @@ export LIBRARY
 
 ifeq ($(strip $(LIBRARY)),1)
 
+ifndef __go_mk_bundled
 # Library mode: no binary to produce, but the same build gate still runs.
 build: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" build-gate
@@ -63,6 +64,7 @@ version-info:
 clean-dist:
 	@:
 
+endif
 else
 
 # ---------------------------------------------------------------------------
@@ -151,7 +153,11 @@ GO_BUILD_FLAGS := $(GO_BUILD_TAGS_FLAG) $(GO_BUILD_LDFLAGS_FLAG) $(GO_BUILD_EXTR
 # server round-trip); release flow overrides to `timestamp` for notarize.
 # Linux/Windows skip the macro entirely via the uname guard.
 BUNDLE_ID          ?= io.goodkind.$(BINARY)
+ifdef __go_mk_bundled
+CODESIGN_IDENTITY  ?= $(or $(CERT_ID),$(shell "$(__GO_MK_ENGINE)" make identity))
+else
 CODESIGN_IDENTITY  ?= $(or $(CERT_ID),$(shell if [ "$$(uname)" = "Darwin" ]; then security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application/ { print $$2; exit }'; fi))
+endif
 CODESIGN_TIMESTAMP ?= none
 CODESIGN_ENTITLEMENTS ?=
 GO_MK_INSTALL_PRE_CMD ?=
@@ -179,6 +185,7 @@ export CODESIGN_ENTITLEMENTS
 export GO_MK_INSTALL_PRE_CMD
 export GO_MK_INSTALL_POST_CMD
 
+ifndef __go_mk_bundled
 # build and install run the go-mk build gate before compiling. Local builds run
 # vet, lint, and govulncheck inline; GitHub Actions skips that inline gate only
 # after OIDC proof because the reusable CI workflow has a separate gate job.
@@ -213,6 +220,7 @@ clean-dist:
 	@rm -rf -- "$(DIST_DIR)"
 	@echo "cleaned: $(DIST_DIR)"
 
+endif
 endif
 
 # GO_MK_PREREQS (see go.mk): codegen and go.work routing. Attach to this
