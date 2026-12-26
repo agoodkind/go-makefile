@@ -127,6 +127,7 @@ var lintNoArgCommands = []namedCommand{
 	{"lint-files", "Run scoped lint against LINT_FILES"},
 	{"lint-diff", "Run scoped lint against staged Go files and lines"},
 	{"fmt", "Apply the configured formatters"},
+	{"fix", "Apply automatic lint fixes to changed code"},
 	{"vet", "Run go vet"},
 	{"test", "Run go test"},
 	{"govulncheck", "Run govulncheck"},

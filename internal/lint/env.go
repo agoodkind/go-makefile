@@ -64,6 +64,12 @@ const (
 	// GolangciTargetsEnv selects packages for golangci-lint.
 	GolangciTargetsEnv = "GOLANGCI_LINT_TARGETS"
 
+	// FixBaseEnv selects the Git revision that make fix compares with.
+	FixBaseEnv = "FIX_BASE"
+
+	// DefaultBranchEnv selects the default branch of the consumer repository.
+	DefaultBranchEnv = "GO_MK_DEFAULT_BRANCH"
+
 	// GolangciFmtFilesEnv selects explicit files for formatting.
 	GolangciFmtFilesEnv = "GOLANGCI_FMT_FILES"
 

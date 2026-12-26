@@ -82,6 +82,7 @@ const (
 	cmdLintFiles               lintCommand = "lint-files"
 	cmdLintDiff                lintCommand = "lint-diff"
 	cmdFmt                     lintCommand = "fmt"
+	cmdFix                     lintCommand = "fix"
 	cmdVet                     lintCommand = "vet"
 	cmdTest                    lintCommand = "test"
 	cmdGovulncheck             lintCommand = "govulncheck"
@@ -118,6 +119,8 @@ func runLint(command string, args []string) int {
 		return runLintDiff()
 	case cmdFmt:
 		return statusFromError(runFmt())
+	case cmdFix:
+		return statusFromError(runFix())
 	case cmdVet:
 		return runAcrossPlatforms(func() int { return statusFromError(runVet()) })
 	case cmdTest:

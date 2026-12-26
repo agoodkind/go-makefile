@@ -61,3 +61,56 @@ return callback(value)
 		t.Fatalf("second formatting run was not stable: %v\n%s", err, output)
 	}
 }
+
+// TestMakeFixChangesOnlyNewCode keeps findings that the base branch contains.
+func TestMakeFixChangesOnlyNewCode(t *testing.T) {
+	t.Parallel()
+
+	const (
+		existing = "package widget\n\nfunc Old(value int) int {\n\tvalue++\n\tvalue++\n\treturn value\n}\n"
+		added    = "\nfunc New(value int) int {\n\tvalue--\n\tvalue--\n\treturn value\n}\n"
+	)
+
+	consumer := newConsumerRepository(t, beforeNoticeDate)
+	writeConsumerFile(
+		t,
+		consumer,
+		".make/fix.yml",
+		"version: \"2\"\nlinters:\n  default: none\n  enable:\n    - nlreturn\n    - mnd\n",
+	)
+	writeConsumerFile(t, consumer, "widget/counter.go", existing)
+	runConsumerGit(t, consumer, beforeNoticeDate, "add", ".")
+	runConsumerGit(t, consumer, beforeNoticeDate, "commit", "--quiet", "--message", "add counter")
+	runConsumerGit(t, consumer, beforeNoticeDate, "switch", "--quiet", "--create", "feature")
+	writeConsumerFile(t, consumer, "widget/counter.go", existing+added)
+	// A new file has a finding that golangci-lint cannot fix.
+	writeConsumerFile(
+		t,
+		consumer,
+		"widget/limit.go",
+		"package widget\n\nfunc Over(value int) bool {\n\treturn value > 37\n}\n",
+	)
+
+	output, err := runConsumerMake(
+		consumer,
+		"fix",
+		"FIX_BASE=main",
+		"GOLANGCI_LINT_FLAGS=-c .make/fix.yml",
+	)
+	if err != nil {
+		t.Fatalf("fix consumer: %v\n%s", err, output)
+	}
+
+	fixed := readConsumerFile(t, consumer, "widget/counter.go")
+	if !strings.Contains(fixed, "value--\n\n\treturn value") {
+		t.Fatalf("new code was not fixed:\n%s\n%s", fixed, output)
+	}
+
+	if !strings.HasPrefix(fixed, existing) {
+		t.Fatalf("existing code changed:\n%s", fixed)
+	}
+
+	if !strings.Contains(output, "limit.go") {
+		t.Fatalf("output does not list the remaining finding:\n%s", output)
+	}
+}

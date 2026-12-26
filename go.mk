@@ -397,6 +397,7 @@ help:
 	@$(__GO_MK_HELP_ROW) 'build-check' 'vet + lint + Go version'
 	@$(__GO_MK_HELP_ROW) 'govulncheck' 'run vulnerability scanning explicitly'
 	@$(__GO_MK_HELP_ROW) 'fmt' 'apply configured Go formatters'
+	@$(__GO_MK_HELP_ROW) 'fix [FIX_BASE=...]' 'apply automatic lint fixes to changed code'
 	@$(__GO_MK_HELP_ROW) 'test' 'go test ./...'
 	@$(__GO_MK_HELP_ROW) 'mutation MUTATION_PACKAGES=...' 'mutation tests; report and summary under .make'
 	@$(__GO_MK_HELP_ROW) 'go-version-check' 'report whether go.mod tracks the latest Go release'
@@ -420,7 +421,7 @@ help:
 
 # Commands that share their name with the engine command
 
-__GO_MK_COMMANDS := build-check build-gate fmt vet test mutation govulncheck go-version-check
+__GO_MK_COMMANDS := build-check build-gate fmt fix vet test mutation govulncheck go-version-check
 __GO_MK_COMMANDS += help-examples ci-changed lint-tools lint-files lint-diff lint-golangci-scope
 __GO_MK_COMMANDS += lint-golangci lint-format lint-gocyclo lint-deadcode
 __GO_MK_COMMANDS += staticcheck-extra staticcheck-extra-bin
@@ -593,7 +594,7 @@ GO_MK_PREREQS := go-mk-workspace $(GO_MK_GENERATE)
 ifdef GO_MK_CGO_DEPS
 GO_MK_PREREQS += go-mk-cgo-deps
 endif
-build build-check fmt vet test mutation govulncheck: | $(GO_MK_PREREQS)
+build build-check fmt fix vet test mutation govulncheck: | $(GO_MK_PREREQS)
 lint-golangci lint-deadcode staticcheck-extra: | $(GO_MK_PREREQS)
 
 ifdef GO_MK_WORKSPACE_USE
