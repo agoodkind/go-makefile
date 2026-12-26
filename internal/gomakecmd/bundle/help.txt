@@ -6,6 +6,7 @@ Canonical entry points:
   build-check                              vet + lint + Go version
   govulncheck                              run vulnerability scanning explicitly
   fmt                                      apply configured Go formatters
+  fix [FIX_BASE=...]                       apply automatic lint fixes to changed code
   test                                     go test ./...
   mutation MUTATION_PACKAGES=...           Run mutation tests and write the report under .make
   go-version-check                         report whether go.mod tracks the latest Go release

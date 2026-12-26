@@ -122,6 +122,11 @@ func runFmt() error {
 	return nil
 }
 
+// runFix applies automatic lint fixes to code that changed since FIX_BASE.
+func runFix() error {
+	return recordOperationError("fix Go source", formatting.Fix(ensureLintTools, runLintCPU))
+}
+
 // runTest runs go test, mirroring run_test. When GO_TEST_LDFLAGS is set it
 // is inserted as a single -ldflags argv element so a multi-word stamping
 // value (several -X directives) reaches `go test` intact. GO_TEST_TARGETS

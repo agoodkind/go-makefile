@@ -23,7 +23,7 @@ endif
 # Shared commands
 
 __commands := help help-examples build build-check build-gate check lint
-__commands += test vet fmt govulncheck go-version-check mutation
+__commands += test vet fmt fix govulncheck go-version-check mutation
 
 # Engine selection
 
@@ -132,7 +132,7 @@ ifdef GO_MK_CGO_DEPS
 GO_MK_PREREQS += go-mk-cgo-deps
 endif
 
-build build-check fmt vet test mutation govulncheck: | $(GO_MK_PREREQS)
+build build-check fmt fix vet test mutation govulncheck: | $(GO_MK_PREREQS)
 lint-golangci lint-deadcode staticcheck-extra: | $(GO_MK_PREREQS)
 
 ifdef GO_MK_WORKSPACE_USE

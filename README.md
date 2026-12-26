@@ -89,6 +89,9 @@ Make runs project prerequisites before each command.
 - `make mutation` runs mutation tests and writes a report and a summary under
   `.make/`. For a weekly run in CI, see
   [docs/ci/mutation.md](docs/ci/mutation.md).
+- `make fix` applies the automatic `golangci-lint` fixes to code that differs from
+  `origin/main`, and it includes uncommitted edits. Set `FIX_BASE` to compare with
+  another revision.
 - Local `make build` runs `build-check` before compiling. Reusable CI reports
   each quality gate separately by default. Consumers can select `parallel` (the
   default), `split`, or `single` through `job_layout`. The build job skips inline
