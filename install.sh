@@ -253,6 +253,21 @@ done
 [[ -n "$REPO" ]] || fail "--repo is required"
 [[ -n "$BINARY" ]] || fail "--binary is required"
 
+INSTALL_PATH="${BIN_DIR}/${BINARY}"
+RECEIPT_PATH="${BIN_DIR}/.${BINARY}.release"
+
+# The digest forces a reinstall when a self-update or manual copy replaced the binary.
+if [[ -n "$VERSION" && -x "$INSTALL_PATH" && -f "$RECEIPT_PATH" ]]; then
+    INSTALLED_DIGEST="$(compute_sha256 "$INSTALL_PATH")"
+    if [[ "$(< "$RECEIPT_PATH")" == "${REPO} ${VERSION} ${INSTALLED_DIGEST}" ]]; then
+        printf 'already installed: %s\ntag: %s\n' "$INSTALL_PATH" "$VERSION"
+        if ((${#POST_INSTALL_ARGS[@]} > 0)); then
+            exec "$INSTALL_PATH" "${POST_INSTALL_ARGS[@]}"
+        fi
+        exit 0
+    fi
+fi
+
 TMP_DIR="$(mktemp -d)"
 cleanup() {
     rm -rf "$TMP_DIR"
@@ -288,3 +303,8 @@ if ((${#POST_INSTALL_ARGS[@]} > 0)); then
 fi
 
 "$GO_MK_INSTALL_BIN" "${INSTALL_ARGS[@]}"
+
+if [[ -n "$VERSION" ]]; then
+    INSTALLED_DIGEST="$(compute_sha256 "$INSTALL_PATH")"
+    printf '%s %s %s\n' "$REPO" "$VERSION" "$INSTALLED_DIGEST" > "$RECEIPT_PATH"
+fi

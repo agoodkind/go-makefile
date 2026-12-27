@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# This fake go-mk-install writes a binary that prints its arguments.
+set -euo pipefail
+
+while (($# > 0)); do
+    case "$1" in
+        --binary) binary="$2" ;;
+        --bin-dir) bin_dir="$2" ;;
+    esac
+    shift
+done
+mkdir -p "$bin_dir"
+printf '#!/usr/bin/env bash\nprintf "ran: %%s\\n" "$*"\n' > "${bin_dir}/${binary}"
+chmod +x "${bin_dir}/${binary}"

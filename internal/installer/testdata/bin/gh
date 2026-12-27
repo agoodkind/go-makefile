@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# This fake gh returns one release tag and accepts every release asset.
+set -euo pipefail
+
+if [[ "$2" == "list" ]]; then
+    printf 'installer-tag\n'
+fi
