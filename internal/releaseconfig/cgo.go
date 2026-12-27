@@ -81,7 +81,7 @@ func (cfg Config) CheckCGO(
 				continue
 			}
 
-			if binary.CGOEnabled() {
+			if binary.CGOEnabled() || binary.MakeTarget != "" {
 				continue
 			}
 

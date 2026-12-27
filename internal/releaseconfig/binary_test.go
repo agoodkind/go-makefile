@@ -95,3 +95,30 @@ func TestReleaseBinaryBuildEnvForcesCgoWithoutDuplicateKey(t *testing.T) {
 		t.Fatalf("buildEnv with cgo = %#v, want %#v", forced, wantForced)
 	}
 }
+
+func TestLoadReleaseConfigParsesMakeBuilder(t *testing.T) {
+	t.Setenv("BINARY", "tool")
+	t.Setenv("CMD", "./cmd/tool")
+	t.Setenv("RELEASE_BINS", "tool:./cmd/tool:builder=go helper:build-helper:builder=make")
+	t.Setenv("RELEASE_PLATFORMS", "linux/amd64")
+
+	cfg, err := releaseconfig.Load(gitRevision, defaultPlatforms)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []releaseconfig.Binary{
+		{Name: "tool", MainPkg: "./cmd/tool"},
+		{Name: "helper", MakeTarget: "build-helper"},
+	}
+	if !slices.Equal(cfg.Binaries, want) {
+		t.Errorf("binaries = %#v, want %#v", cfg.Binaries, want)
+	}
+
+	t.Setenv("RELEASE_BINS", "tool:./cmd/tool:builder=cargo")
+
+	_, err = releaseconfig.Load(gitRevision, defaultPlatforms)
+	if err == nil || !strings.Contains(err.Error(), `unknown RELEASE_BINS builder "cargo"`) {
+		t.Errorf("error = %v, want an unknown builder", err)
+	}
+}

@@ -28,7 +28,9 @@ func (cfg Config) ReleaseBinaries() []Binary {
 		mainPackage = "."
 	}
 
-	return []Binary{{Name: cfg.Binary, MainPkg: mainPackage, CGO: false, Platforms: ""}}
+	return []Binary{
+		{Name: cfg.Binary, MainPkg: mainPackage, CGO: false, Platforms: "", MakeTarget: ""},
+	}
 }
 
 // AssetNames lists the archives a release publishes.

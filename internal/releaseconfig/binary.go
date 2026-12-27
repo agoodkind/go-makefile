@@ -19,6 +19,7 @@ var (
 	errMalformedBinaryOption = errors.New("release: malformed RELEASE_BINS option")
 	errEmptyBinaryPlatforms  = errors.New("release: empty platforms value in RELEASE_BINS entry")
 	errUnknownBinaryOption   = errors.New("release: unknown RELEASE_BINS option")
+	errUnknownBinaryBuilder  = errors.New("release: unknown RELEASE_BINS builder")
 )
 
 // Binary is one binary the release ships. cgo forces CGO_ENABLED=1 for
@@ -27,11 +28,16 @@ var (
 // Both come from the optional third field of a RELEASE_BINS entry, so a
 // consumer can ship a pure-Go binary and a cgo variant of the same command
 // from one release.
+//
+// MainPkg is the Go package to build. With MakeTarget set, MainPkg is empty and
+// that Make target builds the binary instead, which can be in any language.
 type Binary struct {
 	Name      string
 	MainPkg   string
 	CGO       bool
 	Platforms string
+	// MakeTarget is the target that writes the binary to GO_MK_RELEASE_OUTPUT.
+	MakeTarget string
 }
 
 // BuildsFor reports whether the binary supports a platform.
@@ -82,7 +88,9 @@ func parseReleaseBinaries(
 ) ([]Binary, error) {
 	fields := strings.Fields(releaseBinsText)
 	if len(fields) == 0 {
-		return []Binary{{Name: binary, MainPkg: mainPkg, CGO: false, Platforms: ""}}, nil
+		return []Binary{
+			{Name: binary, MainPkg: mainPkg, CGO: false, Platforms: "", MakeTarget: ""},
+		}, nil
 	}
 
 	binaries := make([]Binary, 0, len(fields))
@@ -110,7 +118,13 @@ func parseReleaseBinaries(
 			return nil, fmt.Errorf("%w %q (want name:cmd[:opts])", errMalformedBinary, field)
 		}
 
-		entry := Binary{Name: name, MainPkg: mainPackage, CGO: false, Platforms: ""}
+		entry := Binary{
+			Name:       name,
+			MainPkg:    mainPackage,
+			CGO:        false,
+			Platforms:  "",
+			MakeTarget: "",
+		}
 		if len(parts) == releaseBinaryOptionalFields {
 			parsed, err := parseReleaseBinaryOptions(entry, field, parts[2])
 			if err != nil {
@@ -167,12 +181,20 @@ const (
 	// releaseBinaryOptionPlatforms restricts one binary to the listed
 	// os/arch targets. It may repeat.
 	releaseBinaryOptionPlatforms releaseBinaryOption = "platforms"
+	// releaseBinaryOptionBuilder selects what builds one binary.
+	releaseBinaryOptionBuilder releaseBinaryOption = "builder"
+
+	// releaseBinaryBuilderGo builds the second field as a Go package.
+	releaseBinaryBuilderGo = "go"
+	// releaseBinaryBuilderMake runs the second field as a Make target.
+	releaseBinaryBuilderMake = "make"
 )
 
 // parseReleaseBinaryOptions applies the optional third field of a RELEASE_BINS
-// entry, a comma-separated key=value list. Two keys are recognized: cgo forces
-// CGO_ENABLED=1 for that binary, and platforms restricts it to the listed
-// os/arch targets. platforms may repeat to list several targets. An unknown key
+// entry, a comma-separated key=value list. Three keys are recognized: cgo forces
+// CGO_ENABLED=1 for that binary, platforms restricts it to the listed
+// os/arch targets, and builder=make runs its second field as a Make target.
+// platforms may repeat to list several targets. An unknown key
 // is an error so a typo fails the release instead of silently building the
 // wrong artifact.
 func parseReleaseBinaryOptions(
@@ -221,6 +243,13 @@ func parseReleaseBinaryOptions(
 			}
 
 			platforms = append(platforms, value)
+		case releaseBinaryOptionBuilder:
+			built, err := entry.withBuilder(value)
+			if err != nil {
+				return Binary{}, fmt.Errorf("%w in entry %q", err, field)
+			}
+
+			entry = built
 		default:
 			slog.Error(
 				"parse release binary option",
@@ -229,7 +258,7 @@ func parseReleaseBinaryOptions(
 			)
 
 			return Binary{}, fmt.Errorf(
-				"%w %q in entry %q (want cgo or platforms)",
+				"%w %q in entry %q (want builder, cgo, or platforms)",
 				errUnknownBinaryOption,
 				key,
 				field,
@@ -240,6 +269,26 @@ func parseReleaseBinaryOptions(
 	entry.Platforms = strings.Join(platforms, " ")
 
 	return entry, nil
+}
+
+func (binary Binary) withBuilder(builder string) (Binary, error) {
+	switch builder {
+	case releaseBinaryBuilderGo:
+		return binary, nil
+	case releaseBinaryBuilderMake:
+		binary.MakeTarget = binary.MainPkg
+		binary.MainPkg = ""
+
+		return binary, nil
+	default:
+		slog.Error(
+			"parse release binary builder",
+			slog.String("builder", builder),
+			slog.Any("err", errUnknownBinaryBuilder),
+		)
+
+		return Binary{}, fmt.Errorf("%w %q (want go or make)", errUnknownBinaryBuilder, builder)
+	}
 }
 
 func envTruthy(value string) bool {

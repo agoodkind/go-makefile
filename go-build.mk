@@ -101,6 +101,13 @@ INSTALL_BINS ?=
 # and may repeat. That pair is what lets one release ship a pure-Go binary and
 # a cgo variant of the same command, for example:
 #   RELEASE_BINS := app:./cmd/app app-full:./cmd/app:cgo=1,platforms=linux/amd64
+#
+# builder=make builds that binary with a Make target in place of a Go package, for
+# a program in another language. The release signs, archives, and publishes it like
+# the others. The target writes one executable to GO_MK_RELEASE_OUTPUT. It receives
+# the platform in GO_MK_TARGET_GOOS and GO_MK_TARGET_GOARCH, the release tag in
+# GO_MK_RELEASE_VERSION, and the cross compiler in CC and CXX when there is one:
+#   RELEASE_BINS := app:./cmd/app app-helper:build-helper:builder=make
 RELEASE_BINS ?=
 
 # Version metadata derived from git. Single canonical scheme across all repos.

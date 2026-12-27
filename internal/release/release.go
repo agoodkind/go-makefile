@@ -50,9 +50,12 @@ const (
 )
 
 var (
-	errUnsupportedArchiveFormat  = errors.New("release: unsupported archive format")
-	errUnknownStage              = errors.New("release: unknown RELEASE_STAGE")
-	errMalformedPlatform         = errors.New("release: malformed platform")
+	errUnsupportedArchiveFormat = errors.New("release: unsupported archive format")
+	errUnknownStage             = errors.New("release: unknown RELEASE_STAGE")
+	errMalformedPlatform        = errors.New("release: malformed platform")
+	errMissingMakeOutput        = errors.New(
+		"release: the Make target did not write GO_MK_RELEASE_OUTPUT",
+	)
 	errDarwinCredentialsRequired = errors.New(
 		"release: darwin signing required but QUILL_SIGN_P12 is unset",
 	)
@@ -498,6 +501,10 @@ func (runner *Runner) buildReleaseBinary(
 	}
 
 	outPath := filepath.Join(outDir, binary.Name)
+	if binary.MakeTarget != "" {
+		return runner.makeReleaseBinary(cfg, binary, osName, arch, outPath, env)
+	}
+
 	args := []string{
 		"build",
 		"-trimpath",
@@ -509,6 +516,55 @@ func (runner *Runner) buildReleaseBinary(
 	}
 
 	return runner.runProcess("go", args, env)
+}
+
+// makeReleaseBinary runs the Make target of a binary. The target receives the
+// platform as GO_MK_TARGET_GOOS and GO_MK_TARGET_GOARCH. It does not receive GOOS
+// and GOARCH, because Make can first build tools for this computer.
+func (runner *Runner) makeReleaseBinary(
+	cfg releaseconfig.Config,
+	binary releaseconfig.Binary,
+	osName string,
+	arch string,
+	outPath string,
+	env []string,
+) error {
+	output, err := filepath.Abs(outPath)
+	if err != nil {
+		slog.Error("resolve release output", slog.String("path", outPath), slog.Any("err", err))
+
+		return fmt.Errorf("resolve release output: %w", err)
+	}
+
+	makeEnv := []string{
+		"GO_MK_TARGET_GOOS=" + osName,
+		"GO_MK_TARGET_GOARCH=" + arch,
+		"GO_MK_RELEASE_OUTPUT=" + output,
+		"GO_MK_RELEASE_VERSION=" + cfg.Tag,
+	}
+
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "CC=") || strings.HasPrefix(entry, "CXX=") {
+			makeEnv = append(makeEnv, entry)
+		}
+	}
+
+	if err := runner.runProcess("make", []string{binary.MakeTarget}, makeEnv); err != nil {
+		return err
+	}
+
+	info, err := os.Stat(output)
+	if err != nil || !info.Mode().IsRegular() {
+		slog.Error(
+			"find release output",
+			slog.String("target", binary.MakeTarget),
+			slog.Any("err", errMissingMakeOutput),
+		)
+
+		return fmt.Errorf("%w: make %s, %s", errMissingMakeOutput, binary.MakeTarget, output)
+	}
+
+	return nil
 }
 
 // Ldflags returns the linker flags for the compiled binaries.

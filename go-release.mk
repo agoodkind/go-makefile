@@ -12,7 +12,8 @@
 #   LIBRARY                         set to 1 for a tag-only library release (no binaries or archives)
 #   RELEASE_BINS                    full name:cmd[:opts] set to release (default BINARY:CMD; must
 #                                   include BINARY). opts is a comma-separated key=value list:
-#                                   cgo=1 and platforms=<os>/<arch>, the latter repeatable.
+#                                   cgo=1, builder=make, and platforms=<os>/<arch>, the latter
+#                                   repeatable.
 #   RELEASE_PLATFORMS               os/arch list for this run. Each release job sets
 #                                   it to one platform. Empty builds every
 #                                   GO_MK_PLATFORMS target.
