@@ -12,6 +12,8 @@ go-makefile ships one root Go module. The `selfupdate` package lives at [selfupd
 
 The hosted [install.sh](../../install.sh) fetches `go-mk-install_<os>_<arch>.tar.gz` and `checksums.txt` from the latest non-draft `agoodkind/go-makefile` release. It verifies the installer asset with `gh release verify-asset` when `gh` is available, falls back to SHA-256 verification when attestation is not required, extracts `go-mk-install`, and passes the consumer install request to it.
 
+With `--version TAG`, the script writes a hidden receipt file beside the installed binary. The receipt records the repository, the tag, and the SHA-256 digest of the binary. When the receipt matches the requested release and the binary, the script uses the installed binary and runs any post-install arguments. Otherwise, it downloads, verifies, and installs the release. GitHub Actions workflows can cache the install directory and run the script in every job.
+
 `GITHUB_TOKEN` is used for GitHub API and asset downloads. The same token is also exposed to `gh` as `GH_TOKEN` when the script verifies the release asset.
 
 ## Trust Chain

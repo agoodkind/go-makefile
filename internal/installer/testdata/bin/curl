@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# This fake curl logs each download and writes an archive that contains the fake go-mk-install.
+set -euo pipefail
+
+while (($# > 0)); do
+    if [[ "$1" == "-o" ]]; then
+        output_path="$2"
+    fi
+    shift
+done
+printf 'download\n' >> "$FAKE_DOWNLOAD_LOG"
+tar -czf "$output_path" -C "$FAKE_INSTALLER_DIR" go-mk-install
