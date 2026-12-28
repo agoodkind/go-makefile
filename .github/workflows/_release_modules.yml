@@ -12,6 +12,10 @@ name: Release modules
 
 on:
   workflow_call:
+    outputs:
+      tag:
+        description: The Git tag for the published release.
+        value: ${{ jobs.tag.outputs.tag }}
     inputs:
       prerelease:
         description: Publish a GitHub prerelease.
