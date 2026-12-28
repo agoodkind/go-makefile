@@ -1,0 +1,94 @@
+# This workflow computes one shared release tag, archive format, checksums filename, module suffix, and platform list for decomposed release pipelines.
+name: Tag
+
+on:
+  workflow_call:
+    outputs:
+      tag:
+        description: The Git tag for the release.
+        value: ${{ jobs.tag.outputs.tag }}
+      archive_format:
+        description: Resolved archive format (tar.gz or zip).
+        value: ${{ jobs.tag.outputs.archive_format }}
+      checksums_file:
+        description: Resolved checksums filename.
+        value: ${{ jobs.tag.outputs.checksums_file }}
+      module_suffix:
+        description: Artifact name suffix derived from working_directory.
+        value: ${{ jobs.tag.outputs.module_suffix }}
+      platforms:
+        description: Space-separated os/arch targets resolved for the module.
+        value: ${{ jobs.tag.outputs.platforms }}
+    inputs:
+      submodules:
+        description: Submodule checkout mode passed straight to actions/checkout.
+        required: false
+        type: string
+        default: "false"
+      platforms:
+        description: Optional space-separated os/arch targets overriding Makefile defaults.
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: Directory where make targets run.
+        required: false
+        type: string
+        default: "."
+      tag_format:
+        description: Tag format (timestamp or semver). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      semver_initial:
+        description: First SemVer tag when tag_format is semver and no v* tags exist.
+        required: false
+        type: string
+        default: ""
+      archive_format:
+        description: Archive format (tar.gz or zip). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      checksums_file:
+        description: Checksums filename pattern (supports {binary} and {version}).
+        required: false
+        type: string
+        default: ""
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  tag:
+    name: Tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      archive_format: ${{ steps.tag.outputs.archive_format }}
+      checksums_file: ${{ steps.tag.outputs.checksums_file }}
+      module_suffix: ${{ steps.tag.outputs.module_suffix }}
+      platforms: ${{ steps.tag.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/go.mod
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - id: tag
+        env:
+          RELEASE_WORKING_DIRECTORY: ${{ inputs.working_directory }}
+          RELEASE_PLATFORMS: ${{ inputs.platforms }}
+          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
+          RELEASE_SEMVER_INITIAL: ${{ inputs.semver_initial }}
+          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
+          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
+        run: make release-tag
+        working-directory: ${{ inputs.working_directory }}

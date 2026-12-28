@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -193,6 +194,7 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 				fmt.Sprintf("%s_%s_%s", binary.Name, osName, arch),
 				binary.Name,
 			)
+
 			identity := cfg.SigningIdentity(binary.Name)
 			if err := runner.signAndNotarizeDarwinBinary(
 				quill,
@@ -208,26 +210,54 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 	return nil
 }
 
+var nonAlnumPattern = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+const (
+	workingDirectoryEnv    = "RELEASE_WORKING_DIRECTORY"
+	additionalAssetsDirEnv = "RELEASE_ADDITIONAL_ASSETS_DIR"
+	additionalArtifactsEnv = "RELEASE_ADDITIONAL_ARTIFACTS"
+)
+
+var (
+	errMissingArtifact     = errors.New("additional release artifact not found")
+	errEmptyArtifactDir    = errors.New("additional release artifact contains no files")
+	errDuplicateAssetName  = errors.New("duplicate release asset filename")
+	errInvalidArtifactGlob = errors.New("invalid additional release artifact pattern")
+)
+
+func moduleSuffix(workingDir string) string {
+	slug := strings.Trim(nonAlnumPattern.ReplaceAllString(workingDir, "-"), "-")
+	if slug == "" {
+		return ""
+	}
+
+	return "-" + slug
+}
+
 // emitReleaseTag prints the tag that the build and publish jobs share.
 // GitHub Actions also receives the tag and archive metadata as step outputs.
 func (runner *Runner) emitReleaseTag(cfg releaseconfig.Config) error {
 	runner.writeStdout(cfg.Tag + "\n")
+
 	outputPath := strings.TrimSpace(os.Getenv(githubOutputEnv))
 	if outputPath == "" {
 		return nil
 	}
 
 	slog.Info("release emit tag", slog.String("tag", cfg.Tag))
+
 	archiveFormat := cfg.ArchiveFormat
 	if archiveFormat == "" {
 		archiveFormat = releaseconfig.ArchiveFormatTarGz
 	}
 
 	output := fmt.Sprintf(
-		"tag=%s\narchive_format=%s\nchecksums_file=%s\n",
+		"tag=%s\narchive_format=%s\nchecksums_file=%s\nmodule_suffix=%s\nplatforms=%s\n",
 		cfg.Tag,
 		archiveFormat,
 		cfg.ChecksumsFileName(),
+		moduleSuffix(os.Getenv(workingDirectoryEnv)),
+		strings.Join(cfg.Platforms, " "),
 	)
 	if err := cioutput.Write(outputPath, output); err != nil {
 		slog.Error("release write GITHUB_OUTPUT failed", slog.Any("error", err))
@@ -338,6 +368,11 @@ func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 		return err
 	}
 
+	additionalAssets, err := distAdditionalAssets(cfg)
+	if err != nil {
+		return err
+	}
+
 	checksums, err := writeChecksums(cfg, archives)
 	if err != nil {
 		return err
@@ -348,7 +383,7 @@ func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 		return err
 	}
 
-	assets := slices.Concat(archives, bundles, []string{checksums})
+	assets := slices.Concat(archives, bundles, additionalAssets, []string{checksums})
 	if gpgSig.SignaturePath != "" {
 		assets = append(assets, gpgSig.SignaturePath)
 	}
@@ -385,6 +420,182 @@ func distProvenanceBundles(cfg releaseconfig.Config) ([]string, error) {
 	sort.Strings(matches)
 
 	return matches, nil
+}
+
+func distAdditionalAssets(cfg releaseconfig.Config) ([]string, error) {
+	assetsDir := strings.TrimSpace(os.Getenv(additionalAssetsDirEnv))
+
+	rawPatterns := strings.TrimSpace(os.Getenv(additionalArtifactsEnv))
+	if assetsDir == "" || rawPatterns == "" {
+		return nil, nil
+	}
+
+	if !filepath.IsAbs(assetsDir) {
+		assetsDir = filepath.Join(filepath.Dir(cfg.DistDir), assetsDir)
+	}
+
+	return collectAdditionalAssets(assetsDir, parseArtifactList(rawPatterns))
+}
+
+func parseArtifactList(raw string) []string {
+	patterns := []string{}
+
+	for line := range strings.SplitSeq(raw, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+
+		patterns = append(patterns, trimmed)
+	}
+
+	return patterns
+}
+
+func collectAdditionalAssets(assetsDir string, patterns []string) ([]string, error) {
+	if len(patterns) == 0 {
+		return nil, nil
+	}
+
+	dirEntries, err := os.ReadDir(assetsDir)
+	if err != nil {
+		slog.Error(
+			"release read additional assets dir failed",
+			slog.String("dir", assetsDir),
+			slog.Any("error", err),
+		)
+
+		return nil, fmt.Errorf("release: read additional assets dir %s: %w", assetsDir, err)
+	}
+
+	available := make([]string, 0, len(dirEntries))
+	for _, entry := range dirEntries {
+		if entry.IsDir() {
+			available = append(available, entry.Name())
+		}
+	}
+
+	sort.Strings(available)
+
+	matchedDirs, err := matchArtifactDirs(available, patterns)
+	if err != nil {
+		return nil, err
+	}
+
+	return collectFilesFromArtifacts(assetsDir, matchedDirs)
+}
+
+func matchArtifactDirs(available []string, patterns []string) ([]string, error) {
+	seen := map[string]struct{}{}
+	matched := []string{}
+
+	for _, pattern := range patterns {
+		found := false
+
+		for _, name := range available {
+			ok, err := filepath.Match(pattern, name)
+			if err != nil {
+				slog.Error(
+					"release invalid artifact pattern",
+					slog.String("pattern", pattern),
+					slog.Any("error", err),
+				)
+
+				return nil, fmt.Errorf("%w %q: %w", errInvalidArtifactGlob, pattern, err)
+			}
+
+			if !ok {
+				continue
+			}
+
+			found = true
+
+			if _, exists := seen[name]; !exists {
+				seen[name] = struct{}{}
+				matched = append(matched, name)
+			}
+		}
+
+		if !found {
+			err := fmt.Errorf("%w: %q", errMissingArtifact, pattern)
+			slog.Error(
+				"release additional artifact missing",
+				slog.String("pattern", pattern),
+				slog.Any("error", err),
+			)
+
+			return nil, err
+		}
+	}
+
+	sort.Strings(matched)
+
+	return matched, nil
+}
+
+func collectFilesFromArtifacts(assetsDir string, artifactNames []string) ([]string, error) {
+	seenBasenames := map[string]string{}
+	files := []string{}
+
+	for _, artifactName := range artifactNames {
+		artifactPath := filepath.Join(assetsDir, artifactName)
+		count := 0
+
+		err := filepath.WalkDir(
+			artifactPath,
+			func(path string, entry os.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+
+				if entry.IsDir() {
+					return nil
+				}
+
+				base := filepath.Base(path)
+				if prev, exists := seenBasenames[base]; exists {
+					return fmt.Errorf(
+						"%w: %s (in %s and %s)",
+						errDuplicateAssetName,
+						base,
+						prev,
+						artifactName,
+					)
+				}
+
+				seenBasenames[base] = artifactName
+
+				files = append(files, path)
+				count++
+
+				return nil
+			},
+		)
+		if err != nil {
+			slog.Error(
+				"release walk additional artifact failed",
+				slog.String("artifact", artifactName),
+				slog.Any("error", err),
+			)
+
+			return nil, fmt.Errorf("release: collect additional artifact %s: %w", artifactName, err)
+		}
+
+		if count == 0 {
+			err := fmt.Errorf("%w: %s", errEmptyArtifactDir, artifactName)
+			slog.Error(
+				"release additional artifact empty",
+				slog.String("artifact", artifactName),
+				slog.Any("error", err),
+			)
+
+			return nil, err
+		}
+	}
+
+	sort.Strings(files)
+
+	return files, nil
 }
 
 // executeRelease runs the ordered release steps and stops on the first error.
@@ -615,6 +826,7 @@ func Archives(cfg releaseconfig.Config) ([]string, error) {
 				cfg.DistDir,
 				cfg.ArchiveFileName(binary.Name, osName, arch),
 			)
+
 			members := []archiveMember{
 				{
 					source: filepath.Join(buildDir, binary.Name),
@@ -668,6 +880,7 @@ func writeArchive(format releaseconfig.ArchiveFormat, path string, members []arc
 // writeTarGz writes the given members into a gzip-compressed tar at path.
 func writeTarGz(path string, members []archiveMember) error {
 	slog.Info("release archive", slog.String("path", path), slog.Int("members", len(members)))
+
 	file, err := os.Create(path)
 	if err != nil {
 		slog.Error(
@@ -680,6 +893,7 @@ func writeTarGz(path string, members []archiveMember) error {
 	}
 
 	defer func() { _ = file.Close() }()
+
 	gzipWriter := gzip.NewWriter(file)
 	tarWriter := tar.NewWriter(gzipWriter)
 
@@ -748,6 +962,7 @@ func writeTarMember(tarWriter *tar.Writer, member archiveMember) error {
 // writeZip writes the given members into a zip archive at path.
 func writeZip(path string, members []archiveMember) error {
 	slog.Info("release archive", slog.String("path", path), slog.Int("members", len(members)))
+
 	file, err := os.Create(path)
 	if err != nil {
 		slog.Error(
@@ -760,6 +975,7 @@ func writeZip(path string, members []archiveMember) error {
 	}
 
 	defer func() { _ = file.Close() }()
+
 	zipWriter := zip.NewWriter(file)
 
 	for _, member := range members {
@@ -827,6 +1043,7 @@ func writeChecksums(cfg releaseconfig.Config, archives []string) (string, error)
 		slog.String("path", checksumsPath),
 		slog.Int("archives", len(archives)),
 	)
+
 	builder := strings.Builder{}
 
 	for _, archive := range archives {
@@ -882,6 +1099,7 @@ func sha256File(path string) (string, error) {
 	}
 
 	defer func() { _ = file.Close() }()
+
 	digest := sha256.New()
 	if _, err := io.Copy(digest, file); err != nil {
 		slog.Error("hash release archive", slog.String("path", path), slog.Any("err", err))

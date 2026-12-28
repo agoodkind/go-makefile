@@ -82,6 +82,7 @@ func runMakeTarget(args []string) int {
 		"release-compile":      runReleaseCompile,
 		"release-package":      runReleasePackage,
 		"release-publish":      runReleasePublish,
+		"release-verify":       runReleaseVerify,
 		"go-mk-release-assets": runReleaseAssets,
 	}
 	if handler, ok := commands[target]; ok {
@@ -142,6 +143,7 @@ func runMakePlatforms() int {
 	}
 
 	writeStdout(platforms + "\n")
+
 	if path := os.Getenv(lint.GitHubOutputEnv); path != "" {
 		return statusFromError(cioutput.Write(path, "platforms="+platforms+"\n"))
 	}
