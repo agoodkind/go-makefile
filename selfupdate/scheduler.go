@@ -47,10 +47,18 @@ func RunScheduler(ctx context.Context, hooks SchedulerHooks) {
 			log.ErrorContext(ctx, "update scheduler panic", "err", recovered)
 		}
 	}()
-	runSchedulerLoop(ctx, hooks, log)
+	runSchedulerLoop(ctx, hooks, log, Apply)
 }
 
-func runSchedulerLoop(ctx context.Context, hooks SchedulerHooks, log *slog.Logger) {
+// applyUpdate installs an available release.
+type applyUpdate func(context.Context, Options) (ApplyResult, error)
+
+func runSchedulerLoop(
+	ctx context.Context,
+	hooks SchedulerHooks,
+	log *slog.Logger,
+	apply applyUpdate,
+) {
 	for {
 		options := schedulerOptions(hooks)
 		delay := nextUpdateDelay(schedulerEnabled(hooks), options)
@@ -69,20 +77,20 @@ func runSchedulerLoop(ctx context.Context, hooks SchedulerHooks, log *slog.Logge
 					log.ErrorContext(ctx, "scheduled update panic", "err", recovered)
 				}
 			}()
-			if err := runScheduledUpdate(ctx, hooks, log); err != nil {
+
+			applied, err := runScheduledUpdate(ctx, hooks, log, apply)
+			if err != nil {
 				log.WarnContext(ctx, "scheduled update failed", "err", err)
 
 				return false
 			}
 
-			state, err := LoadState(resolveOptions(schedulerOptions(hooks)).StatePath)
-			if err == nil && state.LastResult == "applied" {
+			// The saved state can have the result of an update before this start.
+			if applied {
 				schedulerStopForRelaunch(hooks)
-
-				return true
 			}
 
-			return false
+			return applied
 		}()
 		if stop {
 			return
@@ -107,9 +115,15 @@ func nextUpdateDelay(enabled bool, options Options) time.Duration {
 	return jitterDuration(updateInitialDelay)
 }
 
-func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Logger) error {
+// runScheduledUpdate reports whether it installed a release.
+func runScheduledUpdate(
+	ctx context.Context,
+	hooks SchedulerHooks,
+	log *slog.Logger,
+	apply applyUpdate,
+) (bool, error) {
 	if !schedulerEnabled(hooks) {
-		return nil
+		return false, nil
 	}
 
 	options := schedulerOptions(hooks)
@@ -120,10 +134,10 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 		if err != nil {
 			log.WarnContext(ctx, "scheduled update check failed", "err", err)
 
-			return fmt.Errorf("scheduled update check: %w", err)
+			return false, fmt.Errorf("scheduled update check: %w", err)
 		}
 
-		return nil
+		return false, nil
 	case ModeApply:
 		if options.Config.CurrentVersion == "dev" || options.Config.CurrentVersion == "unknown" {
 			log.DebugContext(
@@ -138,20 +152,20 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 			if err != nil {
 				log.WarnContext(ctx, "scheduled update fallback check failed", "err", err)
 
-				return fmt.Errorf("scheduled update fallback check: %w", err)
+				return false, fmt.Errorf("scheduled update fallback check: %w", err)
 			}
 
-			return nil
+			return false, nil
 		}
 
-		_, err := Apply(ctx, options)
+		result, err := apply(ctx, options)
 		if err != nil {
 			log.WarnContext(ctx, "scheduled update apply failed", "err", err)
 
-			return fmt.Errorf("scheduled update apply: %w", err)
+			return false, fmt.Errorf("scheduled update apply: %w", err)
 		}
 
-		return nil
+		return result.Applied, nil
 	default:
 		log.WarnContext(
 			ctx,
@@ -160,7 +174,7 @@ func runScheduledUpdate(ctx context.Context, hooks SchedulerHooks, log *slog.Log
 			schedulerMode(hooks),
 		)
 
-		return nil
+		return false, nil
 	}
 }
 
