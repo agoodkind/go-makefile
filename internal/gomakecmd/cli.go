@@ -50,6 +50,7 @@ func run() int {
 	}
 
 	recordedExit = 0
+
 	if term.IsTerminal(int(os.Stdout.Fd())) {
 		if err := fang.Execute(context.Background(), root); err != nil {
 			// fang already rendered the error to stderr.
@@ -212,6 +213,11 @@ func registerEngineCommands(root *cobra.Command) {
 			"release-publish",
 			"Publish release archives and checksums to GitHub",
 			runReleasePublish,
+		},
+		{
+			"release-verify",
+			"Verify published GitHub Release archives, checksums, and provenance attestations",
+			runReleaseVerify,
 		},
 		{
 			"release-assets",

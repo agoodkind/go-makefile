@@ -1,0 +1,200 @@
+# This workflow downloads packaged release artifacts and optional extra artifacts such as Debian packages, publishes one immutable GitHub Release, and verifies release assets.
+name: Publish
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Git tag computed by _tag.yml.
+        required: true
+        type: string
+      platforms:
+        description: Space-separated os/arch targets verified when binary is set.
+        required: false
+        type: string
+        default: ""
+      module_suffix:
+        description: Artifact suffix returned by _tag.yml.
+        required: false
+        type: string
+        default: ""
+      artifact_pattern:
+        description: Override artifact download pattern. Empty uses release<module_suffix>-*.
+        required: false
+        type: string
+        default: ""
+      additional_artifacts:
+        description: Optional newline-separated artifact names or glob patterns to include in the GitHub Release.
+        required: false
+        type: string
+        default: ""
+      prerelease:
+        description: Publish a GitHub prerelease.
+        required: false
+        type: boolean
+        default: false
+      submodules:
+        description: Submodule checkout mode passed straight to actions/checkout.
+        required: false
+        type: string
+        default: "false"
+      binary:
+        description: Binary asset prefix to verify after publish.
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: Directory where make targets run.
+        required: false
+        type: string
+        default: "."
+      tag_format:
+        description: Tag format (timestamp or semver). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      archive_format:
+        description: Archive format (tar.gz or zip). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      archive_include_version:
+        description: Include the stripped release version in archive filenames.
+        required: false
+        type: boolean
+        default: false
+      binary_include_version:
+        description: Append _v<version> to archived binary names.
+        required: false
+        type: boolean
+        default: false
+      checksums_file:
+        description: Checksums filename resolved by _tag.yml.
+        required: false
+        type: string
+        default: "checksums.txt"
+      require_gpg_sign:
+        description: Fail publish when GPG_PRIVATE_KEY is absent.
+        required: false
+        type: boolean
+        default: false
+      registry_url:
+        description: Optional JSON:API v1 artifact registry base URL.
+        required: false
+        type: string
+        default: ""
+      registry_org_id:
+        description: Organization ID for artifact registry publication.
+        required: false
+        type: string
+        default: ""
+      registry_package_name:
+        description: Package name registered under the organization.
+        required: false
+        type: string
+        default: ""
+      registry_package_description:
+        description: Optional description for a newly created registry package.
+        required: false
+        type: string
+        default: ""
+      registry_protocols:
+        description: Protocol versions registered with each published version.
+        required: false
+        type: string
+        default: ""
+      download_base_url:
+        description: Override base URL for published archive and checksum downloads.
+        required: false
+        type: string
+        default: ""
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ inputs.working_directory }}/dist
+          pattern: ${{ inputs.artifact_pattern || format('release{0}-*', inputs.module_suffix) }}
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: inputs.additional_artifacts != ''
+        with:
+          path: ${{ inputs.working_directory }}/dist/assets
+          merge-multiple: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/go.mod
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - name: Publish
+        env:
+          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
+          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
+          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version }}
+          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
+          RELEASE_ADDITIONAL_ASSETS_DIR: dist/assets
+          RELEASE_ADDITIONAL_ARTIFACTS: ${{ inputs.additional_artifacts }}
+          RELEASE_REQUIRE_GPG_SIGN: ${{ inputs.require_gpg_sign }}
+          RELEASE_REGISTRY_URL: ${{ inputs.registry_url }}
+          RELEASE_REGISTRY_ORG_ID: ${{ inputs.registry_org_id }}
+          RELEASE_REGISTRY_PACKAGE_NAME: ${{ inputs.registry_package_name }}
+          RELEASE_REGISTRY_PACKAGE_DESCRIPTION: ${{ inputs.registry_package_description }}
+          RELEASE_REGISTRY_PROTOCOLS: ${{ inputs.registry_protocols }}
+          RELEASE_DOWNLOAD_BASE_URL: ${{ inputs.download_base_url }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
+        run: make release-publish
+        working-directory: ${{ inputs.working_directory }}
+      - name: Attest checksums
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ inputs.working_directory }}/dist/${{ inputs.checksums_file }}
+
+  verify:
+    name: Verify
+    needs: publish
+    if: inputs.binary != ''
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/go.mod
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - name: Verify release assets
+        env:
+          RELEASE_BINARIES: ${{ inputs.binary }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_PLATFORMS: ${{ inputs.platforms }}
+          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
+          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
+          CHECKSUMS_FILE: ${{ inputs.checksums_file }}
+        run: make release-verify
+        working-directory: ${{ inputs.working_directory }}

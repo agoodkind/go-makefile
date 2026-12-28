@@ -163,65 +163,18 @@ env:
 jobs:
   tag:
     name: Tag
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      archive_format: ${{ steps.tag.outputs.archive_format }}
-      checksums_file: ${{ steps.tag.outputs.checksums_file }}
-      module_suffix: ${{ steps.module.outputs.suffix }}
-      platforms: ${{ steps.platforms.outputs.platforms }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: ${{ inputs.working_directory }}/go.mod
-          cache-dependency-path: |
-            ${{ inputs.working_directory }}/go.mod
-            ${{ inputs.working_directory }}/go.sum
-            ${{ inputs.working_directory }}/go.work
-            ${{ inputs.working_directory }}/go.work.sum
-      # module_suffix scopes the publish job's download pattern below to the
-      # calling module, derived from working_directory so a multi-module
-      # consumer that calls this reusable workflow more than once in the same
-      # run (once per Go module) never collects another module's
-      # release-<goos>-<goarch> artifacts alongside its own. Mirrors the
-      # identical computation in _build.yml and _package.yml, whose upload
-      # names this pattern must match: every character outside [A-Za-z0-9]
-      # becomes a dash, runs of dashes collapse to one, and leading/trailing
-      # dashes are stripped, so the default working_directory "." collapses to
-      # an empty slug and module_suffix is empty, leaving every single-module
-      # consumer's download pattern byte-for-byte unchanged.
-      - id: module
-        env:
-          WORKING_DIRECTORY: ${{ inputs.working_directory }}
-        run: |
-          module_slug="$(printf '%s' "${WORKING_DIRECTORY}" | sed -E 's/[^A-Za-z0-9]+/-/g; s/^-+//; s/-+$//')"
-          if [ -n "${module_slug}" ]; then
-            echo "suffix=-${module_slug}" >> "${GITHUB_OUTPUT}"
-          else
-            echo "suffix=" >> "${GITHUB_OUTPUT}"
-          fi
-      - id: tag
-        env:
-          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
-          RELEASE_SEMVER_INITIAL: ${{ inputs.semver_initial }}
-          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
-          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
-        run: make release-tag
-        working-directory: ${{ inputs.working_directory }}
-      - id: platforms
-        env:
-          PLATFORMS_INPUT: ${{ inputs.platforms }}
-        run: |
-          if [ -n "${PLATFORMS_INPUT}" ]; then
-            echo "platforms=${PLATFORMS_INPUT}" >> "${GITHUB_OUTPUT}"
-          else
-            make go-mk-platforms
-          fi
-        working-directory: ${{ inputs.working_directory }}
+    permissions:
+      contents: read
+    uses: agoodkind/go-makefile/.github/workflows/_tag.yml@main
+    secrets: inherit
+    with:
+      submodules: ${{ inputs.submodules }}
+      platforms: ${{ inputs.platforms }}
+      working_directory: ${{ inputs.working_directory }}
+      tag_format: ${{ inputs.tag_format }}
+      semver_initial: ${{ inputs.semver_initial }}
+      archive_format: ${{ inputs.archive_format }}
+      checksums_file: ${{ inputs.checksums_file }}
 
   # The compile matrix lives in the shared build component. It uploads the raw
   # per-platform binaries the package job consumes.
@@ -267,104 +220,29 @@ jobs:
   publish:
     name: Publish
     needs: [tag, package]
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          submodules: ${{ inputs.submodules }}
-      # The pattern is scoped by module_suffix (see the tag job) so a
-      # multi-module consumer's publish job collects only its own module's
-      # archives, matching the module-scoped names _package.yml uploaded.
-      - uses: actions/download-artifact@v8
-        with:
-          path: ${{ inputs.working_directory }}/dist
-          pattern: release${{ needs.tag.outputs.module_suffix }}-*
-          merge-multiple: true
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: ${{ inputs.working_directory }}/go.mod
-          cache-dependency-path: |
-            ${{ inputs.working_directory }}/go.mod
-            ${{ inputs.working_directory }}/go.sum
-            ${{ inputs.working_directory }}/go.work
-            ${{ inputs.working_directory }}/go.work.sum
-      - name: Publish
-        env:
-          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
-          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
-          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
-          RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
-          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version }}
-          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
-          RELEASE_REQUIRE_GPG_SIGN: ${{ inputs.require_gpg_sign }}
-          RELEASE_REGISTRY_URL: ${{ inputs.registry_url }}
-          RELEASE_REGISTRY_ORG_ID: ${{ inputs.registry_org_id }}
-          RELEASE_REGISTRY_PACKAGE_NAME: ${{ inputs.registry_package_name }}
-          RELEASE_REGISTRY_PACKAGE_DESCRIPTION: ${{ inputs.registry_package_description }}
-          RELEASE_REGISTRY_PROTOCOLS: ${{ inputs.registry_protocols }}
-          RELEASE_DOWNLOAD_BASE_URL: ${{ inputs.download_base_url }}
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
-        run: make release-publish
-        working-directory: ${{ inputs.working_directory }}
-      - name: Attest checksums
-        uses: actions/attest@v4
-        with:
-          subject-path: ${{ inputs.working_directory }}/dist/${{ needs.tag.outputs.checksums_file }}
-
-  verify:
-    name: Verify
-    needs: [tag, publish]
-    if: inputs.binary != ''
-    runs-on: ubuntu-latest
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-          submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: ${{ inputs.working_directory }}/go.mod
-          cache-dependency-path: |
-            ${{ inputs.working_directory }}/go.mod
-            ${{ inputs.working_directory }}/go.sum
-            ${{ inputs.working_directory }}/go.work
-            ${{ inputs.working_directory }}/go.work.sum
-      - name: Verify release assets
-        env:
-          RELEASE_BINARIES: ${{ inputs.binary }}
-          RELEASE_TAG: ${{ needs.tag.outputs.tag }}
-          RELEASE_PLATFORMS: ${{ needs.tag.outputs.platforms }}
-          RELEASE_ARCHIVE_FORMAT: ${{ needs.tag.outputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
-          CHECKSUMS_FILE: ${{ needs.tag.outputs.checksums_file }}
-          MODULE_DIRECTORY: ${{ inputs.working_directory }}
-        run: |
-          required_assets="$(make --no-print-directory --silent -C "${MODULE_DIRECTORY}" go-mk-release-assets | tr '\n' ' ')"
-          verify_ref=main
-          if [ -s "${MODULE_DIRECTORY}/.make/.go-mk-commit" ]; then
-            verify_ref="$(cat "${MODULE_DIRECTORY}/.make/.go-mk-commit")"
-          else
-            echo "verify-release runs at main: ${MODULE_DIRECTORY}/.make/.go-mk-commit is absent"
-          fi
-          for binary in ${RELEASE_BINARIES}; do
-            attempt=1
-            while [ "${attempt}" -le 5 ]; do
-              if go run "goodkind.io/go-makefile/selfupdate/cmd/verify-release@${verify_ref}" --repo "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --binary "${binary}" --required-assets "${required_assets}" --checksums-asset "${CHECKSUMS_FILE}" --commit "${GITHUB_SHA}"; then
-                break
-              fi
-              if [ "${attempt}" -eq 5 ]; then
-                exit 1
-              fi
-              sleep 30
-              attempt=$((attempt + 1))
-            done
-          done
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: agoodkind/go-makefile/.github/workflows/_publish.yml@main
+    secrets: inherit
+    with:
+      release_tag: ${{ needs.tag.outputs.tag }}
+      platforms: ${{ needs.tag.outputs.platforms }}
+      module_suffix: ${{ needs.tag.outputs.module_suffix }}
+      prerelease: ${{ inputs.prerelease }}
+      submodules: ${{ inputs.submodules }}
+      binary: ${{ inputs.binary }}
+      working_directory: ${{ inputs.working_directory }}
+      tag_format: ${{ inputs.tag_format }}
+      archive_format: ${{ needs.tag.outputs.archive_format }}
+      archive_include_version: ${{ inputs.archive_include_version }}
+      binary_include_version: ${{ inputs.binary_include_version }}
+      checksums_file: ${{ needs.tag.outputs.checksums_file }}
+      require_gpg_sign: ${{ inputs.require_gpg_sign }}
+      registry_url: ${{ inputs.registry_url }}
+      registry_org_id: ${{ inputs.registry_org_id }}
+      registry_package_name: ${{ inputs.registry_package_name }}
+      registry_package_description: ${{ inputs.registry_package_description }}
+      registry_protocols: ${{ inputs.registry_protocols }}
+      download_base_url: ${{ inputs.download_base_url }}

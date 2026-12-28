@@ -28,6 +28,7 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/release"
 	"goodkind.io/go-makefile/internal/releaseconfig"
+	"goodkind.io/go-makefile/internal/releaseverify"
 )
 
 const (
@@ -93,6 +94,21 @@ func runReleasePackage() int {
 
 func runReleasePublish() int {
 	return runReleaseStage("publish")
+}
+
+func runReleaseVerify() int {
+	cfg, err := loadReleaseConfig()
+	if err != nil {
+		return statusFromError(err)
+	}
+
+	verifyCfg := releaseverify.VerifyConfigFromEnv(
+		strings.Fields(cfg.AssetNames()),
+		cfg.ChecksumsFileName(),
+	)
+	err = releaseverify.VerifyBinaries(context.Background(), verifyCfg, os.Stdout, os.Stderr)
+
+	return statusFromError(err)
 }
 
 func runCIReleaseDetect() int {
@@ -190,6 +206,7 @@ func provisionCgoDeps(osName, arch string) (string, error) {
 
 	prefix := cgoPrefixForTarget(workDir, osName, arch)
 	pkgConfigDir := filepath.Join(prefix, "lib", "pkgconfig")
+
 	cacheKey := strings.TrimSpace(os.Getenv(cgoCacheKeyEnv))
 	if cgoDepsCacheRestored(prefix, pkgConfigDir, cacheKey) {
 		slog.Info(
@@ -206,6 +223,7 @@ func provisionCgoDeps(osName, arch string) (string, error) {
 		slog.String("goos", osName),
 		slog.String("goarch", arch),
 	)
+
 	env := slices.Concat(
 		[]string{
 			"GO_MK_TARGET_GOOS=" + osName,
@@ -253,6 +271,7 @@ func cgoDepsCacheRestored(prefix, pkgConfigDir, cacheKey string) bool {
 
 func writeCgoDepsCacheStamp(prefix, cacheKey string) error {
 	slog.Info("release write cgo deps cache stamp", slog.String("prefix", prefix))
+
 	if cacheKey == "" {
 		return nil
 	}
@@ -299,6 +318,7 @@ func crossCompilerEnv() []string {
 // supplied per-target directory to PKG_CONFIG_PATH.
 func buildPlatformEnv(osName, arch, pkgConfigDir, inheritedPkgConfigPath string) []string {
 	env := []string{"CGO_ENABLED=" + cgoEnabledValue(), "GOOS=" + osName, "GOARCH=" + arch}
+
 	env = append(env, crossCompilerEnv()...)
 	if pkgConfigDir == "" {
 		return env
@@ -382,6 +402,7 @@ func signDarwinWithRetry(
 		}
 
 		lastErr = err
+
 		if attempt == defaultDarwinSignAttempts {
 			break
 		}
@@ -461,6 +482,7 @@ func verifyDarwinSigningIdentity(
 
 func runQuillDescribe(quill string, args []string) ([]byte, error) {
 	slog.Info("release describe signed darwin binary", slog.String("command", quill))
+
 	output, err := exec.CommandContext(context.Background(), quill, args...).Output()
 	if err != nil {
 		var exitErr *exec.ExitError
@@ -507,6 +529,7 @@ func runProcess(name string, args []string, extraEnv []string) error {
 	slog.Info("release run process", slog.String("command", name), slog.Int("args", len(args)))
 	cmd := exec.CommandContext(context.Background(), name, args...)
 	cmd.Stdout = os.Stdout
+
 	cmd.Stderr = os.Stderr
 	if len(extraEnv) > 0 {
 		cmd.Env = append(os.Environ(), extraEnv...)
@@ -523,6 +546,7 @@ func gitOutput(args ...string) (string, error) {
 
 func loggedGitOutput(message string, args ...string) (string, error) {
 	slog.Info(message, slog.Int("args", len(args)))
+
 	out, err := exec.CommandContext(context.Background(), "git", args...).Output()
 	if err != nil {
 		return "", recordOperationError("run Git for release metadata", err)
