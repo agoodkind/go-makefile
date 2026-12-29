@@ -19,4 +19,4 @@ runs:
       env:
         GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
         GO_MK_BOOTSTRAP_DIRS: ${{ inputs.working-directories }}
-      run: bash "${{ github.action_path }}/install.sh"
+      run: bash "${GITHUB_ACTION_PATH}/install.sh"
