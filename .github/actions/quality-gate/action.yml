@@ -15,6 +15,12 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Install go-mk bootstrap helper
+      shell: bash
+      env:
+        GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
+      run: bash "${{ github.action_path }}/../bootstrap/install.sh"
+
     - name: Read the quality gate manifest
       id: manifest
       shell: bash

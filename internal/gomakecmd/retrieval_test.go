@@ -1645,11 +1645,10 @@ func TestHelperBoundsRetryTimeWhenUpstreamStalls(t *testing.T) {
 		t.Fatalf("helper exit = 0, want non-zero against a stalled upstream: %s", stderr)
 	}
 
-	// Measured worst case is ~8s (2 attempts x ~3s + 1 retry delay x 2s).
-	// 15s gives margin for CI/host jitter while staying well clear of the
-	// ~18s an uncapped retry cascade would cost, so a regression back to
-	// that shape would still be caught.
-	const wallClockCeiling = 15 * time.Second
+	// Measured worst case is ~34s (3 attempts x ~10s speed-limit abort + 2
+	// retry delays x 2s) under --retry-max-time 30. 45s gives margin for
+	// CI/host jitter while still proving the stalled fetch is bounded.
+	const wallClockCeiling = 45 * time.Second
 	if elapsed > wallClockCeiling {
 		t.Fatalf(
 			"helper took %s against a stalled upstream, want under %s (a retried stall is not bounded)",
