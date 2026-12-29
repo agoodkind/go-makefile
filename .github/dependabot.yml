@@ -13,19 +13,6 @@ updates:
     open-pull-requests-limit: 5
     reviewers:
       - agoodkind
-  - package-ecosystem: gomod
-    directory: /staticcheck
-    schedule:
-      interval: cron
-      cronjob: "0 6 * * *"
-      timezone: America/Los_Angeles
-    groups:
-      staticcheck-modules:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 5
-    reviewers:
-      - agoodkind
   - package-ecosystem: docker
     directory: /images/darwin-cross
     schedule:
