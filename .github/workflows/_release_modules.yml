@@ -80,6 +80,15 @@ jobs:
           cache-dependency-path: |
             ${{ steps.publish.outputs.directory }}/go.mod
             ${{ steps.publish.outputs.directory }}/go.sum
+      - name: Resolve bootstrap directories
+        id: bootstrap-dirs
+        env:
+          MODULES: ${{ inputs.modules }}
+        run: echo "dirs=$(jq -r '.[].working_directory' <<<"${MODULES}" | tr '\n' ' ')" >> "${GITHUB_OUTPUT}"
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directories: ${{ steps.bootstrap-dirs.outputs.dirs }}
       - id: tag
         run: make release-tag
         working-directory: ${{ steps.publish.outputs.directory }}
@@ -168,6 +177,10 @@ jobs:
           cache-dependency-path: |
             ${{ needs.tag.outputs.publish_directory }}/go.mod
             ${{ needs.tag.outputs.publish_directory }}/go.sum
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ needs.tag.outputs.publish_directory }}
       - name: Publish
         env:
           RELEASE_PRERELEASE: ${{ inputs.prerelease }}
@@ -198,6 +211,15 @@ jobs:
           cache-dependency-path: |
             ${{ needs.tag.outputs.publish_directory }}/go.mod
             ${{ needs.tag.outputs.publish_directory }}/go.sum
+      - name: Resolve bootstrap directories
+        id: bootstrap-dirs
+        env:
+          MODULES: ${{ needs.tag.outputs.modules }}
+        run: echo "dirs=$(jq -r '.[].working_directory' <<<"${MODULES}" | tr '\n' ' ')" >> "${GITHUB_OUTPUT}"
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directories: ${{ steps.bootstrap-dirs.outputs.dirs }}
       - name: Verify release assets
         env:
           RELEASE_BINARIES: ${{ inputs.binary }}

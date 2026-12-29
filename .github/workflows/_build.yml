@@ -235,6 +235,10 @@ jobs:
             echo "GO_MK_CXX=${{ matrix.cxx }}"
           } >> "${GITHUB_ENV}"
           CCACHE_DIR="${HOME}/.ccache" ccache --zero-stats
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - name: Inspect go-mk cache manifest
         id: go-mk-cache-prep
         run: make go-mk-cache-manifest

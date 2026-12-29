@@ -172,6 +172,10 @@ jobs:
           GOFLAGS: ""
         run: go install github.com/anchore/quill/cmd/quill@${{ inputs.quill_version }}
         working-directory: ${{ inputs.working_directory }}
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - name: Package
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}

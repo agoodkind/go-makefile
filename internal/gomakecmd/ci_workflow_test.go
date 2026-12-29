@@ -218,6 +218,34 @@ func TestReleaseLibraryWorkflowAndCIDetectAreDeclarative(t *testing.T) {
 	requireWorkflowContains(t, detectStep, "run: make go-mk-ci-release-detect")
 }
 
+func TestReusableWorkflowsInstallBootstrapHelperBeforeMake(t *testing.T) {
+	cases := []struct {
+		workflow string
+		job      string
+		firstCmd string
+	}{
+		{workflow: "_ci.yml", job: "prepare", firstCmd: "run: make go-mk-ci-job-layout"},
+		{workflow: "_ci.yml", job: "build", firstCmd: "run: make go-mk-cache-manifest"},
+		{workflow: "_ci.yml", job: "quality", firstCmd: "run: make go-mk-cache-manifest"},
+		{workflow: "_build.yml", job: "compile", firstCmd: "run: make go-mk-cache-manifest"},
+		{workflow: "_package.yml", job: "package", firstCmd: "run: make release-package"},
+		{workflow: "_tag.yml", job: "tag", firstCmd: "run: make release-tag"},
+		{workflow: "_publish.yml", job: "publish", firstCmd: "run: make release-publish"},
+		{workflow: "_publish.yml", job: "verify", firstCmd: "run: make release-verify"},
+		{workflow: "_release_library.yml", job: "publish", firstCmd: "run: make release"},
+		{workflow: "_release_modules.yml", job: "tag", firstCmd: "run: make release-tag"},
+		{workflow: "_release_modules.yml", job: "publish", firstCmd: "run: make release-publish"},
+		{workflow: "_release_modules.yml", job: "verify", firstCmd: "make --no-print-directory"},
+		{workflow: "_mutation.yml", job: "mutation", firstCmd: "run: make mutation"},
+	}
+
+	const bootstrapAction = "uses: agoodkind/go-makefile/.github/actions/bootstrap@main"
+	for _, testCase := range cases {
+		body := workflowJob(t, readReusableWorkflow(t, testCase.workflow), testCase.job)
+		requireWorkflowOrder(t, body, bootstrapAction, testCase.firstCmd)
+	}
+}
+
 func readBuildWorkflow(t *testing.T) string {
 	t.Helper()
 
