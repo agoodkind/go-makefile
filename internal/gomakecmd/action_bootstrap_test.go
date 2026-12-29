@@ -161,6 +161,21 @@ func TestCompositeActionsSeedBootstrapBeforeMake(t *testing.T) {
 
 	root := gomk.TestRepositoryRoot(t)
 	for _, relative := range []string{
+		filepath.Join(".github", "actions", "bootstrap", "action.yml"),
+		filepath.Join(".github", "actions", "ci", "action.yml"),
+		filepath.Join(".github", "actions", "quality-gate", "action.yml"),
+	} {
+		body := gomk.ReadFixtureFile(t, filepath.Join(root, relative))
+		if strings.Contains(body, "github.action_path") {
+			t.Fatalf("%s uses github.action_path instead of GITHUB_ACTION_PATH", relative)
+		}
+
+		if !strings.Contains(body, "${GITHUB_ACTION_PATH}") {
+			t.Fatalf("%s missing GITHUB_ACTION_PATH reference", relative)
+		}
+	}
+
+	for _, relative := range []string{
 		filepath.Join(".github", "actions", "ci", "action.yml"),
 		filepath.Join(".github", "actions", "quality-gate", "action.yml"),
 	} {

@@ -19,7 +19,7 @@ runs:
       shell: bash
       env:
         GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
-      run: bash "${{ github.action_path }}/../bootstrap/install.sh"
+      run: bash "${GITHUB_ACTION_PATH}/../bootstrap/install.sh"
 
     - name: Read the quality gate manifest
       id: manifest
