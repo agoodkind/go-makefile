@@ -63,6 +63,10 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - name: Run mutation tests
         env:
           MUTATION_PACKAGES: ${{ inputs.packages }}

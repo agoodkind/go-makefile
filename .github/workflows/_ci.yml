@@ -168,6 +168,10 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - name: Configure job layout
         id: job-layout
         env:
@@ -339,6 +343,11 @@ jobs:
             echo "CC=ccache gcc"
             echo "CXX=ccache g++"
           } >> "${GITHUB_ENV}"
+      - name: Install go-mk bootstrap helper
+        if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true'
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - name: Inspect go-mk cache manifest
         id: go-mk-cache-prep
         if: needs.prepare.outputs.run == 'true' && needs.prepare.outputs.releases != 'true'
@@ -484,6 +493,11 @@ jobs:
             echo "CC=ccache gcc"
             echo "CXX=ccache g++"
           } >> "${GITHUB_ENV}"
+      - name: Install go-mk bootstrap helper
+        if: needs.prepare.outputs.run == 'true'
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - name: Inspect go-mk cache manifest
         id: go-mk-cache-prep
         if: needs.prepare.outputs.run == 'true'

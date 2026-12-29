@@ -82,6 +82,10 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
       - id: tag
         env:
           RELEASE_WORKING_DIRECTORY: ${{ inputs.working_directory }}
