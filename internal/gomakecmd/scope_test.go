@@ -50,8 +50,8 @@ Stream: streamRequested || strings.Contains(contentType, "text/event-stream"),
 
 	arguments := []string{
 		"staticcheck-extra",
-		"STATICCHECK_EXTRA_BUILD_REPO=" + filepath.Join(repository, "staticcheck"),
-		"STATICCHECK_EXTRA_BUILD_PKG=./cmd/staticcheck-extra",
+		"STATICCHECK_EXTRA_BUILD_REPO=" + repository,
+		"STATICCHECK_EXTRA_BUILD_PKG=./staticcheck/cmd/staticcheck-extra",
 		"STATICCHECK_EXTRA_FLAGS=-doc_structure -multiline_call_arguments",
 		"_GO_MK_NOTICES_FILE=" + filepath.Join(consumer, "notices.txt"),
 	}

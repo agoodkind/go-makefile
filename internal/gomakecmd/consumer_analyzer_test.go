@@ -1,7 +1,6 @@
 package gomakecmd_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -118,8 +117,8 @@ func staticcheckResultArguments(t *testing.T) []string {
 
 	return []string{
 		"staticcheck-extra",
-		"STATICCHECK_EXTRA_BUILD_REPO=" + filepath.Join(repository, "staticcheck"),
-		"STATICCHECK_EXTRA_BUILD_PKG=./cmd/staticcheck-extra",
+		"STATICCHECK_EXTRA_BUILD_REPO=" + repository,
+		"STATICCHECK_EXTRA_BUILD_PKG=./staticcheck/cmd/staticcheck-extra",
 		"STATICCHECK_EXTRA_FLAGS=-doc_structure",
 		"STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN=doc_structure:",
 	}

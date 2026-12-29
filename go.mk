@@ -264,9 +264,9 @@ STATICCHECK_EXTRA_BIN ?=
 __GO_MK_ANALYZER = $(call __go_mk_exists,$(GO_MK_DEV_DIR)/staticcheck/cmd/staticcheck-extra)
 __local_analyzer := $(and $(GO_MK_DEV_DIR),$(__GO_MK_ANALYZER))
 ifdef __local_analyzer
-STATICCHECK_EXTRA_BUILD_REPO ?= $(GO_MK_DEV_DIR)/staticcheck
+STATICCHECK_EXTRA_BUILD_REPO ?= $(GO_MK_DEV_DIR)
 endif
-STATICCHECK_EXTRA_BUILD_PKG ?= $(if $(STATICCHECK_EXTRA_BUILD_REPO),./cmd/staticcheck-extra)
+STATICCHECK_EXTRA_BUILD_PKG ?= $(if $(STATICCHECK_EXTRA_BUILD_REPO),./staticcheck/cmd/staticcheck-extra)
 STATICCHECK_EXTRA_INSTALL ?=
 STATICCHECK_EXTRA_RELEASE_BASE_URL ?=
 
