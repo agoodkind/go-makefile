@@ -23,6 +23,12 @@ runs:
         install-only: true
         skip-cache: true
 
+    - name: Install go-mk bootstrap helper
+      shell: bash
+      env:
+        GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
+      run: bash "${{ github.action_path }}/../bootstrap/install.sh"
+
     - name: Run checks, tests, and build
       shell: bash
       working-directory: ${{ inputs.working-directory }}

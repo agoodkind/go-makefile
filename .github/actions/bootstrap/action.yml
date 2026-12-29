@@ -1,0 +1,22 @@
+name: Install go-mk bootstrap helper
+description: Install scripts/go-mk-bootstrap.sh from this action checkout so bootstrap.mk skips downloading it from raw.githubusercontent.com.
+
+inputs:
+  working-directory:
+    description: Directory containing the module Makefile.
+    required: false
+    default: "."
+  working-directories:
+    description: Optional whitespace-separated list of module directories to seed instead of working-directory.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install go-mk bootstrap helper
+      shell: bash
+      env:
+        GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
+        GO_MK_BOOTSTRAP_DIRS: ${{ inputs.working-directories }}
+      run: bash "${{ github.action_path }}/install.sh"

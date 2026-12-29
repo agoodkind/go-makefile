@@ -135,7 +135,7 @@ verify_release_checksum() {
 latest_release() {
     local url="${RELEASES}/latest"
     local redirect_url tag
-    if ! redirect_url=$(curl -fsSI --connect-timeout 5 --max-time 15 -o /dev/null -w '%{redirect_url}' "${url}"); then
+    if ! redirect_url=$(curl -fsSI --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 --retry-max-time 30 -o /dev/null -w '%{redirect_url}' "${url}"); then
         printf 'error: could not query latest go-mk release at %s\n' "${url}" >&2
         return 1
     fi
@@ -180,7 +180,7 @@ download_go_mk_release() (
     trap 'rm -rf "${staging}"' EXIT
 
     for file in checksums.txt "${asset_name}"; do
-        curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 10 \
+        curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 45 \
             -o "${staging}/${file}" "${download_base}/${file}" || exit 1
     done
     verify_release_checksum "${staging}/checksums.txt" "${staging}/${asset_name}" "${asset_name}" || exit 1

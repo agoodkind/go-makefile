@@ -150,7 +150,7 @@ download_go_mk_release() {
 
     release_base="${GO_MK_RELEASE_BASE_URL%/}"
     latest_url="${release_base}/${GO_MK_API_REPO}/releases/latest"
-    if ! redirect_url=$(curl -fsSI --connect-timeout 5 --max-time 15 -o /dev/null -w '%{redirect_url}' "${latest_url}"); then
+    if ! redirect_url=$(curl -fsSI --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 --retry-max-time 30 -o /dev/null -w '%{redirect_url}' "${latest_url}"); then
         printf 'go-mk-bin: could not query latest go-mk release at %s\n' "${latest_url}" >&2
         return 1
     fi
@@ -175,13 +175,13 @@ download_go_mk_release() {
     asset_name="go-mk_${os_name}_${arch_name}.tar.gz"
     download_base="${release_base}/${GO_MK_API_REPO}/releases/download/${tag}"
 
-    if ! curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 10 \
+    if ! curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 45 \
         -o "${staging}/checksums.txt" "${download_base}/checksums.txt"; then
         rm -rf "${staging}"
         printf 'go-mk-bin: could not download %s/checksums.txt\n' "${download_base}" >&2
         return 1
     fi
-    if ! curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 10 \
+    if ! curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 45 \
         -o "${staging}/${asset_name}" "${download_base}/${asset_name}"; then
         rm -rf "${staging}"
         printf 'go-mk-bin: could not download %s/%s\n' "${download_base}" "${asset_name}" >&2

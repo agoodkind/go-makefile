@@ -20,7 +20,7 @@ define __go_mk_direct
 		mkdir -p .make/scripts || exit 1;
 		tmp=$$(mktemp "$$helper.tmp.XXXXXX") || exit 1;
 		trap 'rm -f "$$tmp"' EXIT;
-		curl -fsSL --connect-timeout 5 --max-time 15 "$(GO_MK_BASE_URL)/scripts/go-mk-bootstrap.sh" -o "$$tmp" &&
+		curl -fsSL --connect-timeout 5 --max-time 15 --speed-limit 1024 --speed-time 10 --retry 3 --retry-delay 2 --retry-max-time 30 "$(GO_MK_BASE_URL)/scripts/go-mk-bootstrap.sh" -o "$$tmp" &&
 			test -s "$$tmp" && mv "$$tmp" "$$helper" || exit 1;
 	fi;
 	export _GO_MK_DIRECT=1 GO_MK_MODULES="$(GO_MK_MODULES)" GO_MK_API_REPO="$(GO_MK_API_REPO)";
