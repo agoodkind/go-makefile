@@ -562,6 +562,7 @@ func TestScaffoldScenarios(t *testing.T) {
 			assertFileContains(t, filepath.Join(repoDir, "bootstrap.mk"), "DO NOT MODIFY")
 			assertFileNotContains(t, filepath.Join(repoDir, "bootstrap.mk"), "tiny shim")
 			assertFileContains(t, filepath.Join(repoDir, ".gitignore"), ".make/")
+			assertFileContains(t, filepath.Join(repoDir, ".gitignore"), ".gomk/")
 			assertGitignoreContainsScaffoldEntries(t, repoDir, gomk.ScaffoldTrackedFiles())
 			runMakeHelp(t, repoDir, repoRoot, engine)
 		},

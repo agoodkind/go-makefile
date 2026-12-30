@@ -1129,8 +1129,9 @@ func scaffoldGitignoreEntries(trackedFiles []string) []string {
 	// go.work stays untracked: it is per-developer, and go.mk regenerates it on
 	// demand from GO_MK_WORKSPACE_USE for routing the module proxy cannot resolve
 	// on its own, so the workspace file is never committed.
-	entries := []string{".make/", goWorkspaceFilename, goWorkspaceSumFilename}
+	entries := []string{".gomk/", ".make/", goWorkspaceFilename, goWorkspaceSumFilename}
 	seen := map[string]bool{
+		".gomk/":               true,
 		".make/":               true,
 		goWorkspaceFilename:    true,
 		goWorkspaceSumFilename: true,

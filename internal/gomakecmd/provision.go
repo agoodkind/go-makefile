@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"goodkind.io/go-makefile/internal/clock"
+	"goodkind.io/go-makefile/internal/gomakecmd/dirhide"
 	"goodkind.io/go-makefile/internal/lint"
 )
 
@@ -42,10 +43,7 @@ const (
 var commitIDPattern = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 const (
-	provisionMakeDir     = ".make"
 	provisionSelfAsset   = "scripts/go-mk-bootstrap.sh"
-	provisionStatePath   = ".make/.go-mk-fetch-state"
-	provisionCommitPath  = ".make/.go-mk-commit"
 	provisionLockWait    = 30 * time.Second
 	defaultCodeloadBase  = "https://codeload.github.com"
 	defaultProvisionRepo = "agoodkind/go-makefile"
@@ -106,12 +104,27 @@ func loadProvisionConfig() provisionConfig {
 	}
 }
 
+func provisionDir() string {
+	return activeMakeDir()
+}
+
+func provisionStateFile() string {
+	return filepath.Join(provisionDir(), ".go-mk-fetch-state")
+}
+
+func provisionCommitFile() string {
+	return filepath.Join(provisionDir(), ".go-mk-commit")
+}
+
 func provisionAssets(cfg provisionConfig) error {
-	if err := os.MkdirAll(provisionMakeDir, 0o755); err != nil {
+	dir := provisionDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		slog.Error("provision mkdir .make failed", slog.Any("err", err))
 
 		return fmt.Errorf("go-mk provision: mkdir .make: %w", err)
 	}
+
+	dirhide.Hide(dir)
 
 	release, err := acquireProvisionLock()
 	if err != nil {
@@ -127,7 +140,7 @@ func provisionAssets(cfg provisionConfig) error {
 			}
 		}
 
-		if err := provisionAssetsComplete(cfg, provisionMakeDir); err != nil {
+		if err := provisionAssetsComplete(cfg, dir); err != nil {
 			return commandError{
 				kind: errProvisionAssets,
 				message: fmt.Sprintf(
@@ -141,7 +154,7 @@ func provisionAssets(cfg provisionConfig) error {
 	}
 
 	if cfg.provisioned {
-		if err := provisionAssetsComplete(cfg, provisionMakeDir); err == nil {
+		if err := provisionAssetsComplete(cfg, dir); err == nil {
 			return nil
 		}
 
@@ -150,7 +163,7 @@ func provisionAssets(cfg provisionConfig) error {
 
 	cachedAssetsAvailable := false
 	if !runningInCI() {
-		cachedAssetsAvailable = provisionAssetsComplete(cfg, provisionMakeDir) == nil
+		cachedAssetsAvailable = provisionAssetsComplete(cfg, dir) == nil
 	}
 
 	knownETag := ""
@@ -264,7 +277,7 @@ func installProvisionFromDevDir(cfg provisionConfig) error {
 			continue
 		}
 
-		targetPath := filepath.Join(provisionMakeDir, assetName)
+		targetPath := filepath.Join(provisionDir(), assetName)
 		if err := installProvisionAsset(sourcePath, targetPath); err != nil {
 			return err
 		}
@@ -274,9 +287,10 @@ func installProvisionFromDevDir(cfg provisionConfig) error {
 }
 
 func installProvisionFromStage(stageDir string, cfg provisionConfig) error {
+	dir := provisionDir()
 	for _, assetName := range provisionRequiredAssets(cfg) {
 		sourcePath := filepath.Join(stageDir, assetName)
-		targetPath := filepath.Join(provisionMakeDir, assetName)
+		targetPath := filepath.Join(dir, assetName)
 		if err := installProvisionAsset(sourcePath, targetPath); err != nil {
 			return err
 		}
@@ -481,7 +495,7 @@ func downloadAndInstallProvision(cfg provisionConfig) error {
 		return err
 	}
 
-	if err := provisionAssetsComplete(cfg, provisionMakeDir); err != nil {
+	if err := provisionAssetsComplete(cfg, provisionDir()); err != nil {
 		return errIncompleteInstalledAssets
 	}
 
@@ -495,7 +509,7 @@ func saveProvisionMetadata(cfg provisionConfig, archivePath string, headersPath 
 	recordProvisionCommit(archivePath)
 	etagValue := etagFromHeaders(headersPath)
 	if etagValue == "" {
-		_ = os.Remove(provisionStatePath)
+		_ = os.Remove(provisionStateFile())
 		writeStderr(
 			fmt.Sprintf(
 				"go-makefile: upstream served no ETag header; installed the fetched tree "+
@@ -509,12 +523,13 @@ func saveProvisionMetadata(cfg provisionConfig, archivePath string, headersPath 
 	}
 
 	if err := writeProvisionState(cfg.apiRef, etagValue); err != nil {
-		_ = os.Remove(provisionStatePath)
+		statePath := provisionStateFile()
+		_ = os.Remove(statePath)
 		writeStderr(
 			fmt.Sprintf(
 				"go-makefile: installed the fetched tree but could not write %s, "+
 					"so every run will download unconditionally until that path is writable\n",
-				provisionStatePath,
+				statePath,
 			),
 		)
 	}
@@ -616,8 +631,9 @@ func etagFromHeaders(path string) string {
 }
 
 func readProvisionState() (string, string) {
-	slog.Debug("provision read state", slog.String("path", provisionStatePath))
-	content, err := os.ReadFile(provisionStatePath)
+	statePath := provisionStateFile()
+	slog.Debug("provision read state", slog.String("path", statePath))
+	content, err := os.ReadFile(statePath)
 	if err != nil {
 		return "", ""
 	}
@@ -642,39 +658,37 @@ func writeProvisionState(ref string, etag string) error {
 	slog.Info("provision write state", slog.String("ref", ref))
 	content := fmt.Sprintf("ref=%s\netag=%s\ntimestamp=%d\n", ref, etag, clock.Now().Unix())
 
-	return writeAtomicFile(provisionStatePath, []byte(content), workspaceFileMode)
+	return writeAtomicFile(provisionStateFile(), []byte(content), workspaceFileMode)
 }
 
 func clearProvisionState() error {
-	slog.Debug("provision clear state", slog.String("path", provisionStatePath))
+	statePath := provisionStateFile()
+	commitPath := provisionCommitFile()
+	slog.Debug("provision clear state", slog.String("path", statePath))
 	removalError := ""
-	if err := os.Remove(provisionStatePath); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(statePath); err != nil && !os.IsNotExist(err) {
 		removalError = err.Error()
 	}
 
-	if _, err := os.Lstat(provisionStatePath); err == nil {
+	if _, err := os.Lstat(statePath); err == nil {
 		return commandError{
 			kind: errClearProvisionState,
 			message: fmt.Sprintf(
 				"error: could not remove %s, so refusing to modify .make while stale validation state survives: %s",
-				provisionStatePath,
+				statePath,
 				removalError,
 			),
 		}
 	}
 
-	if err := os.Remove(provisionCommitPath); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(commitPath); err != nil && !os.IsNotExist(err) {
 		slog.Error(
 			"provision clear commit failed",
-			slog.String("path", provisionCommitPath),
+			slog.String("path", commitPath),
 			slog.String("err", err.Error()),
 		)
 
-		return fmt.Errorf(
-			"error: could not remove %s before replacing .make: %w",
-			provisionCommitPath,
-			err,
-		)
+		return fmt.Errorf("error: could not remove %s before replacing .make: %w", commitPath, err)
 	}
 
 	return nil
@@ -694,14 +708,15 @@ func recordProvisionCommit(archivePath string) {
 	}
 
 	slog.Info("provision write commit", slog.String("commit", commit))
-	err = writeAtomicFile(provisionCommitPath, []byte(commit+"\n"), workspaceFileMode)
+	commitPath := provisionCommitFile()
+	err = writeAtomicFile(commitPath, []byte(commit+"\n"), workspaceFileMode)
 	if err != nil {
 		slog.Error(
 			"provision write commit failed",
-			slog.String("path", provisionCommitPath),
+			slog.String("path", commitPath),
 			slog.String("err", err.Error()),
 		)
-		_ = os.Remove(provisionCommitPath)
+		_ = os.Remove(commitPath)
 	}
 }
 
@@ -744,7 +759,7 @@ func serveProvisionFromDiskWarning(cfg provisionConfig) {
 	}
 
 	ageDisplay := "an unknown time"
-	content, err := os.ReadFile(provisionStatePath)
+	content, err := os.ReadFile(provisionStateFile())
 	if err == nil {
 		for line := range strings.SplitSeq(string(content), "\n") {
 			if !strings.HasPrefix(line, "timestamp=") {

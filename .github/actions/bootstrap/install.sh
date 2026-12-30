@@ -18,22 +18,24 @@ fi
 
 install_into_dir() {
     local target_dir="$1"
-    local dest_dir="${target_dir}/.make/scripts"
-    local dest_file="${dest_dir}/go-mk-bootstrap.sh"
-    local tmp_file
+    local build_dir dest_dir dest_file tmp_file
 
-    if [[ -s "${dest_file}" ]]; then
-        return 0
-    fi
+    for build_dir in .gomk .make; do
+        dest_dir="${target_dir}/${build_dir}/scripts"
+        dest_file="${dest_dir}/go-mk-bootstrap.sh"
+        if [[ -s "${dest_file}" ]]; then
+            continue
+        fi
 
-    mkdir -p "${dest_dir}"
-    tmp_file=$(mktemp "${dest_file}.tmp.XXXXXX")
-    if cp "${SOURCE_HELPER}" "${tmp_file}" && chmod +x "${tmp_file}" && mv "${tmp_file}" "${dest_file}"; then
-        return 0
-    fi
-    rm -f "${tmp_file}"
-    printf 'error: could not install %s\n' "${dest_file}" >&2
-    return 1
+        mkdir -p "${dest_dir}"
+        tmp_file=$(mktemp "${dest_file}.tmp.XXXXXX")
+        if cp "${SOURCE_HELPER}" "${tmp_file}" && chmod +x "${tmp_file}" && mv "${tmp_file}" "${dest_file}"; then
+            continue
+        fi
+        rm -f "${tmp_file}"
+        printf 'error: could not install %s\n' "${dest_file}" >&2
+        return 1
+    done
 }
 
 if [[ "$#" -gt 0 ]]; then

@@ -95,7 +95,7 @@ func TestBundledMakeRulesPreserveConsumerHooks(t *testing.T) {
 
 	gomk.AssertFixtureFileText(t, filepath.Join(dir, "Makefile"), source)
 	gomk.AssertFixtureFileText(t, filepath.Join(dir, "bootstrap.mk"), bootstrap)
-	if err := os.Remove(filepath.Join(dir, ".make", "golangci.yml")); err != nil {
+	if err := os.Remove(filepath.Join(dir, ".gomk", "golangci.yml")); err != nil {
 		t.Fatal(err)
 	}
 
