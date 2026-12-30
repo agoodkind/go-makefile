@@ -45,13 +45,16 @@ __go_mk_space := $(subst ,, )
 __go_mk_exists = $(wildcard $(subst $(__go_mk_space),\ ,$(1)))
 
 GO_MK_BIN ?=
+GO_MK_DIR ?= .make
+export GO_MK_DIR
+
 __local_engine := $(and $(GO_MK_DEV_DIR),$(call __go_mk_exists,$(GO_MK_DEV_DIR)/cmd/go-mk))
 ifdef __local_engine
 GO_MK_BUILD_REPO ?= $(GO_MK_DEV_DIR)
 endif
 GO_MK_BUILD_PKG ?= $(if $(GO_MK_BUILD_REPO),./cmd/go-mk)
 GO_MK_RELEASE_BASE_URL ?=
-__GO_MK_ENGINE := $(if $(strip $(GO_MK_BIN)),$(GO_MK_BIN),$(CURDIR)/.make/go-mk)
+__GO_MK_ENGINE := $(if $(strip $(GO_MK_BIN)),$(GO_MK_BIN),$(CURDIR)/$(GO_MK_DIR)/go-mk)
 
 export _GO_MK_ROOT := $(CURDIR)
 export _GO_MK_SELF := $(lastword $(MAKEFILE_LIST))
@@ -59,7 +62,7 @@ export GO_MK_DEV_DIR GO_MK_NOTICE_MAKEFILE GO_MK_BASE_URL GO_MK_API_REPO GO_MK_A
 export GO_MK_BIN GO_MK_BUILD_REPO GO_MK_BUILD_PKG GO_MK_RELEASE_BASE_URL
 
 __commands += go-mk-bin go-mk-notice go-mk-sync update-go-mk
-__direct := $(filter .make/direct.mk,$(_GO_MK_SELF))
+__direct := $(filter $(GO_MK_DIR)/direct.mk,$(_GO_MK_SELF))
 go-mk-sync update-go-mk: export _GO_MK_DIRECT := $(and $(__direct),1)
 
 # Verify a fresh download without replacing the working binary.
@@ -67,7 +70,7 @@ go-mk-sync update-go-mk: export _GO_MK_DIRECT := $(and $(__direct),1)
 smoke-fetch: export _GO_MK_PROVISIONED := $(_GO_MK_PROVISIONED)
 smoke-fetch: export GO_MK_SKIP_FETCH := $(GO_MK_SKIP_FETCH)
 smoke-fetch:
-	@bash .make/scripts/go-mk-bootstrap.sh smoke-fetch
+	@bash $(GO_MK_DIR)/scripts/go-mk-bootstrap.sh smoke-fetch
 
 # Code generation and workspaces
 
@@ -100,7 +103,7 @@ __GO_MK_CGO_TARGET = $(GO_MK_TARGET_GOOS)-$(GO_MK_TARGET_GOARCH)
 __GO_MK_CGO_HOST = $(__GO_MK_HOST_GOOS)-$(__GO_MK_HOST_GOARCH)
 __GO_MK_HAS_TARGET = $(strip $(GO_MK_TARGET_GOOS)$(GO_MK_TARGET_GOARCH))
 __GO_MK_CGO_PLATFORM = $(if $(__GO_MK_HAS_TARGET),$(__GO_MK_CGO_TARGET),$(__GO_MK_CGO_HOST))
-GO_MK_CGO_PREFIX ?= $(CURDIR)/.make/cgo/$(__GO_MK_CGO_PLATFORM)
+GO_MK_CGO_PREFIX ?= $(CURDIR)/$(GO_MK_DIR)/cgo/$(__GO_MK_CGO_PLATFORM)
 
 .PHONY: go-mk-cgo-deps
 
@@ -168,7 +171,7 @@ deploy: export _GO_MK_INPUT_GO_INSTALL_TARGET = $(GO_INSTALL_TARGET)
 clean: export _GO_MK_INPUT_BINARY = $(BINARY)
 else
 __commands += install uninstall clean-dist version-info
-include .make/go-build.mk
+include $(GO_MK_DIR)/go-build.mk
 .PHONY: deploy
 deploy: install
 endif
@@ -189,8 +192,8 @@ export MUTATION_FLAGS ?=
 # Gremlins multiplies the coverage run time by this value for each mutant.
 export MUTATION_TIMEOUT_COEFFICIENT ?= 20
 export MUTATION_MIN_SCORE ?=
-export MUTATION_REPORT ?= .make/mutation-report.json
-export MUTATION_SUMMARY ?= .make/mutation-summary.md
+export MUTATION_REPORT ?= $(GO_MK_DIR)/mutation-report.json
+export MUTATION_SUMMARY ?= $(GO_MK_DIR)/mutation-summary.md
 
 # Formatting and lint checks
 
@@ -209,7 +212,7 @@ export GOFUMPT_INSTALL GOIMPORTS_INSTALL
 
 # Golangci-lint
 
-GO_MK_GOLANGCI_CONFIG ?= .make/golangci.yml
+GO_MK_GOLANGCI_CONFIG ?= $(GO_MK_DIR)/golangci.yml
 export GOLANGCI_LINT ?= golangci-lint
 export GOLANGCI_LINT_TARGETS ?= ./...
 export GOLANGCI_LINT_FLAGS ?= -c $(GO_MK_GOLANGCI_CONFIG)
@@ -332,7 +335,7 @@ export GO_MK_DEFAULT_PLATFORMS
 ifdef __release_module
 __commands += release release-tag release-compile release-package release-publish release-verify go-mk-release-assets
 
-include .make/go-release.mk
+include $(GO_MK_DIR)/go-release.mk
 endif
 
 # User services

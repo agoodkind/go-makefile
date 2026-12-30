@@ -52,6 +52,14 @@ func lintEnvDefault(name, fallback string) string {
 // hardcoded ".make" the shell uses relative to the working directory.
 const makeDir = ".make"
 
+func activeMakeDir() string {
+	if dir := strings.TrimSpace(os.Getenv("GO_MK_DIR")); dir != "" {
+		return filepath.Clean(dir)
+	}
+
+	return makeDir
+}
+
 // golangciCacheDirName is the base name of golangci-lint's results cache
 // under .make. A platform-matrix pass appends its target to it, so every
 // cache directory a run can produce starts with this name.
@@ -61,12 +69,13 @@ const golangciCacheDirName = "golangci-cache"
 // .make before each gate. It emits a boundary log because it mutates the
 // filesystem.
 func ensureMakeDir() error {
-	slog.Info("lint ensure make dir", slog.String("dir", makeDir))
-	if err := os.MkdirAll(makeDir, 0o755); err != nil {
+	dir := activeMakeDir()
+	slog.Info("lint ensure make dir", slog.String("dir", dir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return recordOperationError("create build cache directory", err)
 	}
 
-	dirhide.Hide(makeDir)
+	dirhide.Hide(dir)
 
 	return nil
 }

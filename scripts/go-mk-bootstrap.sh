@@ -16,7 +16,8 @@ GO_MK_CODELOAD_BASE="${GO_MK_CODELOAD_BASE:-https://codeload.github.com}"
 GO_MK_RELEASE_BASE_URL="${GO_MK_RELEASE_BASE_URL:-https://github.com}"
 GO_MK_DEV_DIR="${GO_MK_DEV_DIR:-}"
 GO_MK_MODULES="${GO_MK_MODULES:-}"
-MAKE_DIR=".make"
+MAKE_DIR="${GO_MK_DIR:-.make}"
+export GO_MK_DIR="${MAKE_DIR}"
 GO_MK_OUTPUT="${PWD}/${MAKE_DIR}/go-mk"
 RELEASES="${GO_MK_RELEASE_BASE_URL%/}/${GO_MK_API_REPO}/releases"
 
@@ -219,8 +220,8 @@ has_local_engine() {
 
 # Older caches contain the source archive and its shell helpers.
 use_source_archive() {
-    if [[ "${_GO_MK_PROVISIONED:-}" == 1 && -s .make/go.mk && -z "${_GO_MK_DIRECT:-}" ]] &&
-        ! grep -q '^# go-mk release wrapper$' .make/go.mk; then
+    if [[ "${_GO_MK_PROVISIONED:-}" == 1 && -s "${MAKE_DIR}/go.mk" && -z "${_GO_MK_DIRECT:-}" ]] &&
+        ! grep -q '^# go-mk release wrapper$' "${MAKE_DIR}/go.mk"; then
         return 0
     fi
     if has_local_engine; then

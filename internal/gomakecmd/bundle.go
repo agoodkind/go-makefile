@@ -50,7 +50,7 @@ func provisionBundle(cfg provisionConfig) error {
 
 	// A cached archive validator must never validate files from a release.
 	if !cfg.provisioned {
-		if err := os.Remove(provisionStatePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(provisionStateFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return recordOperationError("clear source archive state", err)
 		}
 	}
@@ -78,7 +78,7 @@ func provisionBundle(cfg provisionConfig) error {
 				return err
 			}
 		} else if err := os.Remove(
-			provisionCommitPath,
+			provisionCommitFile(),
 		); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return recordOperationError("clear stale release commit", err)
 		}
@@ -118,7 +118,7 @@ func bundleRevision() string {
 
 // Preserve modification times when Make parses the same rules again.
 func publishBundleFile(name string, body []byte, offline bool) error {
-	path := filepath.Join(makeDir, name)
+	path := filepath.Join(activeMakeDir(), name)
 	mode := os.FileMode(workspaceFileMode)
 	if name == provisionSelfAsset {
 		mode = workspaceExecutableMode

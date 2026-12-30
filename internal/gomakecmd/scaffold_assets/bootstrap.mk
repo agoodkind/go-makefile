@@ -12,8 +12,16 @@ GO_MK_API_REPO           ?= agoodkind/go-makefile
 GO_MK_API_REF            ?= main
 GO_MK_BOOTSTRAP_BASE_URL ?= https://raw.githubusercontent.com
 
-GO_MK                   := .make/go.mk
-GO_MK_BOOTSTRAP_DIR     := .make/scripts
+ifeq ($(strip $(GO_MK_DIR)),)
+  ifneq ($(wildcard .make/go.mk .make/scripts/go-mk-bootstrap.sh),)
+    GO_MK_DIR := .make
+  else
+    GO_MK_DIR := .gomk
+  endif
+endif
+
+GO_MK                   := $(GO_MK_DIR)/go.mk
+GO_MK_BOOTSTRAP_DIR     := $(GO_MK_DIR)/scripts
 GO_MK_BOOTSTRAP_PATH    := scripts/go-mk-bootstrap.sh
 GO_MK_BOOTSTRAP         := $(GO_MK_BOOTSTRAP_DIR)/go-mk-bootstrap.sh
 GO_MK_BOOTSTRAP_TMP     := $(GO_MK_BOOTSTRAP).tmp.XXXXXX
@@ -25,7 +33,8 @@ GO_MK_CURL_FLAGS := -fsSL --connect-timeout 5 --max-time 15
 GO_MK_CURL_FLAGS += --speed-limit 1024 --speed-time 10
 GO_MK_CURL_FLAGS += --retry 3 --retry-delay 2 --retry-max-time 30
 
-GO_MK_PROVISION_ENV := GO_MK_API_REPO="$(GO_MK_API_REPO)"
+GO_MK_PROVISION_ENV := GO_MK_DIR="$(GO_MK_DIR)"
+GO_MK_PROVISION_ENV += GO_MK_API_REPO="$(GO_MK_API_REPO)"
 GO_MK_PROVISION_ENV += GO_MK_API_REF="$(GO_MK_API_REF)"
 GO_MK_PROVISION_ENV += GO_MK_MODULES="$(GO_MK_MODULES)"
 GO_MK_PROVISION_ENV += GO_MK_CODELOAD_BASE="$(GO_MK_CODELOAD_BASE)"
