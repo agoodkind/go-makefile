@@ -162,7 +162,7 @@ env:
 
 jobs:
   tag:
-    name: Tag
+    name: Version
     permissions:
       contents: read
     uses: agoodkind/go-makefile/.github/workflows/_tag.yml@main
@@ -218,7 +218,7 @@ jobs:
       binary_include_version: ${{ inputs.binary_include_version }}
 
   publish:
-    name: Publish
+    name: GitHub
     needs: [tag, package]
     permissions:
       contents: write
