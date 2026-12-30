@@ -31,3 +31,11 @@ Baseline maintenance (requires maintainer confirmation):
 Pipeline maintenance:
   go-mk-sync / update-go-mk                Refresh the bundled Make rules and configuration
   smoke-fetch                              Verify that the release can provision its files
+
+Pitfalls to avoid:
+  - Do not override build, test, fmt, vet, lint, or check in your Makefile.
+  - Do not call go build or golangci-lint directly; run make build instead.
+  - Do not add a local .golangci.yml or commit a go.work file.
+  - Set BINARY, CMD, LIBRARY, and GO_MK_MODULES before include bootstrap.mk.
+  - In multi-module repos, include ../bootstrap.mk from child Makefiles and
+    run make -C <module> build and make -C <module> test for each module.

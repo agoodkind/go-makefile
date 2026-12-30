@@ -820,6 +820,35 @@ func TestMoratoriumWordingIsGone(t *testing.T) {
 	}
 }
 
+// TestBootstrapCompatibleWithSystemBash verifies that bootstrap.mk and
+// scripts/go-mk-bootstrap.sh parse and run under /bin/bash (Bash 3.2 on macOS).
+func TestBootstrapCompatibleWithSystemBash(t *testing.T) {
+	if _, err := os.Stat("/bin/bash"); err != nil {
+		t.Skip("/bin/bash not available")
+	}
+
+	repoRoot := gomk.TestRepositoryRoot(t)
+	helperPath := filepath.Join(repoRoot, "scripts", "go-mk-bootstrap.sh")
+	syntaxCmd := exec.Command("/bin/bash", "-n", helperPath)
+	if out, err := syntaxCmd.CombinedOutput(); err != nil {
+		t.Fatalf("/bin/bash -n %s failed: %v\n%s", helperPath, err, string(out))
+	}
+
+	dir := newConsumer(t)
+	output, code := runMakeWithCommandLineVars(
+		t,
+		dir,
+		map[string]string{
+			"SHELL":               "/bin/bash",
+			"GO_MK_DEV_DIR":       repoRoot,
+			"_GO_MK_PROVISIONED":  "0",
+		},
+	)
+	if code != 0 {
+		t.Fatalf("make SHELL=/bin/bash exited %d:\n%s", code, output)
+	}
+}
+
 // TestOldBootstrapStillParsesWithNewGoMk covers the rollout window, where a
 // consumer has merged nothing yet but already fetches the new go.mk. Its
 // bootstrap.mk never sets GO_MK_PROVISION, so go.mk must fall back to priming

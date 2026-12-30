@@ -18,6 +18,7 @@ import (
 	"goodkind.io/go-makefile/internal/checkrun"
 	"goodkind.io/go-makefile/internal/findings"
 	"goodkind.io/go-makefile/internal/findings/extract"
+	"goodkind.io/go-makefile/internal/gomakecmd/dirhide"
 	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/logsummary"
 )
@@ -61,8 +62,13 @@ const golangciCacheDirName = "golangci-cache"
 // filesystem.
 func ensureMakeDir() error {
 	slog.Info("lint ensure make dir", slog.String("dir", makeDir))
+	if err := os.MkdirAll(makeDir, 0o755); err != nil {
+		return recordOperationError("create build cache directory", err)
+	}
 
-	return recordOperationError("create build cache directory", os.MkdirAll(makeDir, 0o755))
+	dirhide.Hide(makeDir)
+
+	return nil
 }
 
 // lintCommand is the named enum of lint-* subcommands runLint dispatches,
