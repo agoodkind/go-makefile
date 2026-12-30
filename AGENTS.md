@@ -9,3 +9,19 @@ The reusable CI pipeline (prepare, compile and quality in parallel, then the
 release dry run) is described in [docs/ci/overview.md](docs/ci/overview.md). The
 grants and `secrets: inherit` a consumer's `ci.yml` must set to call it are in
 [docs/ci/caller.md](docs/ci/caller.md).
+
+## Local `replace` directives in `go.mod`
+
+The shared `golangci.yml` enables `gomoddirectives.replace-local: true` so
+multi-module monorepos can link internal sibling modules with committed relative
+`replace` directives instead of `go.work`. Follow these rules when using local
+`replace` directives:
+
+- Point every local `replace` at a sibling module inside the same repository.
+  Never commit a path outside the repository root.
+- Keep externally consumed modules (`go get` and `go install` targets) free of
+  local `replace` directives, because Go rejects remote installation of modules
+  with relative replacements.
+- In multi-module repositories, run `make -C <module> test` and `go mod tidy`
+  inside each affected module directory. Running `go test ./...` at the
+  repository root skips nested `go.mod` modules.
