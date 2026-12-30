@@ -1,3 +1,4 @@
+# BEGIN go-makefile managed header
 # `make help` is the canonical source of truth for every target this repo
 # supports. Run it before adding anything new. Lint, build, test, deadcode,
 # release, baseline, and service-install all live in the central go-makefile
@@ -19,6 +20,7 @@
 #   - Set BINARY, CMD, LIBRARY, and GO_MK_MODULES before include bootstrap.mk.
 #   - In multi-module repos, include ../bootstrap.mk from child Makefiles and
 #     run make -C <module> build and make -C <module> test for each module.
+# END go-makefile managed header
 
 [[if eq .Layout "binary"]]# Identity
 BINARY := [[.Binary]]
