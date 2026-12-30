@@ -71,11 +71,12 @@ type scaffoldOptions struct {
 }
 
 type scaffoldContext struct {
-	Binary  string
-	Cmd     string
-	Layout  string
-	Vpkg    string
-	BaseURL string
+	Binary           string
+	Cmd              string
+	Layout           string
+	Vpkg             string
+	BaseURL          string
+	BootstrapInclude string
 }
 
 type generatedMakefileKey string
@@ -167,6 +168,7 @@ func runScaffold(options scaffoldOptions) error {
 	}
 
 	futureTrackedFiles := scaffoldManagedTrackedFiles(options.stderr)
+	nestedRoot, isNested := nestedGitRepoRoot()
 	printScaffoldSummary(options.stdout, modulePath, context)
 	if err := reconcileMakefile(context, options.stdout, options.stderr); err != nil {
 		return err
@@ -176,26 +178,40 @@ func runScaffold(options scaffoldOptions) error {
 		return err
 	}
 
-	// The release caller is reconciled first because the CI caller copies its
-	// cgo value, so a new repo's first run already agrees with its release.
-	if err := reconcileReleaseWorkflow(releaseBinary, options.stdout); err != nil {
-		return err
-	}
+	if isNested {
+		fmt.Fprintln(
+			options.stdout,
+			"skipping .github/workflows (nested module; manage workflows at repository root)",
+		)
+	} else {
+		// The release caller is reconciled first because the CI caller copies its
+		// cgo value, so a new repo's first run already agrees with its release.
+		if err := reconcileReleaseWorkflow(releaseBinary, options.stdout); err != nil {
+			return err
+		}
 
-	if err := reconcileCIWorkflow(options.stdout); err != nil {
-		return err
+		if err := reconcileCIWorkflow(options.stdout); err != nil {
+			return err
+		}
 	}
 
 	warnIfLocalGolangCI(options.stderr)
-	if err := reconcileGitignore(futureTrackedFiles, options.stdout); err != nil {
-		return err
+	if isNested && rootGitignoreCoversBuildDirs(nestedRoot) {
+		fmt.Fprintln(
+			options.stdout,
+			"skipping .gitignore (repository root already ignores .gomk/ and .make/)",
+		)
+	} else {
+		if err := reconcileGitignore(futureTrackedFiles, options.stdout); err != nil {
+			return err
+		}
 	}
 
 	if err := reconcileGoModTools(options.stdout); err != nil {
 		return err
 	}
 
-	printScaffoldDone(options.stdout)
+	printScaffoldDone(options.stdout, isNested)
 
 	return nil
 }
@@ -456,11 +472,12 @@ func directoryBuildsCommand(dir string) (bool, error) {
 
 func buildScaffoldContext(modulePath string, layout string) (scaffoldContext, error) {
 	context := scaffoldContext{
-		Layout:  layout,
-		BaseURL: "https://raw.githubusercontent.com/agoodkind/go-makefile/main",
-		Binary:  "",
-		Cmd:     "",
-		Vpkg:    "",
+		Layout:           layout,
+		BaseURL:          "https://raw.githubusercontent.com/agoodkind/go-makefile/main",
+		BootstrapInclude: resolveBootstrapIncludePath(),
+		Binary:           "",
+		Cmd:              "",
+		Vpkg:             "",
 	}
 	if layout != "binary" {
 		return context, nil
@@ -616,7 +633,7 @@ func isClearlyGeneratedMakefile(content string) bool {
 			continue
 		}
 
-		if line == "include bootstrap.mk" || line == ".DEFAULT_GOAL := check" {
+		if isManagedBootstrapIncludeLine(line) || line == ".DEFAULT_GOAL := check" {
 			sawManagedLine = true
 
 			continue
@@ -1260,7 +1277,7 @@ func hasLine(contents string, expected string) bool {
 	return false
 }
 
-func printScaffoldDone(writer io.Writer) {
+func printScaffoldDone(writer io.Writer, isNested bool) {
 	fmt.Fprintln(writer)
 	fmt.Fprintln(writer, "done.")
 	fmt.Fprintln(writer)
@@ -1273,7 +1290,23 @@ func printScaffoldDone(writer io.Writer) {
 	fmt.Fprintln(writer, "  make test    run tests")
 	fmt.Fprintln(writer, "  make fmt     apply gofumpt + goimports")
 	fmt.Fprintln(writer)
-	fmt.Fprintln(writer, "Commit Makefile, bootstrap.mk, .github/workflows/ci.yml, and .gitignore.")
+	if isNested {
+		fmt.Fprintln(
+			writer,
+			"Commit Makefile. Child modules can share a parent bootstrap.mk by pointing",
+		)
+		fmt.Fprintln(writer, "the include line at ../bootstrap.mk (or ../../bootstrap.mk).")
+	} else {
+		fmt.Fprintln(
+			writer,
+			"Commit Makefile, bootstrap.mk, .github/workflows/ci.yml, and .gitignore.",
+		)
+		fmt.Fprintln(
+			writer,
+			"Child modules in a multi-module repo can point their Makefile include at",
+		)
+		fmt.Fprintln(writer, "../bootstrap.mk instead of committing duplicate bootstrap.mk copies.")
+	}
 	fmt.Fprintln(
 		writer,
 		"Commit baseline files or .go-mk-applied-notices only after a baseline or notice run creates them.",
@@ -1339,4 +1372,103 @@ func runScaffoldProcess(name string, args []string, stdout io.Writer, stderr io.
 
 func scaffoldGitOutput(args ...string) (string, error) {
 	return loggedGitOutput("scaffold git", args...)
+}
+
+func isManagedBootstrapIncludeLine(line string) bool {
+	fields := strings.Fields(line)
+	if len(fields) != 2 || fields[0] != "include" {
+		return false
+	}
+
+	cleaned := path.Clean(filepath.ToSlash(fields[1]))
+	if cleaned == "bootstrap.mk" {
+		return true
+	}
+
+	return strings.HasPrefix(cleaned, "../") && path.Base(cleaned) == "bootstrap.mk"
+}
+
+func nestedGitRepoRoot() (string, bool) {
+	if !isInsideGitWorkTree() {
+		return "", false
+	}
+
+	topLevel, err := scaffoldGitOutput("rev-parse", "--show-toplevel")
+	if err != nil || strings.TrimSpace(topLevel) == "" {
+		return "", false
+	}
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", false
+	}
+
+	cleanTop, err := filepath.EvalSymlinks(strings.TrimSpace(topLevel))
+	if err != nil {
+		cleanTop = filepath.Clean(strings.TrimSpace(topLevel))
+	}
+
+	cleanCwd, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		cleanCwd = filepath.Clean(cwd)
+	}
+
+	if cleanTop == cleanCwd {
+		return "", false
+	}
+
+	return cleanTop, true
+}
+
+func resolveBootstrapIncludePath() string {
+	repoRoot, ok := nestedGitRepoRoot()
+	if !ok {
+		return "bootstrap.mk"
+	}
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "bootstrap.mk"
+	}
+
+	cleanCwd, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		cleanCwd = filepath.Clean(cwd)
+	}
+
+	dir := filepath.Dir(cleanCwd)
+	for {
+		candidate := filepath.Join(dir, "bootstrap.mk")
+		if fileExists(candidate) {
+			if rel, relErr := filepath.Rel(cleanCwd, candidate); relErr == nil {
+				return filepath.ToSlash(rel)
+			}
+		}
+
+		if dir == repoRoot {
+			break
+		}
+
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+
+		dir = parent
+	}
+
+	return "bootstrap.mk"
+}
+
+func rootGitignoreCoversBuildDirs(repoRoot string) bool {
+	contents, err := os.ReadFile(filepath.Join(repoRoot, ".gitignore"))
+	if err != nil {
+		return false
+	}
+
+	text := string(contents)
+	hasGomk := hasLine(text, ".gomk/") || hasLine(text, ".gomk")
+	hasMake := hasLine(text, ".make/") || hasLine(text, ".make")
+
+	return hasGomk && hasMake
 }

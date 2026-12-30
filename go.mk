@@ -14,18 +14,20 @@
 GO_MK_BASE_URL      ?= https://raw.githubusercontent.com/agoodkind/go-makefile/main
 GO_MK_API_REPO      ?= agoodkind/go-makefile
 GO_MK_API_REF       ?= main
+GO_MK_DIR           ?= .make
+export GO_MK_DIR
 GO_MK_CODELOAD_BASE ?= https://codeload.github.com
 GO_MK_MODULES       ?=
-GO_MK_GOLANGCI_CONFIG ?= .make/golangci.yml
+GO_MK_GOLANGCI_CONFIG ?= $(GO_MK_DIR)/golangci.yml
 
 # Direct downloads
 
 # Keep the loader on disk. The helper installs the release rules beside it.
 define __go_mk_direct
-	helper=.make/scripts/go-mk-bootstrap.sh;
+	helper=$(GO_MK_DIR)/scripts/go-mk-bootstrap.sh;
 	if [ ! -s "$$helper" ]; then
 		test -z "$(filter 1,$(_GO_MK_PROVISIONED) $(GO_MK_SKIP_FETCH))" || exit 1;
-		mkdir -p .make/scripts || exit 1;
+		mkdir -p "$(GO_MK_DIR)/scripts" || exit 1;
 		tmp=$$(mktemp "$$helper.tmp.XXXXXX") || exit 1;
 		trap 'rm -f "$$tmp"' EXIT;
 		curl -fsSL --connect-timeout 5 --max-time 15 --speed-limit 1024 --speed-time 10 --retry 3 --retry-delay 2 --retry-max-time 30 "$(GO_MK_BASE_URL)/scripts/go-mk-bootstrap.sh" -o "$$tmp" &&
@@ -44,7 +46,7 @@ __custom_source := $(filter-out https://codeload.github.com,$(GO_MK_CODELOAD_BAS
 __use_archive := $(or $(__source_ready),$(__pinned_ref),$(__custom_source))
 
 ifndef __use_archive
-__direct_file := $(filter .make/go.mk,$(lastword $(MAKEFILE_LIST)))
+__direct_file := $(filter $(GO_MK_DIR)/go.mk,$(lastword $(MAKEFILE_LIST)))
 __entry := $(and $(__direct_file),$(shell $(__go_mk_direct)))
 __failed := $(filter failed,$(__entry))
 ifdef __failed
@@ -54,7 +56,7 @@ __bundled := $(filter bundle,$(__entry))
 endif
 
 ifdef __bundled
-include .make/direct.mk
+include $(GO_MK_DIR)/direct.mk
 else
 
 # Archive compatibility
@@ -68,11 +70,11 @@ define __go_mk_prime
 	tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/go-mk.XXXXXXXX") || exit 1;
 	if curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 "$(__GO_MK_ARCHIVE)" -o "$$tmp/archive.tar.gz" &&
 		tar -xzf "$$tmp/archive.tar.gz" -C "$$tmp" --strip-components 1; then
-		mkdir -p .make/scripts;
+		mkdir -p "$(GO_MK_DIR)/scripts";
 		for asset in $(_GO_MK_SCRIPT_FILES); do
 			if [ -f "$$tmp/$$asset" ]; then
-				cp "$$tmp/$$asset" ".make/$$asset";
-				case "$$asset" in *.sh) chmod +x ".make/$$asset" ;; esac;
+				cp "$$tmp/$$asset" "$(GO_MK_DIR)/$$asset";
+				case "$$asset" in *.sh) chmod +x "$(GO_MK_DIR)/$$asset" ;; esac;
 			fi;
 		done;
 	else
@@ -83,7 +85,7 @@ endef
 
 __skip_archive := $(or $(__offline),$(__source_ready))
 ifndef __skip_archive
-$(shell mkdir -p .make && { $(__go_mk_prime); } 1>&2)
+$(shell mkdir -p "$(GO_MK_DIR)" && { $(__go_mk_prime); } 1>&2)
 endif
 
 # Helper paths
@@ -115,14 +117,14 @@ endif
 _GO_MK_SELF_DIR := $(shell dirname "$(_GO_MK_SELF)")
 __GO_MK_ASSET_DIR := $(or $(GO_MK_DEV_DIR),$(_GO_MK_SELF_DIR))
 
-__GO_MK_FETCHED_SCRIPT_DIR := .make/scripts
+__GO_MK_FETCHED_SCRIPT_DIR := $(GO_MK_DIR)/scripts
 _GO_MK_HELPER_DIR := $(__GO_MK_FETCHED_SCRIPT_DIR)
 __local_helpers := $(call __go_mk_exists,$(__GO_MK_ASSET_DIR)/scripts/go-mk-bin.sh)
 ifdef __local_helpers
 _GO_MK_HELPER_DIR := $(__GO_MK_ASSET_DIR)/scripts
 endif
 
-_GO_MK_NOTICES_FILE := .make/notices.txt
+_GO_MK_NOTICES_FILE := $(GO_MK_DIR)/notices.txt
 __local_notices := $(call __go_mk_exists,$(__GO_MK_ASSET_DIR)/notices.txt)
 ifdef __local_notices
 _GO_MK_NOTICES_FILE := $(__GO_MK_ASSET_DIR)/notices.txt
@@ -133,7 +135,7 @@ endif
 # Install the fetch script before requesting any other files.
 __GO_MK_FETCH_SCRIPT := $(_GO_MK_HELPER_DIR)/go-mk-fetch-one.sh
 define __go_mk_install_fetcher
-	mkdir -p .make/scripts || exit 1;
+	mkdir -p "$(GO_MK_DIR)/scripts" || exit 1;
 	dest="$(__GO_MK_FETCH_SCRIPT)";
 	source="$(GO_MK_DEV_DIR)/scripts/go-mk-fetch-one.sh";
 	if [ -n "$(GO_MK_DEV_DIR)" ] && [ -f "$$source" ]; then
@@ -155,13 +157,13 @@ define __go_mk_install_fetcher
 endef
 
 define __go_mk_fetch
-	mkdir -p .make &&
-	bash "$(__GO_MK_FETCH_SCRIPT)" "$(1)" ".make/$(1)" "$(GO_MK_DEV_DIR)" > .make/go-mk-fetch.log 2>&1 &&
-	test -s ".make/$(1)" && echo ok
+	mkdir -p "$(GO_MK_DIR)" &&
+	bash "$(__GO_MK_FETCH_SCRIPT)" "$(1)" "$(GO_MK_DIR)/$(1)" "$(GO_MK_DEV_DIR)" > "$(GO_MK_DIR)/go-mk-fetch.log" 2>&1 &&
+	test -s "$(GO_MK_DIR)/$(1)" && echo ok
 endef
 
 define __go-mk-fetch-one
-$(if $(shell $(call __go_mk_fetch,$(1))),,$(error Failed to fetch $(1). See .make/go-mk-fetch.log))
+$(if $(shell $(call __go_mk_fetch,$(1))),,$(error Failed to fetch $(1). See $(GO_MK_DIR)/go-mk-fetch.log))
 endef
 
 define __go-mk-require-one
@@ -171,20 +173,20 @@ endef
 __cached_helpers := $(filter $(__GO_MK_FETCHED_SCRIPT_DIR),$(_GO_MK_HELPER_DIR))
 ifdef __cached_helpers
 ifdef __offline
-$(foreach s,$(_GO_MK_SCRIPT_FILES),$(call __go-mk-require-one,.make/$(s)))
+$(foreach s,$(_GO_MK_SCRIPT_FILES),$(call __go-mk-require-one,$(GO_MK_DIR)/$(s)))
 else
 __fetcher_ready := $(filter ok,$(shell $(__go_mk_install_fetcher)))
 ifndef __fetcher_ready
 $(error go-makefile failed to install $(__GO_MK_FETCH_SCRIPT))
 endif
-$(foreach s,$(_GO_MK_SCRIPT_FILES),$(if $(call __go_mk_exists,.make/$(s)),,$(call __go-mk-fetch-one,$(s))))
+$(foreach s,$(_GO_MK_SCRIPT_FILES),$(if $(call __go_mk_exists,$(GO_MK_DIR)/$(s)),,$(call __go-mk-fetch-one,$(s))))
 endif
 endif
 
 # Check local modules when the helper already installed them.
 __local_modules := $(filter 1,$(GO_MK_BOOTSTRAP_FETCHED) $(__offline))
 ifdef __local_modules
-$(foreach m,$(GO_MK_MODULES),$(call __go-mk-require-one,.make/$(m)))
+$(foreach m,$(GO_MK_MODULES),$(call __go-mk-require-one,$(GO_MK_DIR)/$(m)))
 $(call __go-mk-require-one,$(GO_MK_GOLANGCI_CONFIG))
 else
 $(foreach m,$(GO_MK_MODULES),$(call __go-mk-fetch-one,$(m)))
@@ -351,8 +353,8 @@ MUTATION_FLAGS ?=
 # Gremlins multiplies the coverage run time by this value for each mutant.
 MUTATION_TIMEOUT_COEFFICIENT ?= 20
 MUTATION_MIN_SCORE ?=
-MUTATION_REPORT ?= .make/mutation-report.json
-MUTATION_SUMMARY ?= .make/mutation-summary.md
+MUTATION_REPORT ?= $(GO_MK_DIR)/mutation-report.json
+MUTATION_SUMMARY ?= $(GO_MK_DIR)/mutation-summary.md
 
 export MUTATION_INSTALL MUTATION_PACKAGES MUTATION_FLAGS
 export MUTATION_TIMEOUT_COEFFICIENT MUTATION_MIN_SCORE MUTATION_REPORT MUTATION_SUMMARY
@@ -366,7 +368,7 @@ GO_MK_BUILD_REPO ?= $(GO_MK_DEV_DIR)
 endif
 GO_MK_BUILD_PKG ?= $(if $(GO_MK_BUILD_REPO),./cmd/go-mk)
 GO_MK_RELEASE_BASE_URL ?=
-__GO_MK_ENGINE := $(if $(strip $(GO_MK_BIN)),$(GO_MK_BIN),$(CURDIR)/.make/go-mk)
+__GO_MK_ENGINE := $(if $(strip $(GO_MK_BIN)),$(GO_MK_BIN),$(CURDIR)/$(GO_MK_DIR)/go-mk)
 
 export _GO_MK_ROOT := $(CURDIR)
 export _GO_MK_SELF _GO_MK_SELF_DIR _GO_MK_HELPER_DIR _GO_MK_NOTICES_FILE _GO_MK_SCRIPT_FILES
@@ -572,7 +574,7 @@ __GO_MK_CGO_TARGET = $(GO_MK_TARGET_GOOS)-$(GO_MK_TARGET_GOARCH)
 __GO_MK_CGO_HOST = $(__GO_MK_HOST_GOOS)-$(__GO_MK_HOST_GOARCH)
 __GO_MK_HAS_TARGET = $(strip $(GO_MK_TARGET_GOOS)$(GO_MK_TARGET_GOARCH))
 __GO_MK_CGO_PLATFORM = $(if $(__GO_MK_HAS_TARGET),$(__GO_MK_CGO_TARGET),$(__GO_MK_CGO_HOST))
-GO_MK_CGO_PREFIX ?= $(CURDIR)/.make/cgo/$(__GO_MK_CGO_PLATFORM)
+GO_MK_CGO_PREFIX ?= $(CURDIR)/$(GO_MK_DIR)/cgo/$(__GO_MK_CGO_PLATFORM)
 
 .PHONY: go-mk-cgo-deps
 ifdef GO_MK_CGO_DEPS
@@ -618,7 +620,7 @@ endif
 # Recipe validation
 
 # Load project modules before checking for duplicate recipes.
-$(foreach m,$(GO_MK_MODULES),$(eval -include .make/$(m)))
+$(foreach m,$(GO_MK_MODULES),$(eval -include $(GO_MK_DIR)/$(m)))
 
 _GO_MK_VALIDATE_PARSE ?=
 __validation_pass := $(filter 1,$(_GO_MK_VALIDATE_PARSE))
@@ -633,7 +635,7 @@ __GO_MK_VALIDATE_ENV += GO_MK_RELEASE_BASE_URL="$(GO_MK_RELEASE_BASE_URL)"
 __GO_MK_VALIDATE_CMD := bash "$(_GO_MK_HELPER_DIR)/go-mk-bin.sh" validate-make
 __GO_MK_VALIDATE_CMD += --make-pid "$(__GO_MK_VALIDATE_PID)"
 __GO_MK_VALIDATE_CMD += --shared-file "$(_GO_MK_SELF)"
-__GO_MK_VALIDATE_CMD += $(foreach m,$(GO_MK_MODULES),--shared-file ".make/$(m)")
+__GO_MK_VALIDATE_CMD += $(foreach m,$(GO_MK_MODULES),--shared-file "$(GO_MK_DIR)/$(m)")
 
 __GO_MK_VALIDATE_RESULT := $(shell $(__GO_MK_VALIDATE_ENV) $(__GO_MK_VALIDATE_CMD) 2>&1)
 __validated := $(filter __GO_MK_VALIDATE_EXIT_0,$(lastword $(__GO_MK_VALIDATE_RESULT)))

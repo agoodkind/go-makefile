@@ -43,16 +43,16 @@ func newConsumer(t *testing.T) string {
 		t.Fatalf("read scripts/go-mk-bootstrap.sh: %v", err)
 	}
 
-	if err := os.MkdirAll(filepath.Join(dir, ".make", "scripts"), 0o755); err != nil {
-		t.Fatalf("mkdir .make/scripts: %v", err)
+	if err := os.MkdirAll(filepath.Join(dir, ".gomk", "scripts"), 0o755); err != nil {
+		t.Fatalf("mkdir .gomk/scripts: %v", err)
 	}
 
 	if err := os.WriteFile(
-		filepath.Join(dir, ".make", "scripts", "go-mk-bootstrap.sh"),
+		filepath.Join(dir, ".gomk", "scripts", "go-mk-bootstrap.sh"),
 		helperBody,
 		0o755,
 	); err != nil {
-		t.Fatalf("seed .make/scripts/go-mk-bootstrap.sh: %v", err)
+		t.Fatalf("seed .gomk/scripts/go-mk-bootstrap.sh: %v", err)
 	}
 
 	gomk.SeedTestEngine(t, dir)
@@ -237,7 +237,7 @@ func TestProvisionedHonoredWhenSetOnTheMakeCommandLine(t *testing.T) {
 			body = "help:\n\t@printf 'vendored\\n'\n"
 		}
 
-		writeAsset(t, dir, name, body)
+		writeBootstrapAsset(t, dir, name, body)
 	}
 
 	output, code := runMakeWithCommandLineVars(
@@ -294,7 +294,7 @@ func TestOfflineParseDoesNotDestroyCachedAssets(t *testing.T) {
 		t.Fatalf("warm parse exit = %d, want 0: %s", code, output)
 	}
 
-	before := readAsset(t, dir, "go.mk")
+	before := readBootstrapAsset(t, dir, "go.mk")
 	if before == "" {
 		t.Fatal("go.mk absent after the first parse")
 	}
@@ -302,7 +302,7 @@ func TestOfflineParseDoesNotDestroyCachedAssets(t *testing.T) {
 	// Upstream disappears. The parse may fail, but it must not remove assets.
 	_, _ = runMake(t, dir, map[string]string{"GO_MK_CODELOAD_BASE": "http://127.0.0.1:9"})
 
-	if after := readAsset(t, dir, "go.mk"); after != before {
+	if after := readBootstrapAsset(t, dir, "go.mk"); after != before {
 		t.Fatalf(
 			"go.mk = %q after an offline parse, want the cached body %q preserved",
 			after,
@@ -310,7 +310,7 @@ func TestOfflineParseDoesNotDestroyCachedAssets(t *testing.T) {
 		)
 	}
 
-	if readAsset(t, dir, "golangci.yml") == "" {
+	if readBootstrapAsset(t, dir, "golangci.yml") == "" {
 		t.Fatal("golangci.yml was destroyed by an offline parse")
 	}
 }
@@ -322,7 +322,7 @@ func TestOfflineParseDoesNotDestroyCachedAssets(t *testing.T) {
 // run, a full disk, or a hand-created placeholder all produce that file.
 func TestProvisionedRejectsAnEmptyHelper(t *testing.T) {
 	dir := newConsumer(t)
-	helperPath := filepath.Join(dir, ".make", "scripts", "go-mk-bootstrap.sh")
+	helperPath := filepath.Join(dir, ".gomk", "scripts", "go-mk-bootstrap.sh")
 	if err := os.WriteFile(helperPath, nil, 0o755); err != nil {
 		t.Fatalf("truncate the cached helper: %v", err)
 	}
@@ -427,7 +427,7 @@ func TestProvisionedZeroStillFetchesGolangci(t *testing.T) {
 // Confirmed: that assertion also passed against the in-place copy.
 func TestDevDirHelperAcquisitionReplacesRatherThanOverwrites(t *testing.T) {
 	dir := newConsumer(t)
-	helperPath := filepath.Join(dir, ".make", "scripts", "go-mk-bootstrap.sh")
+	helperPath := filepath.Join(dir, ".gomk", "scripts", "go-mk-bootstrap.sh")
 	inodeBefore := inodeOf(t, helperPath)
 
 	devDir := t.TempDir()
@@ -955,7 +955,7 @@ func TestGoMkSkipsItsOwnPrimeWhenHelperProvisioned(t *testing.T) {
 	}
 
 	const stub = "#!/usr/bin/env bash\nexit 0\n"
-	if got := readAsset(t, dir, "scripts/go-mk-fetch-one.sh"); got != stub {
+	if got := readBootstrapAsset(t, dir, "scripts/go-mk-fetch-one.sh"); got != stub {
 		t.Fatalf(
 			"scripts/go-mk-fetch-one.sh = %q, want the helper-provisioned stub %q preserved (go.mk's own prime must not run a second time)",
 			got,
@@ -975,4 +975,26 @@ func TestGoMkSkipsItsOwnPrimeWhenHelperProvisioned(t *testing.T) {
 			len(requests),
 		)
 	}
+}
+
+func writeBootstrapAsset(t *testing.T, dir string, relative string, body string) {
+	t.Helper()
+	path := filepath.Join(dir, ".gomk", relative)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+	}
+
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func readBootstrapAsset(t *testing.T, dir string, relative string) string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(dir, ".gomk", relative))
+	if err != nil {
+		return ""
+	}
+
+	return string(body)
 }

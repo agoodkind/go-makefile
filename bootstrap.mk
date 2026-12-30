@@ -11,14 +11,7 @@ GO_MK_MODULES            ?=
 GO_MK_API_REPO           ?= agoodkind/go-makefile
 GO_MK_API_REF            ?= main
 GO_MK_BOOTSTRAP_BASE_URL ?= https://raw.githubusercontent.com
-
-ifeq ($(strip $(GO_MK_DIR)),)
-  ifneq ($(wildcard .make/go.mk .make/scripts/go-mk-bootstrap.sh),)
-    GO_MK_DIR := .make
-  else
-    GO_MK_DIR := .gomk
-  endif
-endif
+GO_MK_DIR                ?= .gomk
 
 GO_MK                   := $(GO_MK_DIR)/go.mk
 GO_MK_BOOTSTRAP_DIR     := $(GO_MK_DIR)/scripts
