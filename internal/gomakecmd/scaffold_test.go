@@ -437,6 +437,49 @@ func TestReconcileBootstrapMkSkipsWhenParentIncluded(t *testing.T) {
 	}
 }
 
+func TestScaffoldUpdatesManagedMakefileHeaderIdempotently(t *testing.T) {
+	repoDir := t.TempDir()
+	scaffoldGoldenEnvironment(t, repoDir)
+	gomk.InitializeFixtureRepository(t, repoDir)
+	writeScaffoldTestGoMod(t, repoDir, "example.com/managed-header")
+
+	customMakefile := "# BEGIN go-makefile managed header\n" +
+		"# stale managed header\n" +
+		"# END go-makefile managed header\n\n" +
+		"LIBRARY := 1\n" +
+		"GO_MK_MODULES := go-build.mk\n" +
+		"CUSTOM_TARGET_VAR := keep-me\n" +
+		"include bootstrap.mk\n\n" +
+		"custom-target:\n\t@echo $(CUSTOM_TARGET_VAR)\n"
+	gomk.WriteFixtureFile(t, filepath.Join(repoDir, "Makefile"), customMakefile)
+
+	t.Chdir(repoDir)
+
+	first, _ := runScaffoldForTestOutput(t, scaffoldOptions{forceLibrary: true, yes: true})
+	if !strings.Contains(first, "updated Makefile managed header\n") {
+		t.Fatalf("first scaffold stdout = %q, want managed header update", first)
+	}
+
+	updated := gomk.ReadFixtureFile(t, filepath.Join(repoDir, "Makefile"))
+	if !strings.Contains(updated, "Pitfalls to avoid:") {
+		t.Fatalf("updated Makefile missing refreshed header:\n%s", updated)
+	}
+
+	if !strings.Contains(updated, "CUSTOM_TARGET_VAR := keep-me") ||
+		!strings.Contains(updated, "custom-target:\n\t@echo $(CUSTOM_TARGET_VAR)") {
+		t.Fatalf("updated Makefile lost custom content:\n%s", updated)
+	}
+
+	second, _ := runScaffoldForTestOutput(t, scaffoldOptions{forceLibrary: true, yes: true})
+	if !strings.Contains(second, "skipping Makefile (already current)\n") {
+		t.Fatalf("second scaffold stdout = %q, want already-current skip", second)
+	}
+
+	if after := gomk.ReadFixtureFile(t, filepath.Join(repoDir, "Makefile")); after != updated {
+		t.Fatalf("second scaffold modified Makefile\nbefore:\n%s\nafter:\n%s", updated, after)
+	}
+}
+
 func TestScaffoldCommandDispatches(t *testing.T) {
 	repoDir := filepath.Join(t.TempDir(), "scaffold-cmd")
 	gomk.MakeFixtureDirectory(t, repoDir)

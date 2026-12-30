@@ -55,6 +55,8 @@ const (
 	cgoInputKey                = "cgo"
 	workingDirectoryInputKey   = "working_directory"
 	generatedMakefileFirstLine = "# `make help` is the canonical source of truth for every target this repo"
+	makefileHeaderBeginMarker  = "# BEGIN go-makefile managed header"
+	makefileHeaderEndMarker    = "# END go-makefile managed header"
 )
 
 type scaffoldOptions struct {
@@ -546,6 +548,22 @@ func reconcileMakefile(context scaffoldContext, stdout io.Writer, stderr io.Writ
 		return nil
 	}
 
+	if updated, ok := replaceManagedMakefileHeader(string(existingBytes), rendered); ok {
+		if updated == string(existingBytes) {
+			fmt.Fprintln(stdout, "skipping Makefile (already current)")
+
+			return nil
+		}
+
+		if err := writeConfinedFile(makefileName, []byte(updated)); err != nil {
+			return err
+		}
+
+		fmt.Fprintln(stdout, "updated Makefile managed header")
+
+		return nil
+	}
+
 	absolutePath, err := filepath.Abs(makefileName)
 	if err != nil {
 		absolutePath = makefileName
@@ -584,7 +602,8 @@ func renderMakefile(context scaffoldContext) (string, error) {
 
 func isClearlyGeneratedMakefile(content string) bool {
 	content = strings.ReplaceAll(content, "\r\n", "\n")
-	if !strings.HasPrefix(content, generatedMakefileFirstLine) {
+	if !strings.HasPrefix(content, makefileHeaderBeginMarker) &&
+		!strings.HasPrefix(content, generatedMakefileFirstLine) {
 		return false
 	}
 
@@ -611,6 +630,48 @@ func isClearlyGeneratedMakefile(content string) bool {
 	}
 
 	return sawManagedLine
+}
+
+// replaceManagedMakefileHeader replaces the marked managed header block inside
+// existing with the header block from rendered, preserving all custom lines
+// outside the markers.
+func replaceManagedMakefileHeader(existing string, rendered string) (string, bool) {
+	newHeader, ok := extractManagedMakefileHeader(rendered)
+	if !ok {
+		return "", false
+	}
+
+	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
+	beginIndex := strings.Index(normalized, makefileHeaderBeginMarker)
+	if beginIndex < 0 {
+		return "", false
+	}
+
+	endOffset := strings.Index(normalized[beginIndex:], makefileHeaderEndMarker)
+	if endOffset < 0 {
+		return "", false
+	}
+
+	endIndex := beginIndex + endOffset + len(makefileHeaderEndMarker)
+
+	return normalized[:beginIndex] + newHeader + normalized[endIndex:], true
+}
+
+func extractManagedMakefileHeader(rendered string) (string, bool) {
+	normalized := strings.ReplaceAll(rendered, "\r\n", "\n")
+	beginIndex := strings.Index(normalized, makefileHeaderBeginMarker)
+	if beginIndex < 0 {
+		return "", false
+	}
+
+	endOffset := strings.Index(normalized[beginIndex:], makefileHeaderEndMarker)
+	if endOffset < 0 {
+		return "", false
+	}
+
+	endIndex := beginIndex + endOffset + len(makefileHeaderEndMarker)
+
+	return normalized[beginIndex:endIndex], true
 }
 
 func isGeneratedAssignment(line string) bool {
