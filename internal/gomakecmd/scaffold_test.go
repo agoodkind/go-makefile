@@ -408,6 +408,35 @@ func TestReconcileBootstrapMkSkipsEngineRepo(t *testing.T) {
 	}
 }
 
+func TestReconcileBootstrapMkSkipsWhenParentIncluded(t *testing.T) {
+	repoDir := t.TempDir()
+	childDir := filepath.Join(repoDir, "adapters", "opensearch")
+	gomk.MakeFixtureDirectory(t, childDir)
+
+	canonical := gomk.ReadFixtureFile(t, filepath.Join(gomk.TestRepositoryRoot(t), "bootstrap.mk"))
+	gomk.WriteFixtureFile(t, filepath.Join(repoDir, "bootstrap.mk"), canonical)
+	gomk.WriteFixtureFile(
+		t,
+		filepath.Join(childDir, "Makefile"),
+		"LIBRARY := 1\nGO_MK_MODULES := go-build.mk\ninclude ../../bootstrap.mk\n",
+	)
+
+	t.Chdir(childDir)
+
+	var stdout bytes.Buffer
+	if err := gomk.ReconcileBootstrap(&stdout); err != nil {
+		t.Fatalf("reconcileBootstrapMk returned error: %v", err)
+	}
+
+	if stdout.String() != "skipping bootstrap.mk (uses ../../bootstrap.mk)\n" {
+		t.Fatalf("stdout = %q, want parent skip message", stdout.String())
+	}
+
+	if _, err := os.Stat(filepath.Join(childDir, "bootstrap.mk")); !os.IsNotExist(err) {
+		t.Fatalf("expected no local bootstrap.mk in child module, stat err = %v", err)
+	}
+}
+
 func TestScaffoldCommandDispatches(t *testing.T) {
 	repoDir := filepath.Join(t.TempDir(), "scaffold-cmd")
 	gomk.MakeFixtureDirectory(t, repoDir)

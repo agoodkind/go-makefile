@@ -33,7 +33,7 @@ const (
 	errMissingScaffoldModuleDirective sentinelError = "could not read module from go.mod"
 )
 
-//go:embed scaffold_assets/bootstrap.mk scaffold_assets/Makefile.tmpl
+//go:embed scaffold_assets/bootstrap.mk scaffold_assets/bootstrap_header.tmpl scaffold_assets/Makefile.tmpl
 //go:embed scaffold_assets/ci.yml scaffold_assets/release.yml
 var scaffoldAssetFS embed.FS
 
@@ -45,6 +45,7 @@ const (
 	scaffoldAssetsDirectory    = "scaffold_assets"
 	makefileAssetPath          = scaffoldAssetsDirectory + "/Makefile.tmpl"
 	bootstrapMkAssetPath       = scaffoldAssetsDirectory + "/bootstrap.mk"
+	bootstrapHeaderAssetPath   = scaffoldAssetsDirectory + "/bootstrap_header.tmpl"
 	ciWorkflowAssetPath        = scaffoldAssetsDirectory + "/ci.yml"
 	ciWorkflowPath             = ".github/workflows/ci.yml"
 	releaseWorkflowAssetPath   = scaffoldAssetsDirectory + "/release.yml"
@@ -54,11 +55,6 @@ const (
 	cgoInputKey                = "cgo"
 	workingDirectoryInputKey   = "working_directory"
 	generatedMakefileFirstLine = "# `make help` is the canonical source of truth for every target this repo"
-	consumerBootstrapMkHeader  = "# DO NOT MODIFY.\n" +
-		"#\n" +
-		"# Owned by go-makefile. This shim fetches the engine and includes go.mk.\n" +
-		"# Refresh with: go-mk scaffold\n" +
-		"# https://github.com/agoodkind/go-makefile\n"
 )
 
 type scaffoldOptions struct {
@@ -700,6 +696,12 @@ func isGoMakefileEngineRepo() bool {
 }
 
 func consumerBootstrapMk(canonical []byte) []byte {
+	headerBytes, err := scaffoldAssetFS.ReadFile(bootstrapHeaderAssetPath)
+	if err != nil {
+		return canonical
+	}
+
+	header := string(headerBytes)
 	scanner := bufio.NewScanner(bytes.NewReader(canonical))
 	var lines []string
 	defineDepth := 0
@@ -753,10 +755,10 @@ func consumerBootstrapMk(canonical []byte) []byte {
 
 	body := strings.TrimRight(strings.Join(collapsed, "\n"), "\n")
 	if body == "" {
-		return []byte(consumerBootstrapMkHeader + "\n")
+		return []byte(header + "\n")
 	}
 
-	return []byte(consumerBootstrapMkHeader + "\n" + body + "\n")
+	return []byte(header + "\n" + body + "\n")
 }
 
 const bootstrapSourceMode = 0o644
@@ -816,6 +818,12 @@ func reconcileBootstrapMk(stdout io.Writer) error {
 		return nil
 	}
 
+	if parentPath, ok := includedParentBootstrapMk(makefileName); ok {
+		fmt.Fprintf(stdout, "skipping bootstrap.mk (uses %s)\n", parentPath)
+
+		return nil
+	}
+
 	consumerContents := consumerBootstrapMk(contents)
 	if !fileExists("bootstrap.mk") {
 		if err := writeConsumerBootstrapMk(consumerContents); err != nil {
@@ -860,6 +868,46 @@ func reconcileBootstrapMk(stdout io.Writer) error {
 	fmt.Fprintln(stdout, "updated bootstrap.mk")
 
 	return nil
+}
+
+// includedParentBootstrapMk reports whether makefilePath includes an existing
+// bootstrap.mk from a parent directory, such as `include ../bootstrap.mk`.
+func includedParentBootstrapMk(makefilePath string) (string, bool) {
+	file, err := os.Open(makefilePath)
+	if err != nil {
+		return "", false
+	}
+
+	defer func() { _ = file.Close() }()
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 2 {
+			continue
+		}
+
+		if fields[0] != "include" && fields[0] != "-include" {
+			continue
+		}
+
+		for _, target := range fields[1:] {
+			cleaned := path.Clean(filepath.ToSlash(target))
+			if !strings.HasPrefix(cleaned, "../") || path.Base(cleaned) != "bootstrap.mk" {
+				continue
+			}
+
+			if fileExists(filepath.FromSlash(cleaned)) {
+				return cleaned, true
+			}
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return "", false
+	}
+
+	return "", false
 }
 
 func configuredBaselineFiles() []string {

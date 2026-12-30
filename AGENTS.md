@@ -25,3 +25,10 @@ multi-module monorepos can link internal sibling modules with committed relative
 - In multi-module repositories, run `make -C <module> test` and `go mod tidy`
   inside each affected module directory. Running `go test ./...` at the
   repository root skips nested `go.mod` modules.
+
+## Legacy compatibility scripts
+
+`scripts/go-mk-bin.sh`, `scripts/go-mk-sync.sh`, and `scripts/go-mk-fetch-one.sh`
+are legacy compatibility shims retained only for older source-archive `go.mk`
+consumers. Current consumers run those operations inside the `go-mk` binary
+(`resolve-bin` and `provision`). Do not add new features to those scripts.
