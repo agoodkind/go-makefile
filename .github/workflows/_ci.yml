@@ -120,6 +120,23 @@ on:
         required: false
         type: boolean
         default: false
+      concurrency_group:
+        description: >-
+          Optional concurrency group name that queues runs sharing the same
+          group instead of running them in parallel (for example, PR stacks in
+          runner-heavy repositories). Leave empty to keep independent runs
+          parallel.
+        required: false
+        type: string
+        default: ""
+      concurrency_cancel_in_progress:
+        description: >-
+          Whether a newer run in concurrency_group cancels an active run.
+          Defaults to false so queued runs wait instead of cancelling earlier
+          pull requests in a stack.
+        required: false
+        type: boolean
+        default: false
     outputs:
       changed:
         description: >-
@@ -127,6 +144,10 @@ on:
           computed by go-mk ci-changed. A consumer can gate its own extra Go job
           with `needs: <this job>` and `if: needs.<job>.outputs.changed == 'true'`.
         value: ${{ jobs.prepare.outputs.changed }}
+
+concurrency:
+  group: ${{ inputs.concurrency_group != '' && inputs.concurrency_group || format('{0}-{1}-{2}-{3}', github.workflow, inputs.working_directory, github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ inputs.concurrency_group != '' && inputs.concurrency_cancel_in_progress }}
 
 env:
   GH_TOKEN: ${{ github.token }}
