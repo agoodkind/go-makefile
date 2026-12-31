@@ -39,9 +39,10 @@ func TestSelectArchiveAssetMatchesRuntimePlatform(t *testing.T) {
 		},
 	}
 
-	asset, err := selfupdate.SelectArchiveAssetForTest(assets, "agent-gate")
+	cfg := selfupdate.Config{Binary: "agent-gate", DarwinImage: "agent-gate"}
+	asset, err := selfupdate.SelectUpdateAssetForTest(assets, cfg, runtime.GOOS, runtime.GOARCH)
 	if err != nil {
-		t.Fatalf("selectArchiveAsset() error: %v", err)
+		t.Fatalf("selectUpdateAsset() error: %v", err)
 	}
 
 	if asset.Name != runtimeAssetName {
@@ -51,12 +52,14 @@ func TestSelectArchiveAssetMatchesRuntimePlatform(t *testing.T) {
 
 func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
 	darwinAssetName := "agent-gate_darwin_amd64.tar.gz"
+	imageName := "agent-gate_darwin_amd64.dmg"
 	linuxAssetName := "agent-gate_linux_arm64.tar.gz"
 	siblingAssetName := "agentctl_linux_arm64.tar.gz"
 	darwinArchive := []byte("darwin archive")
 	linuxArchive := []byte("linux archive")
 	siblingArchive := []byte("sibling archive")
 	archives := map[string][]byte{
+		imageName:        []byte("signed image"),
 		darwinAssetName:  darwinArchive,
 		linuxAssetName:   linuxArchive,
 		siblingAssetName: siblingArchive,
@@ -124,7 +127,7 @@ func TestVerifyReleaseAssetsDownloadsAndVerifiesMatchingArchives(t *testing.T) {
 	if strings.Join(
 		verifiedAttestations,
 		",",
-	) != darwinAssetName+","+linuxAssetName+","+siblingAssetName {
+	) != imageName+","+darwinAssetName+","+linuxAssetName+","+siblingAssetName {
 		t.Fatalf("verified attestations = %#v", verifiedAttestations)
 	}
 

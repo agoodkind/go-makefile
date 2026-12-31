@@ -38,26 +38,9 @@ func extractCandidate(
 	targetDir string,
 ) (string, func(), error) {
 	slog.Info("update extract candidate", "archive", archivePath, "dir", targetDir)
-	if err := os.MkdirAll(targetDir, 0o755); err != nil {
-		slog.Warn("update candidate dir create failed", "dir", targetDir, "err", err)
-
-		return "", func() {}, fmt.Errorf("create candidate dir: %w", err)
-	}
-
-	reserved, err := os.CreateTemp(targetDir, "."+binary+"-candidate-*")
+	candidatePath, cleanup, err := reserveCandidate(targetDir, binary)
 	if err != nil {
-		slog.Warn("update candidate create failed", "dir", targetDir, "err", err)
-
-		return "", func() {}, fmt.Errorf("create candidate: %w", err)
-	}
-
-	candidatePath := reserved.Name()
-	cleanup := func() { _ = os.Remove(candidatePath) }
-	if err := reserved.Close(); err != nil {
-		cleanup()
-		slog.Warn("update candidate close failed", "path", candidatePath, "err", err)
-
-		return "", func() {}, fmt.Errorf("close candidate: %w", err)
+		return "", cleanup, err
 	}
 
 	file, err := os.Open(archivePath)
@@ -127,6 +110,32 @@ func extractCandidate(
 	slog.Warn("update candidate missing", "archive", archivePath, "err", err)
 
 	return "", cleanup, err
+}
+
+func reserveCandidate(targetDir, binary string) (string, func(), error) {
+	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+		slog.Warn("update candidate dir create failed", "dir", targetDir, "err", err)
+
+		return "", func() {}, fmt.Errorf("create candidate dir: %w", err)
+	}
+
+	reserved, err := os.CreateTemp(targetDir, "."+binary+"-candidate-*")
+	if err != nil {
+		slog.Warn("update candidate create failed", "dir", targetDir, "err", err)
+
+		return "", func() {}, fmt.Errorf("create candidate: %w", err)
+	}
+
+	candidatePath := reserved.Name()
+	cleanup := func() { _ = os.Remove(candidatePath) }
+	if err := reserved.Close(); err != nil {
+		cleanup()
+		slog.Warn("update candidate close failed", "path", candidatePath, "err", err)
+
+		return "", func() {}, fmt.Errorf("close candidate: %w", err)
+	}
+
+	return candidatePath, cleanup, nil
 }
 
 func writeCandidate(candidatePath string, reader io.Reader, size int64) error {

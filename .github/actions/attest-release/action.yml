@@ -1,0 +1,25 @@
+name: Attest release files
+description: Sign the release files and save a copy of the GitHub attestation beside each file.
+inputs:
+  directory:
+    description: Directory containing the release files.
+    required: true
+  extension:
+    description: Filename extension without the leading dot.
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: attest
+      uses: actions/attest@v4
+      with:
+        subject-path: ${{ inputs.directory }}/*.${{ inputs.extension }}
+    - shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        EXTENSION: ${{ inputs.extension }}
+      run: |
+        for file in *."${EXTENSION}"; do
+          cp -- "${BUNDLE_PATH}" "${file}.sigstore.json"
+        done

@@ -188,6 +188,9 @@ func applySet(
 		}
 	}()
 
+	files := newReleaseFiles(latest, verifyAttestation)
+	defer files.cleanup()
+
 	toInstall := make([]stagedCandidate, 0, len(options))
 	for index, option := range options {
 		if !results[index].UpdateAvailable {
@@ -195,7 +198,13 @@ func applySet(
 		}
 
 		results[index].LatestTag = latest.TagName
-		candidate, err := stageCandidate(ctx, option, latest, verifyAttestation)
+		source, err := files.open(ctx, option)
+		if err != nil {
+			return err
+		}
+
+		results[index].AssetName = source.name
+		candidate, err := stageCandidate(ctx, option, source)
 		if err != nil {
 			return err
 		}
@@ -205,6 +214,10 @@ func applySet(
 		if !option.DryRun {
 			toInstall = append(toInstall, candidate)
 		}
+	}
+
+	if err := files.close(); err != nil {
+		return err
 	}
 
 	if err := commit(toInstall, installCommitMarkerPath(options[0])); err != nil {
@@ -380,69 +393,21 @@ func saveApplySetState(options []Options, results []ApplyResult) error {
 	return nil
 }
 
-// stageCandidate downloads and verifies one release archive, writes its binary
-// as a hidden file in the install directory, and validates that file there.
+// Each candidate loads libraries from its installation directory.
 func stageCandidate(
 	ctx context.Context,
 	options Options,
-	latest release,
-	verifyAttestation releaseAttestationVerifier,
+	source releaseFile,
 ) (stagedCandidate, error) {
 	if strings.TrimSpace(options.InstallPath) == "" {
 		return stagedCandidate{}, errEmptyInstallPath
 	}
 
-	asset, err := selectArchiveAsset(latest.Assets, options.Config.Binary)
-	if err != nil {
-		options.Log.WarnContext(
-			ctx,
-			"update apply asset selection failed",
-			"tag",
-			latest.TagName,
-			"err",
-			err,
-		)
-
-		return stagedCandidate{}, err
-	}
-
-	cacheDir := options.CacheDir
-	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
-		options.Log.WarnContext(
-			ctx,
-			"update apply cache dir create failed",
-			"path",
-			cacheDir,
-			"err",
-			err,
-		)
-
-		return stagedCandidate{}, fmt.Errorf("create update cache dir: %w", err)
-	}
-
-	archivePath := filepath.Join(cacheDir, filepath.Base(asset.Name))
-	if err := downloadReleaseAsset(ctx, options, asset, archivePath); err != nil {
-		return stagedCandidate{}, err
-	}
-
-	if err := updateVerifyChecksum(ctx, options, latest, asset, archivePath); err != nil {
-		return stagedCandidate{}, err
-	}
-
-	if err := verifyAttestation(ctx, options, latest, asset, archivePath); err != nil {
-		return stagedCandidate{}, err
-	}
-
 	if options.DryRun {
-		return stageDryRunCandidate(ctx, options, archivePath)
+		return stageDryRunCandidate(ctx, options, source)
 	}
 
-	candidatePath, cleanup, err := updateExtractCandidate(
-		archivePath,
-		options.Config.Binary,
-		options.Config.MaxBinaryBytes,
-		filepath.Dir(options.InstallPath),
-	)
+	candidatePath, cleanup, err := source.extract(options.Config, filepath.Dir(options.InstallPath))
 	if err != nil {
 		return stagedCandidate{}, err
 	}
@@ -469,7 +434,7 @@ func stageCandidate(
 func stageDryRunCandidate(
 	ctx context.Context,
 	options Options,
-	archivePath string,
+	source releaseFile,
 ) (stagedCandidate, error) {
 	extractDir, err := os.MkdirTemp("", options.Config.Binary+"-dry-run-*")
 	if err != nil {
@@ -479,12 +444,7 @@ func stageDryRunCandidate(
 	}
 
 	removeExtractDir := func() { _ = os.RemoveAll(extractDir) }
-	candidatePath, _, err := updateExtractCandidate(
-		archivePath,
-		options.Config.Binary,
-		options.Config.MaxBinaryBytes,
-		extractDir,
-	)
+	candidatePath, _, err := source.extract(options.Config, extractDir)
 	if err != nil {
 		removeExtractDir()
 

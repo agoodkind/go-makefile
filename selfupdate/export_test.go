@@ -40,7 +40,7 @@ type (
 
 var (
 	AllowPrereleaseForTest                    = Config.allowPrerelease
-	SelectArchiveAssetForTest                 = selectArchiveAsset
+	SelectUpdateAssetForTest                  = platformAsset
 	ResolveOptionsForTest                     = resolveOptions
 	ReleaseIsNewerForTest                     = releaseIsNewer
 	VerifyReleaseAssetsWithAttestationForTest = verifyReleaseAssets
@@ -90,3 +90,35 @@ var ValidateReleaseTagBindingForTest = validateReleaseTagBinding
 
 // ErrSourceCommitMismatchForTest identifies a digest that disagrees with the pin.
 var ErrSourceCommitMismatchForTest = errSourceCommitMismatch
+
+func ImageOperationsForTest(
+	t *testing.T,
+	options Options,
+	verify releaseAttestationVerifier,
+	run func(context.Context, string, ...string) error,
+) (func(Config, string) (string, func(), error), func() error) {
+	t.Helper()
+	options = resolveOptions(options)
+	latest, err := fetchLatestRelease(t.Context(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	files := newReleaseFiles(latest, verify)
+	files.run = run
+	t.Cleanup(files.cleanup)
+
+	return func(cfg Config, target string) (string, func(), error) {
+		asset, err := platformAsset(latest.Assets, cfg, "darwin", "arm64")
+		if err != nil {
+			return "", nil, err
+		}
+
+		source, err := files.prepare(t.Context(), options, asset)
+		if err != nil {
+			return "", nil, err
+		}
+
+		return source.extract(cfg, target)
+	}, files.close
+}

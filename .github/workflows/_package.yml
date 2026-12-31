@@ -197,21 +197,10 @@ jobs:
         with:
           path: ~/go/bin/quill
           key: ${{ steps.quill-cache.outputs.cache-primary-key }}
-      - name: Attest archives
-        id: attest-archives
-        uses: actions/attest@v4
+      - uses: agoodkind/go-makefile/.github/actions/attest-release@main
         with:
-          subject-path: ${{ inputs.working_directory }}/dist/*.${{ inputs.archive_format || 'tar.gz' }}
-      # Each archive uses the same attestation bundle from this job.
-      - name: Copy attestation bundles
-        env:
-          BUNDLE_PATH: ${{ steps.attest-archives.outputs.bundle-path }}
-          ARCHIVE_FORMAT: ${{ inputs.archive_format || 'tar.gz' }}
-        run: |
-          for archive in dist/*."${ARCHIVE_FORMAT}"; do
-            cp "${BUNDLE_PATH}" "${archive}.sigstore.json"
-          done
-        working-directory: ${{ inputs.working_directory }}
+          directory: ${{ inputs.working_directory }}/dist
+          extension: ${{ inputs.archive_format || 'tar.gz' }}
       # module_suffix (see the plan job) scopes the name so a multi-module
       # consumer's calls do not collide, and so the publish job in
       # _release.yml can gather only this module's archives.
