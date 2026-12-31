@@ -50,10 +50,12 @@ GO_MK_MODULES := go-build.mk
 # GO_MK_WORKSPACE_USE to the workspace use-paths; go.mk materializes a gitignored
 # go.work from them before every build. Leave unset otherwise.
 # GO_MK_WORKSPACE_USE := . third_party/my-vendored-module
-# Include the shared bootstrap shim. Child modules in a multi-module repository
-# can point this include at a parent copy (for example `include ../bootstrap.mk`)
-# instead of committing duplicate bootstrap.mk files. Refresh the root copy with
-# `go-mk scaffold`.
-include [[if .BootstrapInclude]][[.BootstrapInclude]][[else]]bootstrap.mk[[end]]
+# BEGIN go-makefile managed include
+[[if and .BootstrapInclude (ne .BootstrapInclude "bootstrap.mk")]]# Load the shared go-makefile targets from the repository root instead of
+# committing a duplicate bootstrap.mk in this module directory.
+include [[.BootstrapInclude]][[else]]# Load the shared go-makefile targets from the repository root.
+# Refresh bootstrap.mk with `go-mk scaffold`.
+include bootstrap.mk[[end]]
+# END go-makefile managed include
 
 .DEFAULT_GOAL := help

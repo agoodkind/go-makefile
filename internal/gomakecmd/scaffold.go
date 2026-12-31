@@ -57,6 +57,8 @@ const (
 	generatedMakefileFirstLine = "# `make help` is the canonical source of truth for every target this repo"
 	makefileHeaderBeginMarker  = "# BEGIN go-makefile managed header"
 	makefileHeaderEndMarker    = "# END go-makefile managed header"
+	makefileIncludeBeginMarker = "# BEGIN go-makefile managed include"
+	makefileIncludeEndMarker   = "# END go-makefile managed include"
 )
 
 type scaffoldOptions struct {
@@ -565,7 +567,7 @@ func reconcileMakefile(context scaffoldContext, stdout io.Writer, stderr io.Writ
 		return nil
 	}
 
-	if updated, ok := replaceManagedMakefileHeader(string(existingBytes), rendered); ok {
+	if updated, ok := replaceManagedMakefileSections(string(existingBytes), rendered); ok {
 		if updated == string(existingBytes) {
 			fmt.Fprintln(stdout, "skipping Makefile (already current)")
 
@@ -576,7 +578,7 @@ func reconcileMakefile(context scaffoldContext, stdout io.Writer, stderr io.Writ
 			return err
 		}
 
-		fmt.Fprintln(stdout, "updated Makefile managed header")
+		fmt.Fprintln(stdout, "updated Makefile managed sections")
 
 		return nil
 	}
@@ -649,44 +651,79 @@ func isClearlyGeneratedMakefile(content string) bool {
 	return sawManagedLine
 }
 
-// replaceManagedMakefileHeader replaces the marked managed header block inside
-// existing with the header block from rendered, preserving all custom lines
+// replaceManagedMakefileSections replaces marked managed header and include
+// blocks inside existing with the blocks from rendered, preserving custom lines
 // outside the markers.
-func replaceManagedMakefileHeader(existing string, rendered string) (string, bool) {
-	newHeader, ok := extractManagedMakefileHeader(rendered)
+func replaceManagedMakefileSections(existing string, rendered string) (string, bool) {
+	current := strings.ReplaceAll(existing, "\r\n", "\n")
+	replacedAny := false
+
+	if updated, ok := replaceManagedMakefileSection(
+		current,
+		rendered,
+		makefileHeaderBeginMarker,
+		makefileHeaderEndMarker,
+	); ok {
+		current = updated
+		replacedAny = true
+	}
+
+	if updated, ok := replaceManagedMakefileSection(
+		current,
+		rendered,
+		makefileIncludeBeginMarker,
+		makefileIncludeEndMarker,
+	); ok {
+		current = updated
+		replacedAny = true
+	}
+
+	return current, replacedAny
+}
+
+func replaceManagedMakefileSection(
+	existing string,
+	rendered string,
+	beginMarker string,
+	endMarker string,
+) (string, bool) {
+	newSection, ok := extractManagedMakefileSection(rendered, beginMarker, endMarker)
 	if !ok {
 		return "", false
 	}
 
-	normalized := strings.ReplaceAll(existing, "\r\n", "\n")
-	beginIndex := strings.Index(normalized, makefileHeaderBeginMarker)
+	beginIndex := strings.Index(existing, beginMarker)
 	if beginIndex < 0 {
 		return "", false
 	}
 
-	endOffset := strings.Index(normalized[beginIndex:], makefileHeaderEndMarker)
+	endOffset := strings.Index(existing[beginIndex:], endMarker)
 	if endOffset < 0 {
 		return "", false
 	}
 
-	endIndex := beginIndex + endOffset + len(makefileHeaderEndMarker)
+	endIndex := beginIndex + endOffset + len(endMarker)
 
-	return normalized[:beginIndex] + newHeader + normalized[endIndex:], true
+	return existing[:beginIndex] + newSection + existing[endIndex:], true
 }
 
-func extractManagedMakefileHeader(rendered string) (string, bool) {
+func extractManagedMakefileSection(
+	rendered string,
+	beginMarker string,
+	endMarker string,
+) (string, bool) {
 	normalized := strings.ReplaceAll(rendered, "\r\n", "\n")
-	beginIndex := strings.Index(normalized, makefileHeaderBeginMarker)
+	beginIndex := strings.Index(normalized, beginMarker)
 	if beginIndex < 0 {
 		return "", false
 	}
 
-	endOffset := strings.Index(normalized[beginIndex:], makefileHeaderEndMarker)
+	endOffset := strings.Index(normalized[beginIndex:], endMarker)
 	if endOffset < 0 {
 		return "", false
 	}
 
-	endIndex := beginIndex + endOffset + len(makefileHeaderEndMarker)
+	endIndex := beginIndex + endOffset + len(endMarker)
 
 	return normalized[beginIndex:endIndex], true
 }

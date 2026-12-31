@@ -449,20 +449,27 @@ func TestScaffoldUpdatesManagedMakefileHeaderIdempotently(t *testing.T) {
 		"LIBRARY := 1\n" +
 		"GO_MK_MODULES := go-build.mk\n" +
 		"CUSTOM_TARGET_VAR := keep-me\n" +
-		"include bootstrap.mk\n\n" +
+		"# BEGIN go-makefile managed include\n" +
+		"# stale managed include\n" +
+		"include old.mk\n" +
+		"# END go-makefile managed include\n\n" +
 		"custom-target:\n\t@echo $(CUSTOM_TARGET_VAR)\n"
 	gomk.WriteFixtureFile(t, filepath.Join(repoDir, "Makefile"), customMakefile)
 
 	t.Chdir(repoDir)
 
 	first, _ := runScaffoldForTestOutput(t, scaffoldOptions{forceLibrary: true, yes: true})
-	if !strings.Contains(first, "updated Makefile managed header\n") {
-		t.Fatalf("first scaffold stdout = %q, want managed header update", first)
+	if !strings.Contains(first, "updated Makefile managed sections\n") {
+		t.Fatalf("first scaffold stdout = %q, want managed sections update", first)
 	}
 
 	updated := gomk.ReadFixtureFile(t, filepath.Join(repoDir, "Makefile"))
 	if !strings.Contains(updated, "Pitfalls to avoid:") {
 		t.Fatalf("updated Makefile missing refreshed header:\n%s", updated)
+	}
+
+	if !strings.Contains(updated, "include bootstrap.mk\n# END go-makefile managed include") {
+		t.Fatalf("updated Makefile missing refreshed include:\n%s", updated)
 	}
 
 	if !strings.Contains(updated, "CUSTOM_TARGET_VAR := keep-me") ||
