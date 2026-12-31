@@ -198,18 +198,27 @@ endif
 LIBRARY               ?=
 GO_BUILD_OUTPUT       ?= $(if $(strip $(CMD)),$(BINARY))
 GO_BUILD_FLAGS        ?=
+GO_BUILD_RUN_FLAGS    ?=
 GO_BUILD_OUTPUT_FLAGS ?= $(if $(strip $(GO_BUILD_OUTPUT)),-o "$(GO_BUILD_OUTPUT)")
 GO_BUILD_TARGETS      ?= $(if $(strip $(CMD)),$(CMD),./...)
 GO_INSTALL_FLAGS      ?= $(filter-out -o %,$(GO_BUILD_FLAGS))
 GO_INSTALL_TARGET     ?= $(CMD)
 GO_TEST_TARGETS       ?= ./...
+GO_TEST_FLAGS         ?=
+GO_TEST_RUN_FLAGS     ?=
 GO_TEST_LDFLAGS       ?=
 GO_VET_TARGETS        ?= ./...
+GO_VET_FLAGS          ?=
+GO_VET_RUN_FLAGS      ?=
 GOVULNCHECK_TARGETS   ?= ./...
+GOVULNCHECK_FLAGS     ?=
+GOVULNCHECK_RUN_FLAGS ?=
 GOVULNCHECK_INSTALL   ?= golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
-export LIBRARY GO_TEST_TARGETS GO_TEST_LDFLAGS GO_VET_TARGETS
-export GOVULNCHECK_TARGETS GOVULNCHECK_INSTALL
+export LIBRARY GO_BUILD_RUN_FLAGS
+export GO_TEST_TARGETS GO_TEST_FLAGS GO_TEST_RUN_FLAGS GO_TEST_LDFLAGS
+export GO_VET_TARGETS GO_VET_FLAGS GO_VET_RUN_FLAGS
+export GOVULNCHECK_TARGETS GOVULNCHECK_FLAGS GOVULNCHECK_RUN_FLAGS GOVULNCHECK_INSTALL
 
 # Release platforms take precedence over the project's analysis platforms.
 GO_MK_DEFAULT_PLATFORMS := darwin/amd64 darwin/arm64 linux/amd64 linux/arm64
@@ -261,11 +270,13 @@ export GOCYCLO_DEFAULT_EXCLUDE_PATHS GOCYCLO_EXCLUDE_PATHS
 
 DEADCODE_INSTALL ?= golang.org/x/tools/cmd/deadcode@latest
 DEADCODE_TARGETS ?= ./...
+DEADCODE_FLAGS ?=
+DEADCODE_RUN_FLAGS ?=
 DEADCODE_BASELINE ?= .deadcode-baseline.txt
 DEADCODE_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 DEADCODE_EXCLUDE_PATHS ?=
 
-export DEADCODE_INSTALL DEADCODE_TARGETS DEADCODE_BASELINE
+export DEADCODE_INSTALL DEADCODE_TARGETS DEADCODE_FLAGS DEADCODE_RUN_FLAGS DEADCODE_BASELINE
 export DEADCODE_DEFAULT_EXCLUDE_PATHS DEADCODE_EXCLUDE_PATHS
 
 # Static analysis
@@ -382,7 +393,7 @@ __build_module := $(filter go-build.mk,$(GO_MK_MODULES))
 ifndef __build_module
 build: go-mk-bin
 	@"$(__GO_MK_ENGINE)" build-gate
-	go build $(GO_BUILD_OUTPUT_FLAGS) $(GO_BUILD_FLAGS) $(GO_BUILD_TARGETS)
+	go build $(GO_BUILD_OUTPUT_FLAGS) $(GO_BUILD_FLAGS) $(GO_BUILD_RUN_FLAGS) $(GO_BUILD_TARGETS)
 
 deploy:
 	@if [ -z "$(strip $(GO_INSTALL_TARGET))" ]; then echo "deploy: GO_INSTALL_TARGET is not set"; exit 1; fi
@@ -433,6 +444,7 @@ help:
 	@printf '  - %s\n' 'Do not call go build or golangci-lint directly; run make build instead.'
 	@printf '  - %s\n' 'Do not add a local .golangci.yml or commit a go.work file.'
 	@printf '  - %s\n' 'Set BINARY, CMD, LIBRARY, and GO_MK_MODULES before include bootstrap.mk.'
+	@printf '  - %s\n' 'Set static module flags in *_FLAGS; pass caller or CI flags in *_RUN_FLAGS.'
 	@printf '  - %s\n' 'In multi-module repos, include ../bootstrap.mk from child Makefiles and run make -C <module> build and make -C <module> test for each module.'
 
 # Commands that share their name with the engine command

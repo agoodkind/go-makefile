@@ -1,17 +1,26 @@
 package lint
 
 import (
+	"fmt"
+	"log/slog"
 	"os"
 	"strings"
+
+	"github.com/google/shlex"
 )
 
-// RunTest runs Go tests with the configured targets and linker flags.
+const (
+	goTestFlagsEnv    = "GO_TEST_FLAGS"
+	goTestRunFlagsEnv = "GO_TEST_RUN_FLAGS"
+)
+
+// RunTest runs Go tests with module flags, caller run flags, and targets.
 //
 // The linker flags remain a single argument, including any spaces.
 //
 // For example, select a package with:
 //
-//	GO_TEST_TARGETS=./pkg make test
+//	GO_TEST_FLAGS="-timeout 20m" GO_TEST_RUN_FLAGS="-short -count=1" GO_TEST_TARGETS=./pkg make test
 func RunTest(
 	run func(string, []string) error,
 ) error {
@@ -20,10 +29,38 @@ func RunTest(
 		targets = "./..."
 	}
 
+	moduleFlags, err := splitFlagWords(goTestFlagsEnv)
+	if err != nil {
+		return err
+	}
+
+	runFlags, err := splitFlagWords(goTestRunFlagsEnv)
+	if err != nil {
+		return err
+	}
+
 	args := append([]string{"test", "-vet=off"}, testLDFlags()...)
+	args = append(args, moduleFlags...)
+	args = append(args, runFlags...)
 	args = append(args, strings.Fields(targets)...)
 
 	return run("go", args)
+}
+
+func splitFlagWords(envKey string) ([]string, error) {
+	raw := strings.TrimSpace(os.Getenv(envKey))
+	if raw == "" {
+		return nil, nil
+	}
+
+	words, err := shlex.Split(raw)
+	if err != nil {
+		slog.Error("parse flag list failed", slog.String("env", envKey), slog.Any("err", err))
+
+		return nil, fmt.Errorf("parse %s: %w", envKey, err)
+	}
+
+	return words, nil
 }
 
 func testLDFlags() []string {

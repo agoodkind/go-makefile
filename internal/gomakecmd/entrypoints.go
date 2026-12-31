@@ -98,6 +98,7 @@ func loadTargetInputs() error {
 	for _, name := range []string{
 		"GO_BUILD_OUTPUT_FLAGS",
 		"GO_BUILD_FLAGS",
+		makeBuildRunFlagsEnv,
 		"GO_BUILD_TARGETS",
 		"GO_INSTALL_FLAGS",
 		"GO_INSTALL_TARGET",

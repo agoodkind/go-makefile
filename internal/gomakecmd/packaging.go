@@ -29,6 +29,7 @@ const (
 	makeInstallDirEnv     = "INSTALL_DIR"
 	makeDistDirEnv        = "DIST_DIR"
 	makeBuildTagsEnv      = "GO_BUILD_TAGS"
+	makeBuildRunFlagsEnv  = "GO_BUILD_RUN_FLAGS"
 	makeBuildLdflagsEnv   = "GO_BUILD_LDFLAGS"
 	makeIdentityEnv       = "CODESIGN_IDENTITY"
 	makeEntitlementsEnv   = "CODESIGN_ENTITLEMENTS"
@@ -220,6 +221,7 @@ func standaloneBuild() error {
 		args,
 		outputFlags,
 		os.Getenv("GO_BUILD_FLAGS"),
+		os.Getenv(makeBuildRunFlagsEnv),
 		lintEnvDefault("GO_BUILD_TARGETS", mainPkg),
 	)
 }
