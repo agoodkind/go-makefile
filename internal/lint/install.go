@@ -277,6 +277,10 @@ func resolveLintCommand(
 		return name, nil
 	}
 
+	if path, ok := matchingPathGolangci(executableTool); ok {
+		return path, nil
+	}
+
 	binary, err := ManagedGolangciPath(context.Background())
 	if err != nil {
 		return "", err
