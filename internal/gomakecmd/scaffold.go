@@ -24,6 +24,11 @@ import (
 )
 
 const (
+	goModulePathEnv = "GO_MODULE_PATH"
+	goVanityRootEnv = "GO_VANITY_ROOT"
+)
+
+const (
 	errConflictingScaffoldModes  sentinelError = "--library and --binary are mutually exclusive"
 	errEmptyScaffoldModule       sentinelError = "module path is empty"
 	errMissingScaffoldGo         sentinelError = "go command not found on PATH"
@@ -252,7 +257,7 @@ func resolveNewModulePath(options scaffoldOptions) (string, error) {
 		return strings.TrimSpace(options.modulePath), nil
 	}
 
-	if modulePath := strings.TrimSpace(os.Getenv("GO_MODULE_PATH")); modulePath != "" {
+	if modulePath := strings.TrimSpace(os.Getenv(goModulePathEnv)); modulePath != "" {
 		return modulePath, nil
 	}
 
@@ -285,7 +290,7 @@ func resolveVanityRoot(options scaffoldOptions) string {
 		return strings.TrimSpace(options.vanityRoot)
 	}
 
-	if vanityRoot := strings.TrimSpace(os.Getenv("GO_VANITY_ROOT")); vanityRoot != "" {
+	if vanityRoot := strings.TrimSpace(os.Getenv(goVanityRootEnv)); vanityRoot != "" {
 		return vanityRoot
 	}
 
@@ -1307,6 +1312,7 @@ func printScaffoldDone(writer io.Writer, isNested bool) {
 		)
 		fmt.Fprintln(writer, "../bootstrap.mk instead of committing duplicate bootstrap.mk copies.")
 	}
+
 	fmt.Fprintln(
 		writer,
 		"Commit baseline files or .go-mk-applied-notices only after a baseline or notice run creates them.",
@@ -1437,6 +1443,7 @@ func resolveBootstrapIncludePath() string {
 	}
 
 	dir := filepath.Dir(cleanCwd)
+
 	for {
 		candidate := filepath.Join(dir, "bootstrap.mk")
 		if fileExists(candidate) {

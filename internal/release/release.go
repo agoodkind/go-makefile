@@ -41,13 +41,16 @@ const (
 	stageBuild   releaseStage = "build"
 	stagePublish releaseStage = "publish"
 
-	releaseStageEnv   = "RELEASE_STAGE"
-	quillSignP12Env   = "QUILL_SIGN_P12"
-	githubOutputEnv   = "GITHUB_OUTPUT"
-	pkgConfigPathEnv  = "PKG_CONFIG_PATH"
-	darwinOSName      = "darwin"
-	readmeFilename    = "README.md"
-	checksumsFileMode = 0o644
+	releaseStageEnv        = "RELEASE_STAGE"
+	quillSignP12Env        = "QUILL_SIGN_P12"
+	githubOutputEnv        = "GITHUB_OUTPUT"
+	pkgConfigPathEnv       = "PKG_CONFIG_PATH"
+	workingDirectoryEnv    = "RELEASE_WORKING_DIRECTORY"
+	additionalAssetsDirEnv = "RELEASE_ADDITIONAL_ASSETS_DIR"
+	additionalArtifactsEnv = "RELEASE_ADDITIONAL_ARTIFACTS"
+	darwinOSName           = "darwin"
+	readmeFilename         = "README.md"
+	checksumsFileMode      = 0o644
 )
 
 var (
@@ -211,12 +214,6 @@ func (runner *Runner) SignDarwin(cfg releaseconfig.Config) error {
 }
 
 var nonAlnumPattern = regexp.MustCompile(`[^A-Za-z0-9]+`)
-
-const (
-	workingDirectoryEnv    = "RELEASE_WORKING_DIRECTORY"
-	additionalAssetsDirEnv = "RELEASE_ADDITIONAL_ASSETS_DIR"
-	additionalArtifactsEnv = "RELEASE_ADDITIONAL_ARTIFACTS"
-)
 
 var (
 	errMissingArtifact     = errors.New("additional release artifact not found")

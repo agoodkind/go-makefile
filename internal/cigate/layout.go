@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"goodkind.io/go-makefile/internal/cioutput"
+	"goodkind.io/go-makefile/internal/lint"
 )
 
 type entry struct {
@@ -215,7 +216,7 @@ func writeJobLayout(layout layoutMode) error {
 }
 
 func appendOutputs(values string) error {
-	if err := cioutput.Write(os.Getenv("GITHUB_OUTPUT"), values); err != nil {
+	if err := cioutput.Write(os.Getenv(lint.GitHubOutputEnv), values); err != nil {
 		slog.Error("write CI job outputs", slog.Any("err", err))
 
 		return fmt.Errorf("write CI job outputs: %w", err)

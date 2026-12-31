@@ -16,6 +16,8 @@ import (
 	"github.com/google/shlex"
 )
 
+const goVetTargetsEnv = "GO_VET_TARGETS"
+
 const (
 	goVetFlagsEnv    = "GO_VET_FLAGS"
 	goVetRunFlagsEnv = "GO_VET_RUN_FLAGS"
@@ -33,7 +35,7 @@ func Commands(
 	expand func([]string) ([]string, error),
 	environment func() []string,
 ) ([][]string, error) {
-	targets := os.Getenv("GO_VET_TARGETS")
+	targets := os.Getenv(goVetTargetsEnv)
 	if targets == "" {
 		targets = "./..."
 	}

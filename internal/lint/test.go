@@ -10,6 +10,11 @@ import (
 )
 
 const (
+	goTestTargetsEnv = "GO_TEST_TARGETS"
+	goTestLDFlagsEnv = "GO_TEST_LDFLAGS"
+)
+
+const (
 	goTestFlagsEnv    = "GO_TEST_FLAGS"
 	goTestRunFlagsEnv = "GO_TEST_RUN_FLAGS"
 )
@@ -25,7 +30,7 @@ func RunTest(
 	expand func([]string) ([]string, error),
 	run func(string, []string) error,
 ) error {
-	targets := os.Getenv("GO_TEST_TARGETS")
+	targets := os.Getenv(goTestTargetsEnv)
 	if targets == "" {
 		targets = "./..."
 	}
@@ -84,7 +89,7 @@ func splitFlagWords(envKey string) ([]string, error) {
 }
 
 func testLDFlags() []string {
-	value := strings.TrimSpace(os.Getenv("GO_TEST_LDFLAGS"))
+	value := strings.TrimSpace(os.Getenv(goTestLDFlagsEnv))
 	if value == "" {
 		return nil
 	}

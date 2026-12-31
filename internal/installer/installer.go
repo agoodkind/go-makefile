@@ -16,6 +16,12 @@ import (
 	"goodkind.io/go-makefile/selfupdate"
 )
 
+const (
+	githubTokenEnv = "GITHUB_TOKEN"
+	ghTokenEnv     = "GH_TOKEN"
+	xdgBinHomeEnv  = "XDG_BIN_HOME"
+)
+
 type installerOptions struct {
 	repo             string
 	binary           string
@@ -157,9 +163,9 @@ func parseInstallerOptions(args []string, stderr io.Writer) (installerOptions, e
 }
 
 func selfupdateOptions(options installerOptions) selfupdate.Options {
-	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	token := strings.TrimSpace(os.Getenv(githubTokenEnv))
 	if token == "" {
-		token = strings.TrimSpace(os.Getenv("GH_TOKEN"))
+		token = strings.TrimSpace(os.Getenv(ghTokenEnv))
 	}
 
 	var resolved selfupdate.Options
@@ -173,7 +179,7 @@ func selfupdateOptions(options installerOptions) selfupdate.Options {
 }
 
 func defaultInstallerBinDir() string {
-	if xdgBinHome := strings.TrimSpace(os.Getenv("XDG_BIN_HOME")); xdgBinHome != "" {
+	if xdgBinHome := strings.TrimSpace(os.Getenv(xdgBinHomeEnv)); xdgBinHome != "" {
 		return xdgBinHome
 	}
 

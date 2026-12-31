@@ -9,6 +9,8 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+const releasePlatformsEnv = "RELEASE_PLATFORMS"
+
 //go:embed bundle/help.txt
 var makeHelp string
 
@@ -139,7 +141,7 @@ func runOtherMakeTarget(target string) int {
 }
 
 func runMakePlatforms() int {
-	platforms := strings.TrimSpace(os.Getenv("RELEASE_PLATFORMS"))
+	platforms := strings.TrimSpace(os.Getenv(releasePlatformsEnv))
 	if platforms == "" {
 		platforms = strings.Join(declaredPlatforms(), " ")
 	}
