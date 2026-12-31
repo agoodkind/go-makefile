@@ -77,47 +77,30 @@ func InstallReleaseBinary(
 		return InstallReleaseBinaryResult{}, err
 	}
 
-	asset, err := selectArchiveAsset(latest.Assets, options.Config.Binary)
+	files := newReleaseFiles(latest, verifyGitHubAttestations)
+	defer files.cleanup()
+
+	source, err := files.open(ctx, options)
 	if err != nil {
 		return InstallReleaseBinaryResult{}, err
 	}
 
-	if err := os.MkdirAll(options.CacheDir, 0o700); err != nil {
-		options.Log.WarnContext(
-			ctx,
-			"release install cache dir create failed",
-			"path",
-			options.CacheDir,
-			"err",
-			err,
-		)
-
-		return InstallReleaseBinaryResult{}, fmt.Errorf("create release install cache dir: %w", err)
-	}
-
-	archivePath := filepath.Join(options.CacheDir, filepath.Base(asset.Name))
-	if err := downloadReleaseAsset(ctx, options, asset, archivePath); err != nil {
-		return InstallReleaseBinaryResult{}, err
-	}
-
-	if err := updateVerifyChecksum(ctx, options, latest, asset, archivePath); err != nil {
-		return InstallReleaseBinaryResult{}, err
-	}
-
-	if err := verifyGitHubAttestations(ctx, options, latest, asset, archivePath); err != nil {
-		return InstallReleaseBinaryResult{}, err
-	}
-
-	candidatePath, cleanup, err := updateExtractCandidate(
-		archivePath,
-		options.Config.Binary,
-		options.Config.MaxBinaryBytes,
-		installOptions.BinDir,
-	)
+	candidatePath, cleanup, err := source.extract(options.Config, installOptions.BinDir)
 	if err != nil {
 		return InstallReleaseBinaryResult{}, err
 	}
 	defer cleanup()
+
+	if err := files.close(); err != nil {
+		return InstallReleaseBinaryResult{}, err
+	}
+
+	if source.image {
+		if err := updateVerifyCandidateSignature(ctx, candidatePath); err != nil {
+			return InstallReleaseBinaryResult{}, err
+		}
+	}
+
 	installPath := filepath.Join(installOptions.BinDir, options.Config.Binary)
 	if err := installCandidate(candidatePath, installPath); err != nil {
 		return InstallReleaseBinaryResult{}, err
@@ -125,7 +108,7 @@ func InstallReleaseBinary(
 
 	return InstallReleaseBinaryResult{
 		Tag:         latest.TagName,
-		AssetName:   asset.Name,
+		AssetName:   source.name,
 		InstallPath: installPath,
 	}, nil
 }
@@ -298,27 +281,34 @@ func installReleaseSet(
 		staged = append(staged, candidate)
 	}
 
+	files := newReleaseFiles(latest, verifyAttestation)
+	defer files.cleanup()
+
 	results := make([]InstallReleaseBinaryResult, 0, len(options))
 	for _, option := range options {
-		candidate, err := stageCandidate(ctx, option, latest, verifyAttestation)
+		source, err := files.open(ctx, option)
+		if err != nil {
+			return nil, err
+		}
+
+		candidate, err := stageCandidate(ctx, option, source)
 		if err != nil {
 			return nil, err
 		}
 
 		staged = append(staged, candidate)
-		asset, err := selectArchiveAsset(latest.Assets, option.Config.Binary)
-		if err != nil {
-			return nil, err
-		}
-
 		results = append(
 			results,
 			InstallReleaseBinaryResult{
 				Tag:         latest.TagName,
-				AssetName:   asset.Name,
+				AssetName:   source.name,
 				InstallPath: option.InstallPath,
 			},
 		)
+	}
+
+	if err := files.close(); err != nil {
+		return nil, err
 	}
 
 	if err := installCandidates(staged, installCommitMarkerPath(options[0])); err != nil {

@@ -60,11 +60,14 @@ jobs:
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
         run: docker compose run --rm dmg
-      - uses: actions/attest@v4
+      - uses: ./.github/actions/attest-release
         with:
-          subject-path: output/dmg/*.dmg
+          directory: output/dmg
+          extension: dmg
       - uses: actions/upload-artifact@v7
         with:
           name: darwin-images
-          path: output/dmg/*.dmg
+          path: |
+            output/dmg/*.dmg
+            output/dmg/*.dmg.sigstore.json
           if-no-files-found: error

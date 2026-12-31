@@ -442,7 +442,7 @@ func releaseVerificationAssets(assets []releaseAsset) []releaseAsset {
 	matches := []releaseAsset{}
 
 	for _, asset := range assets {
-		if !isReleaseArchiveAsset(asset.Name) {
+		if !isReleaseArchiveAsset(asset.Name) && filepath.Ext(asset.Name) != ".dmg" {
 			continue
 		}
 
@@ -485,8 +485,29 @@ func releaseHasNamedBinaryAssets(assets []releaseAsset, binary string) bool {
 	return false
 }
 
-func selectArchiveAsset(assets []releaseAsset, binary string) (releaseAsset, error) {
-	name := fmt.Sprintf("%s_%s_%s.tar.gz", binary, runtime.GOOS, runtime.GOARCH)
+func selectUpdateAsset(assets []releaseAsset, cfg Config) (releaseAsset, error) {
+	return platformAsset(assets, cfg, runtime.GOOS, runtime.GOARCH)
+}
+
+func platformAsset(assets []releaseAsset, cfg Config, platform, arch string) (releaseAsset, error) {
+	if platform == darwinOS && cfg.DarwinImage != "" {
+		image := cfg.DarwinImage + "_darwin_" + arch + ".dmg"
+		for _, asset := range assets {
+			if asset.Name == image {
+				if asset.BrowserDownloadURL == "" {
+					return releaseAsset{}, fmt.Errorf(
+						"download URL for %s %w",
+						image,
+						errReleaseAssetNotFound,
+					)
+				}
+
+				return asset, nil
+			}
+		}
+	}
+
+	name := fmt.Sprintf("%s_%s_%s.tar.gz", cfg.Binary, platform, arch)
 
 	for _, asset := range assets {
 		if asset.Name == name && asset.BrowserDownloadURL != "" {

@@ -370,7 +370,7 @@ func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 		return err
 	}
 
-	checksums, err := writeChecksums(cfg, archives)
+	checksums, err := writeChecksums(cfg, checksumAssets(archives, additionalAssets))
 	if err != nil {
 		return err
 	}
@@ -390,6 +390,17 @@ func (runner *Runner) publishStage(cfg releaseconfig.Config) error {
 	}
 
 	return PublishRegistry(context.Background(), nil, cfg, archives, checksums, gpgSig)
+}
+
+func checksumAssets(archives, additional []string) []string {
+	assets := slices.Clone(archives)
+	for _, path := range additional {
+		if filepath.Ext(path) == ".dmg" {
+			assets = append(assets, path)
+		}
+	}
+
+	return assets
 }
 
 // distArchives returns sorted release archives matching the configured format.

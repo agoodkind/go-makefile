@@ -80,9 +80,13 @@ type Config struct {
 	MaxBinaryBytes   int64
 	// CurrentDirty marks a dev or locally-built binary (uncommitted changes at
 	// build time). When true, Check reports no update and Apply installs
-	// nothing, so a dev build is never auto-replaced by a release. It is
-	// appended at the end so unkeyed Config literals keep compiling.
+	// nothing, so a dev build is never auto-replaced by a release.
 	CurrentDirty bool
+	// DarwinImage selects a disk image by its release name on macOS.
+	// Earlier releases list only archives in their checksum file.
+	DarwinImage string
+	// DarwinMember overrides Binary when the disk image uses a different filename.
+	DarwinMember string
 }
 
 // Options configures one update check or apply operation.
@@ -155,7 +159,7 @@ func Check(ctx context.Context, options Options) (CheckResult, error) {
 		return CheckResult{}, err
 	}
 
-	asset, err := selectArchiveAsset(latest.Assets, cfg.Binary)
+	asset, err := selectUpdateAsset(latest.Assets, cfg)
 	if err != nil {
 		recordCheckError(resolvedOptions, err)
 
