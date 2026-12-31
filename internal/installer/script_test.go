@@ -77,3 +77,50 @@ func TestHostedScriptSkipsReleaseThatIsAlreadyInstalled(t *testing.T) {
 
 	install("v2", 6)
 }
+
+func TestHostedScriptVerifiesSignedOutInstall(t *testing.T) {
+	testdata, err := filepath.Abs("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", filepath.Join(testdata, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_INSTALLER_DIR", testdata)
+	t.Setenv("FAKE_DOWNLOAD_LOG", filepath.Join(t.TempDir(), "downloads"))
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+	binDir := t.TempDir()
+	args := []string{
+		filepath.Join("..", "..", "install.sh"),
+		"--repo",
+		"owner/tool",
+		"--binary",
+		"tool",
+		"--bin-dir",
+		binDir,
+	}
+
+	t.Setenv("FAKE_BUNDLE", "rejected")
+	if output, err := exec.CommandContext(
+		t.Context(),
+		"bash",
+		args...,
+	).CombinedOutput(); err == nil || !bytes.Contains(output, []byte("rejected test attestation")) {
+		t.Fatalf("expected attestation rejection: %v\n%s", err, output)
+	}
+
+	if _, err := os.Stat(filepath.Join(binDir, "tool")); !os.IsNotExist(err) {
+		t.Fatalf("expected absent binary after rejection, got %v", err)
+	}
+
+	t.Setenv("FAKE_BUNDLE", "valid")
+	args = append(args, "--require-attestation")
+	output, err := exec.CommandContext(t.Context(), "bash", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("signed-out install: %v\n%s", err, output)
+	}
+
+	if _, err := os.Stat(filepath.Join(binDir, "tool")); err != nil {
+		t.Fatalf("missing tool after verified install: %v", err)
+	}
+}

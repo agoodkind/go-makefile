@@ -2,11 +2,35 @@
 # This fake curl logs each download and writes an archive that contains the fake go-mk-install.
 set -euo pipefail
 
+case "$*" in
+    *"/commits/installer-tag")
+        printf '0123456789abcdef0123456789abcdef01234567\n'
+        exit 0
+        ;;
+esac
+
 while (($# > 0)); do
     if [[ "$1" == "-o" ]]; then
-        output_path="$2"
+        OUTPUT_PATH="$2"
     fi
     shift
 done
-printf 'download\n' >> "$FAKE_DOWNLOAD_LOG"
-tar -czf "$output_path" -C "$FAKE_INSTALLER_DIR" go-mk-install
+printf 'download\n' >>"$FAKE_DOWNLOAD_LOG"
+if [[ -n "${FAKE_BUNDLE-}" ]]; then
+    case "$OUTPUT_PATH" in
+        */releases.json)
+            printf '[{"tag_name":"installer-tag","draft":false}]\n' >"$OUTPUT_PATH"
+            exit 0
+            ;;
+        */checksums.txt)
+            cd "${OUTPUT_PATH%/*}"
+            shasum -a 256 go-mk-install_*.tar.gz >checksums.txt
+            exit 0
+            ;;
+        *.sigstore.json)
+            printf '%s\n' "$FAKE_BUNDLE" >"$OUTPUT_PATH"
+            exit 0
+            ;;
+    esac
+fi
+tar -czf "$OUTPUT_PATH" -C "$FAKE_INSTALLER_DIR" go-mk-install
