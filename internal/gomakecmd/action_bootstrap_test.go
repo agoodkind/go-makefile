@@ -192,7 +192,8 @@ func TestBootstrapAndBinScriptsHardenCurlRetries(t *testing.T) {
 		filepath.Join("scripts", "go-mk-bootstrap.sh"),
 		filepath.Join("scripts", "go-mk-bin.sh"),
 	} {
-		body := gomk.ReadFixtureFile(t, filepath.Join(root, relative))
+		raw := gomk.ReadFixtureFile(t, filepath.Join(root, relative))
+		body := strings.Join(strings.Fields(raw), " ")
 		if !strings.Contains(body, "--max-time 15 --retry 3 --retry-delay 2 --retry-max-time 30") {
 			t.Fatalf("%s missing hardened latest-release retry flags", relative)
 		}
