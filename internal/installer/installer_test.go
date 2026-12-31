@@ -48,6 +48,8 @@ func TestRunInstallerInstallsRequestedReleaseAndExecsPostInstallArgs(t *testing.
 			"agoodkind/agent-gate",
 			"--binary",
 			"agent-gate",
+			"--darwin-image",
+			"tools",
 			"--bin-dir",
 			"/tmp/bin",
 			"--version",
@@ -72,6 +74,10 @@ func TestRunInstallerInstallsRequestedReleaseAndExecsPostInstallArgs(t *testing.
 
 	if installOptions.Options.Config.Binary != "agent-gate" {
 		t.Fatalf("install binary = %q", installOptions.Options.Config.Binary)
+	}
+
+	if image := installOptions.Options.Config.DarwinImage; image != "tools" {
+		t.Fatalf("macOS disk image = %q, want tools", image)
 	}
 
 	if installOptions.Version != "v1.2.3" {
