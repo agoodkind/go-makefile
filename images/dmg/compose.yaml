@@ -1,0 +1,29 @@
+services:
+  dmg:
+    build: .
+    platform: linux/amd64
+    network_mode: bridge
+    tmpfs:
+      - /tmp
+    volumes:
+      - type: bind
+        source: ../../dist/go-mk_linux_amd64/go-mk
+        target: /usr/local/bin/go-mk
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../archives
+        target: /release/archives
+        read_only: true
+        bind:
+          create_host_path: false
+      - ../../output:/release/dist
+    environment:
+      - RELEASE_DMG_LAYOUT
+      - RELEASE_PLATFORMS
+      - APPLE_DEVELOPER_ID_P12_BASE64
+      - APPLE_DEVELOPER_ID_P12_PASSWORD
+      - APPLE_NOTARY_KEY_BASE64
+      - APPLE_NOTARY_KEY_ID
+      - APPLE_NOTARY_ISSUER_ID

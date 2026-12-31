@@ -81,6 +81,7 @@ func runMakeTarget(args []string) int {
 		"release-tag":          runReleaseTag,
 		"release-compile":      runReleaseCompile,
 		"release-package":      runReleasePackage,
+		"release-dmg":          runReleaseDMG,
 		"release-publish":      runReleasePublish,
 		"release-verify":       runReleaseVerify,
 		"go-mk-release-assets": runReleaseAssets,

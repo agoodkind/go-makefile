@@ -42,7 +42,7 @@ go-mk-local-bundle:
 	@CGO_ENABLED=0 go build -o "$(GO_MK_LOCAL_BIN)" ./cmd/go-mk
 	@GO_MK_DIR=.make GO_MK_MODULES="go-build.mk go-release.mk" "$(GO_MK_LOCAL_BIN)" provision-bundle
 
-.PHONY: build release release-tag release-compile release-package release-publish release-verify go-mk-release-assets check lint fmt fix vet test mutation govulncheck go-version-check build-check ci-changed go-mk-cache-manifest go-mk-ci-job-layout go-mk-ci-release-detect go-mk-quality-gate-manifest go-mk-golangci-cache-save-decision go-mk-generate \
+.PHONY: build release release-tag release-compile release-package release-dmg release-publish release-verify go-mk-release-assets check lint fmt fix vet test mutation govulncheck go-version-check build-check ci-changed go-mk-cache-manifest go-mk-ci-job-layout go-mk-ci-release-detect go-mk-quality-gate-manifest go-mk-golangci-cache-save-decision go-mk-generate \
         lint-tools lint-golangci lint-files lint-diff lint-format lint-gocyclo lint-deadcode lint-make-vars staticcheck-extra \
         lint-golangci-baseline lint-golangci-baseline-prune-fixed lint-golangci-baseline-remove-fixed lint-golangci-baseline-accept-new \
         lint-gocyclo-baseline lint-gocyclo-baseline-prune-fixed lint-gocyclo-baseline-remove-fixed lint-gocyclo-baseline-accept-new \
@@ -59,7 +59,7 @@ go-mk-workspace go-mk-cgo-deps: go-mk-local-bundle
 build: go-mk-local-bundle
 	$(ROOT_GO_MK) build
 
-release release-tag release-compile release-package release-publish release-verify: go-mk-local-bundle
+release release-tag release-compile release-package release-dmg release-publish release-verify: go-mk-local-bundle
 	$(ROOT_RELEASE_GO_MK) $@
 
 go-mk-release-assets: go-mk-local-bundle

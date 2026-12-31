@@ -1,0 +1,10 @@
+name: Test automatic updates
+description: Run the project's release verification command with read access to GitHub.
+runs:
+  using: composite
+  steps:
+    - name: Test automatic update
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: go run ./cmd/ci-auto-update

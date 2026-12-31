@@ -210,6 +210,11 @@ func registerEngineCommands(root *cobra.Command) {
 			runReleasePackage,
 		},
 		{
+			"release-dmg",
+			"Create, sign, notarize and staple macOS disk images from release archives",
+			runReleaseDMG,
+		},
+		{
 			"release-publish",
 			"Publish release archives and checksums to GitHub",
 			runReleasePublish,
