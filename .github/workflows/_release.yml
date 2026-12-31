@@ -170,15 +170,13 @@ jobs:
     with:
       submodules: ${{ inputs.submodules }}
       platforms: ${{ inputs.platforms }}
+      darwin_runner: ${{ inputs.darwin_runner }}
       working_directory: ${{ inputs.working_directory }}
       tag_format: ${{ inputs.tag_format }}
       semver_initial: ${{ inputs.semver_initial }}
       archive_format: ${{ inputs.archive_format }}
       checksums_file: ${{ inputs.checksums_file }}
 
-  # The compile matrix lives in the shared build component. It uploads the raw
-  # per-platform binaries the package job consumes.
-  # The @main reference keeps the nested workflow on the ref consumers already pin.
   compile:
     name: Compile
     needs: tag
@@ -192,6 +190,7 @@ jobs:
       submodules: ${{ inputs.submodules }}
       release_tag: ${{ needs.tag.outputs.tag }}
       platforms: ${{ needs.tag.outputs.platforms }}
+      release_matrix: ${{ needs.tag.outputs.matrix }}
       darwin_runner: ${{ inputs.darwin_runner }}
       working_directory: ${{ inputs.working_directory }}
 
@@ -212,6 +211,7 @@ jobs:
       require_darwin_codesign: ${{ inputs.require_darwin_codesign }}
       release_tag: ${{ needs.tag.outputs.tag }}
       platforms: ${{ needs.tag.outputs.platforms }}
+      release_matrix: ${{ needs.tag.outputs.matrix }}
       working_directory: ${{ inputs.working_directory }}
       archive_format: ${{ needs.tag.outputs.archive_format }}
       archive_include_version: ${{ inputs.archive_include_version }}

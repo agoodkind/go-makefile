@@ -4,6 +4,9 @@ name: Tag
 on:
   workflow_call:
     outputs:
+      matrix:
+        description: Release platforms with build settings and artifact suffixes.
+        value: ${{ jobs.tag.outputs.matrix }}
       tag:
         description: The Git tag for the release.
         value: ${{ jobs.tag.outputs.tag }}
@@ -20,6 +23,10 @@ on:
         description: Space-separated os/arch targets resolved for the module.
         value: ${{ jobs.tag.outputs.platforms }}
     inputs:
+      darwin_runner:
+        description: Optional native macOS runner.
+        type: string
+        default: ""
       submodules:
         description: Submodule checkout mode passed straight to actions/checkout.
         required: false
@@ -64,6 +71,7 @@ jobs:
     name: Tag
     runs-on: ubuntu-latest
     outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
       tag: ${{ steps.tag.outputs.tag }}
       archive_format: ${{ steps.tag.outputs.archive_format }}
       checksums_file: ${{ steps.tag.outputs.checksums_file }}
@@ -96,3 +104,9 @@ jobs:
           RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
         run: make release-tag
         working-directory: ${{ inputs.working_directory }}
+      - id: plan
+        uses: agoodkind/go-makefile/.github/actions/release-matrix@main
+        with:
+          platforms: ${{ steps.tag.outputs.platforms }}
+          working-directory: ${{ inputs.working_directory }}
+          darwin-runner: ${{ inputs.darwin_runner }}
