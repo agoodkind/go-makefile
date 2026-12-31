@@ -3,13 +3,16 @@ package gomakecmd
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 
 	"goodkind.io/go-makefile/internal/findings"
+	"goodkind.io/go-makefile/internal/lint"
 	"goodkind.io/go-makefile/internal/notice"
+	"goodkind.io/go-makefile/staticcheck"
 )
 
 const errCrossPlatformAnalyzerBuild sentinelError = "staticcheck-extra cannot build"
@@ -54,19 +57,9 @@ func otherPlatformTestFindings(
 		return nil, err
 	}
 
-	onlyTarget := make(map[string]bool)
-	packageDirs := make(map[string]bool)
-
-	for file, dir := range targetFiles {
-		if _, built := builtFiles[file]; built {
-			continue
-		}
-
-		onlyTarget[file] = true
-		packageDirs["./"+dir] = true
-	}
-
-	if len(packageDirs) == 0 {
+	scope := os.Getenv(lint.StaticcheckScopePatternEnv)
+	onlyTarget, packages := noticeTargets(scope, builtFiles, targetFiles)
+	if len(packages) == 0 {
 		return nil, nil
 	}
 
@@ -79,12 +72,6 @@ func otherPlatformTestFindings(
 		return nil, nil
 	}
 
-	packages := make([]string, 0, len(packageDirs))
-	for dir := range packageDirs {
-		packages = append(packages, dir)
-	}
-
-	sort.Strings(packages)
 	args := append(splitWords(staticcheckFlagsText()), packages...)
 	suffix := target.goos + "-" + target.goarch
 	rawPath := filepath.Join(makeDir, "staticcheck-extra-scope-baseline."+suffix+".raw.out")
@@ -132,6 +119,32 @@ func otherPlatformTestFindings(
 	}
 
 	return kept, nil
+}
+
+func noticeTargets(scope string, builtFiles, targetFiles map[string]string) (
+	map[string]bool,
+	[]string,
+) {
+	onlyTarget := make(map[string]bool)
+	packageDirs := make(map[string]bool)
+
+	for file, dir := range targetFiles {
+		if _, built := builtFiles[file]; built || !staticcheck.NoticeCandidate(scope, file) {
+			continue
+		}
+
+		onlyTarget[file] = true
+		packageDirs["./"+dir] = true
+	}
+
+	packages := make([]string, 0, len(packageDirs))
+	for dir := range packageDirs {
+		packages = append(packages, dir)
+	}
+
+	sort.Strings(packages)
+
+	return onlyTarget, packages
 }
 
 func currentPlatform() platformTarget {
