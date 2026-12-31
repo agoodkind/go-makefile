@@ -25,6 +25,7 @@ const (
 type installerOptions struct {
 	repo             string
 	binary           string
+	darwinImage      string
 	binDir           string
 	version          string
 	maxDownloadBytes int64
@@ -122,6 +123,12 @@ func parseInstallerOptions(args []string, stderr io.Writer) (installerOptions, e
 	flagSet.StringVar(&options.repo, "repo", "", "GitHub repository in OWNER/NAME form")
 	flagSet.StringVar(&options.binary, "binary", "", "release binary name")
 	flagSet.StringVar(
+		&options.darwinImage,
+		"darwin-image",
+		"",
+		"macOS disk image name without the platform suffix",
+	)
+	flagSet.StringVar(
 		&options.binDir,
 		"bin-dir",
 		options.binDir,
@@ -171,6 +178,7 @@ func selfupdateOptions(options installerOptions) selfupdate.Options {
 	var resolved selfupdate.Options
 	resolved.Config.Repo = options.repo
 	resolved.Config.Binary = options.binary
+	resolved.Config.DarwinImage = options.darwinImage
 	resolved.Config.AuthToken = token
 	resolved.Config.MaxDownloadBytes = options.maxDownloadBytes
 	resolved.Config.MaxBinaryBytes = options.maxBinaryBytes

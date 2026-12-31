@@ -20,7 +20,9 @@ With `--version TAG`, the script writes a hidden receipt file beside the install
 
 The first hop trusts the `go-mk-install` release asset from `agoodkind/go-makefile`. The hosted script verifies that asset with GitHub's stable release identity when possible and otherwise requires a checksum match from the same release. Passing `--require-attestation` makes the script fail instead of using the checksum fallback.
 
-The installer uses `selfupdate` to download the consumer archive. It verifies the checksum and the signed build record in the Sigstore bundle. It extracts the binary into the requested directory and renames it over the target.
+Pass `--darwin-image tools` to install the requested binary from the macOS disk image when the release lists its checksum. The image must contain a regular file at its root with the name given by `--binary`. Other platforms and earlier releases use archives.
+
+The installer verifies the checksum and the signed build record in the Sigstore bundle. On macOS, Gatekeeper checks the disk image before the installer mounts it read-only and verifies the extracted executable’s signature. If verification fails, the installer keeps the current executable.
 
 ## Release Assets
 

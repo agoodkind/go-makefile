@@ -7,7 +7,7 @@ readonly GO_MK_RELEASES_URL="https://github.com/${GO_MK_REPO}/releases"
 readonly GO_MK_API_RELEASES_URL="https://api.github.com/repos/${GO_MK_REPO}/releases?per_page=20"
 
 usage() {
-    printf 'usage: install.sh --repo OWNER/NAME --binary NAME [--bin-dir DIR] [--version TAG] [--require-attestation] [-- <post-install args...>]\n' >&2
+    printf 'usage: install.sh --repo OWNER/NAME --binary NAME [--darwin-image NAME] [--bin-dir DIR] [--version TAG] [--require-attestation] [-- <post-install args...>]\n' >&2
 }
 
 fail() {
@@ -202,6 +202,7 @@ verify_go_mk_install_asset() {
 }
 
 REPO=""
+DARWIN_IMAGE=""
 BINARY=""
 BIN_DIR="${XDG_BIN_HOME:-${HOME}/.local/bin}"
 VERSION=""
@@ -218,6 +219,11 @@ while (($# > 0)); do
         --binary)
             (($# >= 2)) || fail "--binary requires a value"
             BINARY="$2"
+            shift 2
+            ;;
+        --darwin-image)
+            (($# >= 2)) || fail "--darwin-image requires a value"
+            DARWIN_IMAGE="${2:?--darwin-image requires a name}"
             shift 2
             ;;
         --bin-dir)
@@ -296,6 +302,9 @@ INSTALL_ARGS=(
 )
 if [[ -n "$VERSION" ]]; then
     INSTALL_ARGS+=(--version "$VERSION")
+fi
+if [[ -n "$DARWIN_IMAGE" ]]; then
+    INSTALL_ARGS+=(--darwin-image "$DARWIN_IMAGE")
 fi
 if ((${#POST_INSTALL_ARGS[@]} > 0)); then
     INSTALL_ARGS+=(--)
