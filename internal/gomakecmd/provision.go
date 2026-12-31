@@ -323,6 +323,18 @@ func installProvisionAsset(sourcePath string, targetPath string) error {
 		}
 	}
 
+	if filepath.Base(targetPath) == "go.mk" {
+		if rawSource, readErr := os.ReadFile(sourcePath); readErr == nil &&
+			strings.Contains(string(rawSource), "# Compatibility redirect shim") {
+			rendered, renderErr := renderBundledGoMK()
+			if renderErr != nil {
+				return renderErr
+			}
+
+			return writeAtomicFile(targetPath, rendered, workspaceFileMode)
+		}
+	}
+
 	tempFile, err := os.CreateTemp(targetDir, filepath.Base(targetPath)+".tmp.")
 	if err != nil {
 		return commandError{

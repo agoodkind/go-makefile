@@ -251,3 +251,23 @@ func TestRenderBundledGoMKExportsSchemaVariables(t *testing.T) {
 		}
 	}
 }
+
+func writeBundledGoMKFixture(t *testing.T, consumerDir string) string {
+	t.Helper()
+
+	rendered, err := gomk.TestRenderBundledGoMK()
+	if err != nil {
+		t.Fatalf("renderBundledGoMK: %v", err)
+	}
+
+	dest := filepath.Join(consumerDir, ".make", "go.mk")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(dest, rendered, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	return ".make/go.mk"
+}

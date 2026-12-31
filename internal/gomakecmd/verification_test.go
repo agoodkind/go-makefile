@@ -232,8 +232,7 @@ func govulncheckTools(t *testing.T) string {
 			return
 		}
 
-		root := gomk.TestRepositoryRoot(t)
-		goMk, err := os.ReadFile(filepath.Join(root, "go.mk"))
+		goMk, err := gomk.TestRenderBundledGoMK()
 		if err != nil {
 			govulncheckToolsErr = err
 
@@ -244,7 +243,11 @@ func govulncheckTools(t *testing.T) string {
 
 		for _, line := range strings.Split(string(goMk), "\n") {
 			fields := strings.Fields(line)
-			if len(fields) == 3 && fields[0] == lintTestGovulncheckInstallEnv && fields[1] == "?=" {
+			if len(fields) == 4 && fields[0] == "export" &&
+				fields[1] == lintTestGovulncheckInstallEnv && fields[2] == "?=" {
+				installSpec = fields[3]
+			} else if len(fields) == 3 && fields[0] == lintTestGovulncheckInstallEnv &&
+				fields[1] == "?=" {
 				installSpec = fields[2]
 			}
 		}

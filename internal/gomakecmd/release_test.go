@@ -849,10 +849,12 @@ func TestGoMkCgoDepsHookProvisionsConsumerTarget(t *testing.T) {
 		t.Fatalf("seed golangci.yml: %v", err)
 	}
 
+	bundledGoMK := writeBundledGoMKFixture(t, workDir)
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n" +
+		"GO_MK_BIN := " + gomk.BuiltTestEngine(t) + "\n" +
 		"_GO_MK_PROVISIONED := 1\n" +
 		"GO_MK_CGO_DEPS := demolib\n" +
-		"include " + makeIncludePath(repoRoot, "go.mk") + "\n\n" +
+		"include " + bundledGoMK + "\n\n" +
 		".PHONY: go-mk-cgo-dep-demolib\n" +
 		"go-mk-cgo-dep-demolib:\n" +
 		"\t@mkdir -p \"$$GO_MK_CGO_PREFIX/lib/pkgconfig\"\n" +
