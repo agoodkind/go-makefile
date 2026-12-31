@@ -133,7 +133,10 @@ func runFix() error {
 // stays whitespace-split for package and flag lists, which cannot carry a
 // quoted multi-word value.
 func runTest() error {
-	return recordOperationError("run Go tests", lint.RunTest(runLintCPU))
+	return recordOperationError(
+		"run Go tests",
+		lint.RunTest(expandedPackageTargetsFor(goTestExcludePackagesEnv), runLintCPU),
+	)
 }
 
 // runCaptureGolangci is the capture-golangci dispatcher, mirroring the shell

@@ -17,12 +17,15 @@ func TestRunTestCombinesModuleAndCallerFlags(t *testing.T) {
 	var gotCommand string
 	var gotArgs []string
 
-	err := lint.RunTest(func(command string, args []string) error {
-		gotCommand = command
-		gotArgs = slices.Clone(args)
+	err := lint.RunTest(
+		nil,
+		func(command string, args []string) error {
+			gotCommand = command
+			gotArgs = slices.Clone(args)
 
-		return nil
-	})
+			return nil
+		},
+	)
 	if err != nil {
 		t.Fatalf("RunTest failed: %v", err)
 	}
@@ -49,11 +52,14 @@ func TestRunTestCombinesModuleAndCallerFlags(t *testing.T) {
 func TestRunTestRejectsInvalidQuoting(t *testing.T) {
 	t.Setenv("GO_TEST_RUN_FLAGS", "-run 'unterminated")
 
-	err := lint.RunTest(func(string, []string) error {
-		t.Fatal("RunTest should not execute go when flags fail to parse")
+	err := lint.RunTest(
+		nil,
+		func(string, []string) error {
+			t.Fatal("RunTest should not execute go when flags fail to parse")
 
-		return nil
-	})
+			return nil
+		},
+	)
 	if err == nil || !strings.Contains(err.Error(), "GO_TEST_RUN_FLAGS") {
 		t.Fatalf("RunTest error = %v, want GO_TEST_RUN_FLAGS parse failure", err)
 	}

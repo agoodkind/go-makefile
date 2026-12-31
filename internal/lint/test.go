@@ -22,6 +22,7 @@ const (
 //
 //	GO_TEST_FLAGS="-timeout 20m" GO_TEST_RUN_FLAGS="-short -count=1" GO_TEST_TARGETS=./pkg make test
 func RunTest(
+	expand func([]string) ([]string, error),
 	run func(string, []string) error,
 ) error {
 	targets := os.Getenv("GO_TEST_TARGETS")
@@ -39,12 +40,31 @@ func RunTest(
 		return err
 	}
 
+	legacyFlags, packageTargets := splitLeadingFlags(strings.Fields(targets))
+	if expand != nil && len(packageTargets) > 0 {
+		packageTargets, err = expand(packageTargets)
+		if err != nil {
+			return err
+		}
+	}
+
 	args := append([]string{"test", "-vet=off"}, testLDFlags()...)
 	args = append(args, moduleFlags...)
 	args = append(args, runFlags...)
-	args = append(args, strings.Fields(targets)...)
+	args = append(args, legacyFlags...)
+	args = append(args, packageTargets...)
 
 	return run("go", args)
+}
+
+func splitLeadingFlags(words []string) ([]string, []string) {
+	for index, word := range words {
+		if !strings.HasPrefix(word, "-") {
+			return words[:index], words[index:]
+		}
+	}
+
+	return words, nil
 }
 
 func splitFlagWords(envKey string) ([]string, error) {
