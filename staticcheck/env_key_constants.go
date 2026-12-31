@@ -96,10 +96,16 @@ func isEnvKeyCall(info *types.Info, call *ast.CallExpr) bool {
 
 	switch function.Pkg().Path() {
 	case "os", "syscall":
-		switch function.Name() {
-		case "Getenv", "LookupEnv", "Setenv", "Unsetenv":
-			return true
-		}
+		return envKeyFunction(function.Name())
+	}
+
+	return false
+}
+
+func envKeyFunction(name string) bool {
+	switch name {
+	case "Getenv", "LookupEnv", "Setenv", "Unsetenv":
+		return true
 	}
 
 	return false

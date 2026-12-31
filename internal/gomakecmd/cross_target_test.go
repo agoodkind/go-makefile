@@ -1,6 +1,7 @@
 package gomakecmd_test
 
 import (
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -119,4 +120,105 @@ func TestNoticeStopsWhenAnotherPlatformPackageDoesNotBuild(t *testing.T) {
 	if applied := readConsumerFile(t, consumerDir, appliedNoticeFile); applied != "1\n" {
 		t.Fatalf("applied notices = %q, want only notice 1", applied)
 	}
+}
+
+func TestNoticeCommitsFindingsAcrossPlatforms(t *testing.T) {
+	t.Parallel()
+
+	const lookup = "package widget\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }\n"
+	const example = `package widget
+
+// Mode returns an integer.
+//
+// Mode always returns one.
+//
+// Example:
+//
+//     fmt.Println(Mode()) // 1
+func Mode() int { return 1 }
+`
+
+	for _, test := range []struct{ id, source, match string }{
+		{"24", example, "doc_structure:"},
+		{"25", lookup, "env_key_constants:"},
+	} {
+		t.Run(
+			test.id,
+			func(t *testing.T) {
+				consumer := newConsumerRepositoryWithNotice(t, test.id)
+				other := addPlatformSources(t, consumer, test.source)
+
+				platforms := runtime.GOOS + "/" + runtime.GOARCH + " " + other + "/" + runtime.GOARCH
+				output, err := runConsumerMake(
+					consumer,
+					"go-mk-notice",
+					"GO_MK_PLATFORMS="+platforms,
+					"GIT_CONFIG_GLOBAL="+os.DevNull,
+					"GIT_CONFIG_NOSYSTEM=1",
+					"GIT_AUTHOR_NAME=Test",
+					"GIT_AUTHOR_EMAIL=test@example.com",
+					"GIT_COMMITTER_NAME=Test",
+					"GIT_COMMITTER_EMAIL=test@example.com",
+				)
+				if err != nil || !strings.Contains(output, "go-makefile committed") {
+					t.Fatalf("notice failed: %v\n%s", err, output)
+				}
+
+				for _, file := range []string{"mode.go", "key_" + other + ".go"} {
+					pattern := file + ":.*" + test.match
+					runConsumerGit(
+						t,
+						consumer,
+						beforeNoticeDate,
+						"grep",
+						"-q",
+						pattern,
+						"HEAD",
+						"--",
+						baselineFileName,
+					)
+				}
+
+				runConsumerGit(
+					t,
+					consumer,
+					beforeNoticeDate,
+					"grep",
+					"-q",
+					"^"+test.id+"$",
+					"HEAD",
+					"--",
+					appliedNoticeFile,
+				)
+			},
+		)
+	}
+}
+
+func addPlatformSources(t *testing.T, consumer, source string) string {
+	t.Helper()
+
+	other := "linux"
+	if runtime.GOOS == other {
+		other = "darwin"
+	}
+
+	writeConsumerFile(t, consumer, "cgoonly/cgoonly.go", cgoOnlyPackage)
+	writeConsumerFile(t, consumer, "user/user.go", cgoUserPackage)
+	writeConsumerFile(t, consumer, "user/other_"+other+".go", "package user\n\nfunc other() {}\n")
+
+	writeConsumerFile(t, consumer, "widget/mode.go", source)
+	key := strings.NewReplacer("APP_MODE", "APP_KEY", "mode()", "key()", "Mode", "Key")
+	writeConsumerFile(t, consumer, "widget/key_"+other+".go", key.Replace(source))
+	runConsumerGit(t, consumer, beforeNoticeDate, "add", ".")
+	runConsumerGit(
+		t,
+		consumer,
+		beforeNoticeDate,
+		"commit",
+		"-m",
+		"Add cgo dependency and platform sources",
+	)
+
+	return other
 }
