@@ -280,6 +280,18 @@ func registerEngineCommands(root *cobra.Command) {
 	}
 
 	root.AddCommand(&cobra.Command{
+		Use:    "bootstrap-engine [smoke-fetch]",
+		Short:  "Update or build go-mk and provision Make rules",
+		Args:   cobra.MaximumNArgs(1),
+		Hidden: true,
+		RunE: func(_ *cobra.Command, args []string) error {
+			recordedExit = runBootstrap(args)
+
+			return nil
+		},
+	})
+
+	root.AddCommand(&cobra.Command{
 		Use:    "build-gate",
 		Short:  "Run the build gate, skipping only with GitHub Actions OIDC proof",
 		Args:   cobra.NoArgs,
