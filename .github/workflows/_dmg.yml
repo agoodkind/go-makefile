@@ -60,14 +60,16 @@ jobs:
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
         run: docker compose run --rm dmg
+      - name: Stage signed images in a directory the runner owns
+        run: install -D -m 0644 -t signed-images output/dmg/*.dmg
       - uses: ./.github/actions/attest-release
         with:
-          directory: output/dmg
+          directory: signed-images
           extension: dmg
       - uses: actions/upload-artifact@v7
         with:
           name: darwin-images
           path: |
-            output/dmg/*.dmg
-            output/dmg/*.dmg.sigstore.json
+            signed-images/*.dmg
+            signed-images/*.dmg.sigstore.json
           if-no-files-found: error
