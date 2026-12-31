@@ -7,35 +7,68 @@
 # Source: https://github.com/agoodkind/go-makefile
 # ==============================================================================
 
-# Existing projects run this helper from their local copy of bootstrap.mk.
+# Bootstrap helper invoked by bootstrap.mk to acquire go-mk and provision assets.
 set -euo pipefail
 
+# Configuration
 GO_MK_API_REPO="${GO_MK_API_REPO:-agoodkind/go-makefile}"
 GO_MK_API_REF="${GO_MK_API_REF:-main}"
 GO_MK_CODELOAD_BASE="${GO_MK_CODELOAD_BASE:-https://codeload.github.com}"
 GO_MK_RELEASE_BASE_URL="${GO_MK_RELEASE_BASE_URL:-https://github.com}"
 GO_MK_DEV_DIR="${GO_MK_DEV_DIR:-}"
 GO_MK_MODULES="${GO_MK_MODULES:-}"
+
 MAKE_DIR="${GO_MK_DIR:-.make}"
-export GO_MK_DIR="${MAKE_DIR}"
 GO_MK_OUTPUT="${PWD}/${MAKE_DIR}/go-mk"
 RELEASES="${GO_MK_RELEASE_BASE_URL%/}/${GO_MK_API_REPO}/releases"
+PROVISION_COMMAND=""
+
+CURL_QUERY_FLAGS=(
+    -fsSI
+    --connect-timeout 5
+    --max-time 15
+    --retry 3
+    --retry-delay 2
+    --retry-max-time 30
+)
+
+CURL_DOWNLOAD_FLAGS=(
+    -fsSL
+    --connect-timeout 5
+    --max-time 30
+    --retry 3
+    --retry-delay 2
+    --retry-max-time 45
+)
+
+export GO_MK_DIR="${MAKE_DIR}"
 
 # Older copies of bootstrap.mk pass GO_MK_SKIP_FETCH.
 if [[ "${GO_MK_SKIP_FETCH:-}" == 1 ]]; then
     _GO_MK_PROVISIONED=1
 fi
 
-# Read the entire capability list before matching. An early pipe close can
-# interrupt go-mk before it finishes writing the list.
+# Engine capability inspection
+
+# Read the full capability list before matching so go-mk is not interrupted by
+# an early pipe close.
 provision_command() {
     local binary_path="$1"
-    local advertised
+    local advertised=""
 
-    [[ -f "${binary_path}" && -x "${binary_path}" ]] || return 1
-    advertised=$("${binary_path}" -flags) || return 1
+    if [[ ! -f "${binary_path}" || ! -x "${binary_path}" ]]; then
+        return 1
+    fi
+
+    if ! advertised=$("${binary_path}" -flags); then
+        return 1
+    fi
+
     advertised=$'\n'"${advertised}"$'\n'
-    [[ "${advertised}" == *$'\nName: provision\n'* ]] || return 1
+    if [[ "${advertised}" != *$'\nName: provision\n'* ]]; then
+        return 1
+    fi
+
     if [[ "${advertised}" == *$'\nName: provision-bundle\n'* ]]; then
         printf '%s\n' provision-bundle
     else
@@ -43,20 +76,69 @@ provision_command() {
     fi
 }
 
+is_current_release() {
+    local binary_path="$1"
+    local tag="$2"
+    local info=""
+
+    if ! info=$("${binary_path}" version); then
+        return 1
+    fi
+
+    if [[ "${info%%$'\n'*}" == "version: ${tag}" ]]; then
+        return 0
+    fi
+
+    return 1
+}
+
+# Source builds (local development and pinned refs)
+
+build_engine_from_source() {
+    local source_dir="$1"
+    local output_path="$2"
+    local host_os=""
+    local host_arch=""
+
+    host_os=$(go env GOHOSTOS)
+    host_arch=$(go env GOHOSTARCH)
+    CGO_ENABLED=0 GOOS="${host_os}" GOARCH="${host_arch}" go build -C "${source_dir}" -o "${output_path}" ./cmd/go-mk
+}
+
 build_dev_engine() (
-    local staging host_os host_arch
-    staging=$(mktemp "${GO_MK_OUTPUT}.XXXXXX") || exit 1
+    local staging=""
+    staging=$(mktemp "${GO_MK_OUTPUT}.XXXXXX")
     trap 'rm -f "${staging}"' EXIT
-    host_os=$(go env GOHOSTOS) || exit 1
-    host_arch=$(go env GOHOSTARCH) || exit 1
-    CGO_ENABLED=0 GOOS="${host_os}" GOARCH="${host_arch}" go build -C "${GO_MK_DEV_DIR}" -o "${staging}" ./cmd/go-mk || exit 1
-    provision_command "${staging}" || exit 1
+
+    build_engine_from_source "${GO_MK_DEV_DIR}" "${staging}"
+    provision_command "${staging}"
     mv "${staging}" "${GO_MK_OUTPUT}"
 )
 
+build_ref_engine() (
+    local staging=""
+    local archive_url="${GO_MK_CODELOAD_BASE%/}/${GO_MK_API_REPO}/tar.gz/${GO_MK_API_REF}"
+    staging=$(mktemp -d "${MAKE_DIR}/.go-mk-ref.XXXXXX")
+    trap 'rm -rf "${staging}"' EXIT
+
+    curl "${CURL_DOWNLOAD_FLAGS[@]}" -o "${staging}/archive.tar.gz" "${archive_url}"
+    mkdir -p "${staging}/src"
+    tar -xzf "${staging}/archive.tar.gz" -C "${staging}/src" --strip-components 1
+    if [[ ! -d "${staging}/src/cmd/go-mk" ]]; then
+        exit 1
+    fi
+
+    build_engine_from_source "${staging}/src" "${staging}/go-mk"
+    provision_command "${staging}/go-mk"
+    mv "${staging}/go-mk" "${GO_MK_OUTPUT}"
+)
+
+# Platform detection and checksum verification
+
 detect_release_os() {
-    local kernel_name
+    local kernel_name=""
     kernel_name=$(uname -s)
+
     case "${kernel_name}" in
         Darwin) printf 'darwin\n' ;;
         Linux) printf 'linux\n' ;;
@@ -68,8 +150,9 @@ detect_release_os() {
 }
 
 detect_release_arch() {
-    local machine_name
+    local machine_name=""
     machine_name=$(uname -m)
+
     case "${machine_name}" in
         arm64 | aarch64) printf 'arm64\n' ;;
         x86_64 | amd64) printf 'amd64\n' ;;
@@ -86,17 +169,23 @@ compute_sha256() {
     local digest=""
 
     if command -v sha256sum >/dev/null 2>&1; then
-        line=$(sha256sum "${file_path}") || return 1
+        if ! line=$(sha256sum "${file_path}"); then
+            return 1
+        fi
         read -r digest _ <<< "${line}"
         printf '%s\n' "${digest}"
         return 0
     fi
+
     if command -v shasum >/dev/null 2>&1; then
-        line=$(shasum -a 256 "${file_path}") || return 1
+        if ! line=$(shasum -a 256 "${file_path}"); then
+            return 1
+        fi
         read -r digest _ <<< "${line}"
         printf '%s\n' "${digest}"
         return 0
     fi
+
     return 1
 }
 
@@ -113,6 +202,7 @@ checksum_for_asset() {
             return 0
         fi
     done < "${checksums_path}"
+
     return 1
 }
 
@@ -120,34 +210,42 @@ verify_release_checksum() {
     local checksums_path="$1"
     local asset_path="$2"
     local asset_name="$3"
-    local expected_digest
-    local actual_digest
+    local expected_digest=""
+    local actual_digest=""
 
     if ! expected_digest=$(checksum_for_asset "${checksums_path}" "${asset_name}"); then
         printf '%s\n' "error: checksums.txt did not include ${asset_name}" >&2
         return 1
     fi
+
     if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
         printf '%s\n' "error: sha256sum or shasum is required to verify ${asset_name}" >&2
         return 1
     fi
+
     if ! actual_digest=$(compute_sha256 "${asset_path}"); then
         printf '%s\n' "error: failed to compute sha256 checksum for ${asset_name}" >&2
         return 1
     fi
+
     if [[ "${expected_digest}" != "${actual_digest}" ]]; then
         printf '%s\n' "error: checksum mismatch for ${asset_name}" >&2
         return 1
     fi
 }
 
+# Release download
+
 latest_release() {
     local url="${RELEASES}/latest"
-    local redirect_url tag
-    if ! redirect_url=$(curl -fsSI --connect-timeout 5 --max-time 15 --retry 3 --retry-delay 2 --retry-max-time 30 -o /dev/null -w '%{redirect_url}' "${url}"); then
+    local redirect_url=""
+    local tag=""
+
+    if ! redirect_url=$(curl "${CURL_QUERY_FLAGS[@]}" -o /dev/null -w '%{redirect_url}' "${url}"); then
         printf 'error: could not query latest go-mk release at %s\n' "${url}" >&2
         return 1
     fi
+
     redirect_url="${redirect_url%$'\r'}"
     case "${redirect_url}" in
         */releases/tag/*) ;;
@@ -156,6 +254,7 @@ latest_release() {
             return 1
             ;;
     esac
+
     tag="${redirect_url##*/releases/tag/}"
     tag="${tag%%\?*}"
     tag="${tag%%#*}"
@@ -164,74 +263,97 @@ latest_release() {
         printf 'error: missing release tag in %s\n' "${redirect_url}" >&2
         return 1
     fi
+
     printf '%s\n' "${tag}"
-}
-
-is_current_release() {
-    local binary_path="$1"
-    local tag="$2"
-    local info
-
-    info=$("${binary_path}" version) || return 1
-    [[ "${info%%$'\n'*}" == "version: ${tag}" ]]
 }
 
 download_go_mk_release() (
     local tag="$1"
-    local download_base="${RELEASES}/download/${tag}"
     local destination="${2:-${GO_MK_OUTPUT}}"
-    local os_name arch_name asset_name staging file candidate
+    local download_base="${RELEASES}/download/${tag}"
+    local os_name=""
+    local arch_name=""
+    local asset_name=""
+    local staging=""
+    local file=""
+    local candidate=""
+    local capability=""
 
-    os_name=$(detect_release_os) || exit 1
-    arch_name=$(detect_release_arch) || exit 1
+    os_name=$(detect_release_os)
+    arch_name=$(detect_release_arch)
     asset_name="go-mk_${os_name}_${arch_name}.tar.gz"
-    staging=$(mktemp -d "${MAKE_DIR}/.go-mk-release.XXXXXX") || exit 1
+    staging=$(mktemp -d "${MAKE_DIR}/.go-mk-release.XXXXXX")
     trap 'rm -rf "${staging}"' EXIT
 
     for file in checksums.txt "${asset_name}"; do
-        curl -fsSL --connect-timeout 5 --max-time 30 --retry 3 --retry-delay 2 --retry-max-time 45 \
-            -o "${staging}/${file}" "${download_base}/${file}" || exit 1
+        if ! curl "${CURL_DOWNLOAD_FLAGS[@]}" -o "${staging}/${file}" "${download_base}/${file}"; then
+            exit 1
+        fi
     done
-    verify_release_checksum "${staging}/checksums.txt" "${staging}/${asset_name}" "${asset_name}" || exit 1
-    tar -xzf "${staging}/${asset_name}" -C "${staging}" || exit 1
+
+    if ! verify_release_checksum "${staging}/checksums.txt" "${staging}/${asset_name}" "${asset_name}"; then
+        exit 1
+    fi
+    if ! tar -xzf "${staging}/${asset_name}" -C "${staging}"; then
+        exit 1
+    fi
+
     candidate="${staging}/go-mk"
     if [[ -L "${candidate}" || ! -f "${candidate}" ]]; then
         printf 'error: %s did not contain a regular go-mk executable\n' "${asset_name}" >&2
         exit 1
     fi
-    chmod +x "${candidate}" || exit 1
-    local capability
+
+    chmod +x "${candidate}"
     if ! capability=$(provision_command "${candidate}"); then
         printf 'error: go-mk release %s cannot provision assets\n' "${tag}" >&2
         exit 1
     fi
+
     if [[ "${capability}" == provision-bundle ]] && ! is_current_release "${candidate}" "${tag}"; then
         printf 'error: go-mk did not report the expected version %s\n' "${tag}" >&2
         exit 1
     fi
-    mv "${candidate}" "${destination}" || exit 1
+
+    if ! mv "${candidate}" "${destination}"; then
+        exit 1
+    fi
     printf '%s\n' "${capability}"
 )
 
+# Engine selection
+
 # Only full development checkouts can rebuild the binary from local sources.
 has_local_engine() {
-    [[ -n "${GO_MK_DEV_DIR}" && -d "${GO_MK_DEV_DIR}/cmd/go-mk" ]]
+    if [[ -n "${GO_MK_DEV_DIR}" && -d "${GO_MK_DEV_DIR}/cmd/go-mk" ]]; then
+        return 0
+    fi
+
+    return 1
 }
 
 # Older caches contain the source archive and its shell helpers.
 use_source_archive() {
-    if [[ "${_GO_MK_PROVISIONED:-}" == 1 && -s "${MAKE_DIR}/go.mk" && -z "${_GO_MK_DIRECT:-}" ]] &&
-        ! grep -q '^# go-mk release wrapper$' "${MAKE_DIR}/go.mk"; then
-        return 0
+    if [[ "${_GO_MK_PROVISIONED:-}" == 1 && -s "${MAKE_DIR}/go.mk" && -z "${_GO_MK_DIRECT:-}" ]]; then
+        if ! grep -q '^# go-mk release wrapper$' "${MAKE_DIR}/go.mk"; then
+            return 0
+        fi
     fi
+
     if has_local_engine; then
         return 1
     fi
-    [[ -n "${GO_MK_DEV_DIR}" || "${GO_MK_API_REF}" != main || "${GO_MK_CODELOAD_BASE}" != https://codeload.github.com ]]
+
+    if [[ -n "${GO_MK_DEV_DIR}" || "${GO_MK_API_REF}" != main || "${GO_MK_CODELOAD_BASE}" != https://codeload.github.com ]]; then
+        return 0
+    fi
+
+    return 1
 }
 
 select_engine() {
-    local cached_command="" tag
+    local cached_command=""
+    local tag=""
 
     if [[ -n "${GO_MK_BIN:-}" ]]; then
         GO_MK_OUTPUT="${GO_MK_BIN}"
@@ -239,69 +361,91 @@ select_engine() {
             printf 'error: GO_MK_BIN must point to an executable that supports provision: %s\n' "${GO_MK_OUTPUT}" >&2
             return 1
         fi
-        return
+        return 0
     fi
+
     if [[ "${_GO_MK_PROVISIONED:-}" == 1 ]]; then
         if [[ -L "${GO_MK_OUTPUT}" ]] || ! PROVISION_COMMAND=$(provision_command "${GO_MK_OUTPUT}"); then
             printf 'error: offline builds require a working %s\n' "${GO_MK_OUTPUT}" >&2
             return 1
         fi
-        return
+        return 0
     fi
+
     if has_local_engine; then
         PROVISION_COMMAND=$(build_dev_engine)
-        return
+        return 0
     fi
+
+    if [[ "${GO_MK_API_REF}" != main && -z "${GO_MK_DEV_DIR}" && "${GO_MK_CODELOAD_BASE}" == https://codeload.github.com ]]; then
+        if PROVISION_COMMAND=$(build_ref_engine); then
+            return 0
+        fi
+    fi
+
     if [[ ! -L "${GO_MK_OUTPUT}" ]] && cached_command=$(provision_command "${GO_MK_OUTPUT}"); then
         if use_source_archive; then
             PROVISION_COMMAND=provision
-            return
+            return 0
         fi
     fi
 
     if tag=$(latest_release); then
         if [[ -n "${cached_command}" ]] && is_current_release "${GO_MK_OUTPUT}" "${tag}"; then
             PROVISION_COMMAND="${cached_command}"
-            return
+            return 0
         fi
         if PROVISION_COMMAND=$(download_go_mk_release "${tag}"); then
-            return
+            return 0
         fi
     fi
+
     if [[ -z "${cached_command}" ]]; then
         printf 'error: go-mk update failed and %s is unavailable\n' "${GO_MK_OUTPUT}" >&2
         return 1
     fi
+
     printf 'warning: go-mk update failed. Reusing %s.\n' "${GO_MK_OUTPUT}" >&2
     PROVISION_COMMAND="${cached_command}"
 }
 
 # A smoke test must download a fresh binary without replacing the working one.
 smoke_fetch() (
-    local staging tag
+    local staging=""
+    local tag=""
+
     if [[ "${_GO_MK_PROVISIONED:-}" == 1 ]]; then
         printf 'smoke-fetch requires network access. Disable offline mode.\n' >&2
         exit 1
     fi
+
     staging=$(mktemp -d "${MAKE_DIR}/.go-mk-smoke.XXXXXX")
     trap 'rm -rf "${staging}"' EXIT
     tag=$(latest_release)
     download_go_mk_release "${tag}" "${staging}/go-mk" >/dev/null
 )
 
-mkdir -p "${MAKE_DIR}"
-if [[ "${1:-}" == smoke-fetch ]]; then
-    smoke_fetch
-    exit 0
-fi
-select_engine
-if use_source_archive; then
-    PROVISION_COMMAND=provision
-fi
-if [[ "${_GO_MK_DIRECT:-}" == 1 && "${PROVISION_COMMAND}" == provision ]]; then
-    printf '%s\n' legacy
-    exit 0
-fi
-export GO_MK_API_REPO GO_MK_API_REF GO_MK_MODULES GO_MK_CODELOAD_BASE
-export GO_MK_RELEASE_BASE_URL GO_MK_DEV_DIR _GO_MK_PROVISIONED
-exec "${GO_MK_OUTPUT}" "${PROVISION_COMMAND}"
+main() {
+    mkdir -p "${MAKE_DIR}"
+
+    if [[ "${1:-}" == smoke-fetch ]]; then
+        smoke_fetch
+        return 0
+    fi
+
+    select_engine
+    if use_source_archive; then
+        PROVISION_COMMAND=provision
+    fi
+
+    if [[ "${_GO_MK_DIRECT:-}" == 1 && "${PROVISION_COMMAND}" == provision ]]; then
+        printf '%s\n' legacy
+        return 0
+    fi
+
+    export GO_MK_API_REPO GO_MK_API_REF GO_MK_MODULES GO_MK_CODELOAD_BASE
+    export GO_MK_RELEASE_BASE_URL GO_MK_DEV_DIR _GO_MK_PROVISIONED
+    exec "${GO_MK_OUTPUT}" "${PROVISION_COMMAND}"
+}
+
+main "$@"

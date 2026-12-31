@@ -386,6 +386,7 @@ $(__commands):
 	@"$(__GO_MK_ENGINE)" make "$@"
 
 # Check for duplicate recipes without running the project's commands.
+_GO_MK_VALIDATE_PARSE ?=
 __go_mk_pid := $(shell echo $$PPID)
 __go_mk_check := "$(__GO_MK_ENGINE)" validate-make
 __go_mk_check += --make-pid $(__go_mk_pid)
