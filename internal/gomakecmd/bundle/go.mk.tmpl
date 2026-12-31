@@ -181,19 +181,11 @@ endif
 # Tests and vulnerability checks
 
 export GO_MK_EXCLUDE_PACKAGES ?=
-export GO_TEST_TARGETS ?= ./...
-export GO_TEST_FLAGS ?=
-export GO_TEST_RUN_FLAGS ?=
-export GO_TEST_LDFLAGS ?=
-export GO_TEST_EXCLUDE_PACKAGES ?=
-export GO_VET_TARGETS ?= ./...
-export GO_VET_FLAGS ?=
-export GO_VET_RUN_FLAGS ?=
-export GO_VET_EXCLUDE_PACKAGES ?=
-export GOVULNCHECK_TARGETS ?= ./...
-export GOVULNCHECK_FLAGS ?=
-export GOVULNCHECK_RUN_FLAGS ?=
-export GOVULNCHECK_EXCLUDE_PACKAGES ?=
+[[range .TestAndScanCommands]]export [[.Prefix]]_TARGETS ?= [[.DefaultTargets]]
+export [[.Prefix]]_FLAGS ?=
+export [[.Prefix]]_RUN_FLAGS ?=
+export [[.Prefix]]_EXCLUDE_PACKAGES ?=
+[[end]]export GO_TEST_LDFLAGS ?=
 export GOVULNCHECK_INSTALL ?= golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # Mutation testing
@@ -255,11 +247,11 @@ export GOCYCLO_EXCLUDE_PATHS ?=
 # Unused code
 
 export DEADCODE_INSTALL ?= golang.org/x/tools/cmd/deadcode@latest
-export DEADCODE_TARGETS ?= ./...
-export DEADCODE_FLAGS ?=
-export DEADCODE_RUN_FLAGS ?=
-export DEADCODE_EXCLUDE_PACKAGES ?=
-export DEADCODE_BASELINE ?= .deadcode-baseline.txt
+[[range .DeadcodeCommands]]export [[.Prefix]]_TARGETS ?= [[.DefaultTargets]]
+export [[.Prefix]]_FLAGS ?=
+export [[.Prefix]]_RUN_FLAGS ?=
+export [[.Prefix]]_EXCLUDE_PACKAGES ?=
+[[end]]export DEADCODE_BASELINE ?= .deadcode-baseline.txt
 export DEADCODE_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 export DEADCODE_EXCLUDE_PATHS ?=
 
