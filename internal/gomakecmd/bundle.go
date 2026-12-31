@@ -127,7 +127,7 @@ func provisionBundle(cfg provisionConfig) error {
 	}
 
 	// A direct include must keep the file that starts the next upgrade.
-	if os.Getenv("_GO_MK_DIRECT") == "1" {
+	if os.Getenv(bootstrapDirectModeEnv) == "1" {
 		if err := publishBundleFile("direct.mk", makeRules, cfg.provisioned); err != nil {
 			return err
 		}
