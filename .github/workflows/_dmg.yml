@@ -1,0 +1,70 @@
+name: macOS disk images
+on:
+  workflow_call:
+    inputs:
+      layout:
+        description: JSON image name, binary mappings and optional symbolic links.
+        type: string
+        required: true
+      platforms:
+        description: Space-separated release platforms from the tag job.
+        type: string
+        required: true
+    secrets:
+      APPLE_DEVELOPER_ID_P12_BASE64:
+        required: true
+      APPLE_DEVELOPER_ID_P12_PASSWORD:
+        required: true
+      APPLE_NOTARY_KEY_BASE64:
+        required: true
+      APPLE_NOTARY_KEY_ID:
+        required: true
+      APPLE_NOTARY_ISSUER_ID:
+        required: true
+
+jobs:
+  dmg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: images/dmg/compose.yaml
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: agoodkind/go-makefile
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release*-darwin-*
+          path: archives
+          merge-multiple: true
+      - name: Build go-mk
+        run: make release-compile GO_MK_RELEASE_BINS=go-mk:./cmd/go-mk RELEASE_PLATFORMS=linux/amd64
+      - name: Build Linux packaging image
+        run: docker compose build dmg
+      - name: Sign, notarize and staple disk images
+        env:
+          RELEASE_DMG_LAYOUT: ${{ inputs.layout }}
+          RELEASE_PLATFORMS: ${{ inputs.platforms }}
+          APPLE_DEVELOPER_ID_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          APPLE_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: docker compose run --rm dmg
+      - uses: actions/attest@v4
+        with:
+          subject-path: output/dmg/*.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-images
+          path: output/dmg/*.dmg
+          if-no-files-found: error
