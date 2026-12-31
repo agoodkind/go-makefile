@@ -122,18 +122,16 @@ on:
         default: false
       concurrency_group:
         description: >-
-          Optional concurrency group name that queues runs sharing the same
-          group instead of running them in parallel (for example, PR stacks in
-          runner-heavy repositories). Leave empty to keep independent runs
-          parallel.
+          GitHub runs one workflow at a time per group and queues up to
+          100 pending runs by default. Leave the group empty to let runs
+          start independently.
         required: false
         type: string
         default: ""
       concurrency_cancel_in_progress:
         description: >-
-          Whether a newer run in concurrency_group cancels an active run.
-          Defaults to false so queued runs wait instead of cancelling earlier
-          pull requests in a stack.
+          Set this to true to cancel the active run in the group and keep
+          only the newest pending run.
         required: false
         type: boolean
         default: false
@@ -173,6 +171,7 @@ on:
 concurrency:
   group: ${{ inputs.concurrency_group != '' && inputs.concurrency_group || format('{0}-{1}-{2}-{3}', github.workflow, inputs.working_directory, github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ inputs.concurrency_group != '' && inputs.concurrency_cancel_in_progress }}
+  queue: ${{ inputs.concurrency_group != '' && !inputs.concurrency_cancel_in_progress && 'max' || 'single' }}
 
 env:
   GH_TOKEN: ${{ github.token }}
