@@ -26,6 +26,8 @@ const (
 	errDefaultContractMakefile sentinelError = "cannot find the default Makefile for recipe validation; " +
 		"pass its path with -f"
 	errConflictingMakeRecipe sentinelError = "a Makefile replaces a shared recipe"
+	errCallerOwnedRunFlags   sentinelError = "a Makefile assigns a caller-owned run-flags variable"
+	errGitHubActionsBranch   sentinelError = "a Makefile branches on GITHUB_ACTIONS"
 )
 
 //go:embed makecontract-stop.mk
@@ -67,6 +69,7 @@ type makeReplayArguments struct {
 	arguments []string
 	remaining []string
 	hasFile   bool
+	files     []string
 }
 
 type makeDefaultFile string
@@ -102,6 +105,22 @@ var makeLongArgumentOptions = []makeLongArgumentOption{
 var makeRecipeWarning = regexp.MustCompile(
 	"(?m)^(.+):([0-9]+): warning: (overriding|ignoring old) (?:commands|recipe) for target [`'](.+)'\\r?$",
 )
+
+var callerOwnedRunFlagsAssignment = regexp.MustCompile(
+	`^\s*(?:(?:export|override|private)\s+)*((?:GO_TEST|GO_VET|GOVULNCHECK|DEADCODE|GO_BUILD)_RUN_FLAGS)\s*(?:::=|:=|\?=|\+=|!=|=)`,
+)
+
+var githubActionsConditional = regexp.MustCompile(
+	`^\s*(?:else\s+)?(?:ifeq|ifneq|ifdef|ifndef)\b.*\bGITHUB_ACTIONS\b`,
+)
+
+var callerRunFlagsModuleReplacement = map[string]string{
+	"GO_TEST_RUN_FLAGS":     "GO_TEST_FLAGS",
+	"GO_VET_RUN_FLAGS":      "GO_VET_FLAGS",
+	"GOVULNCHECK_RUN_FLAGS": "GOVULNCHECK_FLAGS",
+	"DEADCODE_RUN_FLAGS":    "DEADCODE_FLAGS",
+	"GO_BUILD_RUN_FLAGS":    "GO_BUILD_EXTRA_FLAGS",
+}
 
 func runValidateMake(arguments []string) int {
 	options, err := parseMakeContractOptions(arguments)
@@ -196,6 +215,15 @@ func validateMakeContract(options makeContractOptions) error {
 		}
 	}
 
+	consumerFiles := replay.files
+	if len(consumerFiles) == 0 && defaultFile != "" {
+		consumerFiles = []string{string(defaultFile)}
+	}
+
+	if err := validateConsumerMakefiles(consumerFiles, options.shared); err != nil {
+		return err
+	}
+
 	replayArguments := finishMakeContractArguments(replay, defaultFile, stopPath)
 	command := exec.CommandContext(context.Background(), invocation.executable, replayArguments...)
 	command.Env = setEnvVar(invocation.environment, "LC_ALL", "C")
@@ -223,6 +251,7 @@ func makeContractArguments(arguments []string) (makeReplayArguments, error) {
 		arguments: make([]string, 0, len(arguments)+makeReplayExtraArgCount),
 		remaining: nil,
 		hasFile:   false,
+		files:     nil,
 	}
 	for index := 0; index < len(arguments); index++ {
 		argument := arguments[index]
@@ -247,6 +276,9 @@ func makeContractArguments(arguments []string) (makeReplayArguments, error) {
 		}
 
 		result.hasFile = result.hasFile || option.file
+		if option.file && option.value != "" {
+			result.files = append(result.files, option.value)
+		}
 		if option.directory {
 			if option.retained != "" {
 				result.arguments = append(result.arguments, option.retained)
@@ -474,4 +506,85 @@ func makeContractPath(path string) (string, error) {
 	}
 
 	return physical, nil
+}
+
+func validateConsumerMakefiles(consumerFiles []string, sharedPaths []string) error {
+	shared := make(map[string]bool, len(sharedPaths))
+	for _, path := range sharedPaths {
+		resolved, err := makeContractPath(path)
+		if err != nil {
+			return err
+		}
+
+		shared[resolved] = true
+	}
+
+	for _, path := range consumerFiles {
+		resolved, err := makeContractPath(path)
+		if err != nil {
+			return err
+		}
+
+		if shared[resolved] {
+			continue
+		}
+
+		if err := checkConsumerMakefileAssignments(path); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func checkConsumerMakefileAssignments(path string) error {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return recordOperationError("read consumer Makefile", err)
+	}
+
+	lines := strings.Split(strings.ReplaceAll(string(content), "\r\n", "\n"), "\n")
+	for index, line := range lines {
+		if strings.HasPrefix(line, "\t") {
+			continue
+		}
+
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+
+		if githubActionsConditional.MatchString(line) {
+			return commandError{
+				kind: errGitHubActionsBranch,
+				message: fmt.Sprintf(
+					"%s:%d branches on GITHUB_ACTIONS. Pass CI-only flags through workflow inputs or *_RUN_FLAGS instead",
+					path,
+					index+1,
+				),
+			}
+		}
+
+		match := callerOwnedRunFlagsAssignment.FindStringSubmatch(line)
+		if match == nil {
+			continue
+		}
+
+		variable := match[1]
+		moduleVar := callerRunFlagsModuleReplacement[variable]
+
+		return commandError{
+			kind: errCallerOwnedRunFlags,
+			message: fmt.Sprintf(
+				"%s:%d assigns caller-owned %s. Set static module flags in %s instead, and pass caller or CI flags in %s",
+				path,
+				index+1,
+				variable,
+				moduleVar,
+				variable,
+			),
+		}
+	}
+
+	return nil
 }

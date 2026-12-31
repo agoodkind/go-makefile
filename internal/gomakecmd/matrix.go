@@ -18,6 +18,11 @@ import (
 	"strings"
 )
 
+const (
+	platformsEnv        = "GO_MK_PLATFORMS"
+	defaultPlatformsEnv = "GO_MK_DEFAULT_PLATFORMS"
+)
+
 // platformTarget is one GOOS/GOARCH pair the gates and build run under.
 type platformTarget struct {
 	goos   string
@@ -44,7 +49,7 @@ var (
 // unset variable, or a malformed entry, yields no targets, which keeps the
 // host-platform behavior.
 func platformMatrix() []platformTarget {
-	entries := splitWords(os.Getenv("GO_MK_PLATFORMS"))
+	entries := splitWords(os.Getenv(platformsEnv))
 
 	targets := make([]platformTarget, 0, len(entries))
 	for _, entry := range entries {
@@ -92,7 +97,7 @@ func runAcrossPlatforms(
 func declaredPlatforms() []string {
 	declared := platformMatrix()
 	if len(declared) == 0 {
-		if fromMake := strings.Fields(os.Getenv("GO_MK_DEFAULT_PLATFORMS")); len(fromMake) > 0 {
+		if fromMake := strings.Fields(os.Getenv(defaultPlatformsEnv)); len(fromMake) > 0 {
 			return fromMake
 		}
 

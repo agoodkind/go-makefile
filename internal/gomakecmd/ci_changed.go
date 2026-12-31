@@ -27,6 +27,16 @@ import (
 )
 
 const (
+	diffHeadEnv        = "GO_MK_DIFF_HEAD"
+	eventNameEnv       = "GO_MK_EVENT_NAME"
+	diffBaseEnv        = "GO_MK_DIFF_BASE"
+	diffBaseIsExactEnv = "GO_MK_DIFF_BASE_IS_EXACT"
+	refNameEnv         = "GO_MK_REF_NAME"
+	generateEnv        = "GO_MK_GENERATE"
+	generateInputsEnv  = "GO_MK_GENERATE_INPUTS"
+)
+
+const (
 	ciTrueValue                     = "true"
 	makefileName                    = "Makefile"
 	goModuleFilename                = "go.mod"
@@ -164,24 +174,24 @@ func runCIChanged() int {
 	prefixRaw, _ := loggedGitOutput("ci-changed git", "rev-parse", "--show-prefix")
 	prefix := filepath.ToSlash(prefixRaw)
 
-	head := strings.TrimSpace(os.Getenv("GO_MK_DIFF_HEAD"))
+	head := strings.TrimSpace(os.Getenv(diffHeadEnv))
 	if head == "" {
 		head = "HEAD"
 	}
 
 	config := ciChangedConfig{
-		eventName: strings.TrimSpace(os.Getenv("GO_MK_EVENT_NAME")),
-		base:      strings.TrimSpace(os.Getenv("GO_MK_DIFF_BASE")),
+		eventName: strings.TrimSpace(os.Getenv(eventNameEnv)),
+		base:      strings.TrimSpace(os.Getenv(diffBaseEnv)),
 		baseIsExact: strings.EqualFold(
-			strings.TrimSpace(os.Getenv("GO_MK_DIFF_BASE_IS_EXACT")),
+			strings.TrimSpace(os.Getenv(diffBaseIsExactEnv)),
 			ciTrueValue,
 		),
 		head:           head,
-		defaultBranch:  strings.TrimSpace(os.Getenv("GO_MK_DEFAULT_BRANCH")),
-		refName:        strings.TrimSpace(os.Getenv("GO_MK_REF_NAME")),
+		defaultBranch:  strings.TrimSpace(os.Getenv(lint.DefaultBranchEnv)),
+		refName:        strings.TrimSpace(os.Getenv(refNameEnv)),
 		workspaceUse:   os.Getenv(workspaceUseEnv),
-		generate:       strings.TrimSpace(os.Getenv("GO_MK_GENERATE")),
-		generateInputs: os.Getenv("GO_MK_GENERATE_INPUTS"),
+		generate:       strings.TrimSpace(os.Getenv(generateEnv)),
+		generateInputs: os.Getenv(generateInputsEnv),
 		outputPath:     outputPath,
 		prefix:         prefix,
 		baseInHistory:  func(base string) bool { return gitIsAncestor(base, head) },

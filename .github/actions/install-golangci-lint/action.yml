@@ -1,0 +1,14 @@
+# Install the pinned golangci-lint binary onto PATH for quality-gate jobs.
+name: Install golangci-lint
+description: Install the pinned golangci-lint binary onto PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Install golangci-lint binary
+      uses: golangci/golangci-lint-action@v9
+      with:
+        version: v2.16.0
+        install-mode: binary
+        install-only: true
+        skip-cache: true

@@ -9,6 +9,8 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+const releasePlatformsEnv = "RELEASE_PLATFORMS"
+
 //go:embed bundle/help.txt
 var makeHelp string
 
@@ -81,6 +83,7 @@ func runMakeTarget(args []string) int {
 		"release-tag":          runReleaseTag,
 		"release-compile":      runReleaseCompile,
 		"release-package":      runReleasePackage,
+		"release-dmg":          runReleaseDMG,
 		"release-publish":      runReleasePublish,
 		"release-verify":       runReleaseVerify,
 		"go-mk-release-assets": runReleaseAssets,
@@ -98,6 +101,7 @@ func loadTargetInputs() error {
 	for _, name := range []string{
 		"GO_BUILD_OUTPUT_FLAGS",
 		"GO_BUILD_FLAGS",
+		makeBuildRunFlagsEnv,
 		"GO_BUILD_TARGETS",
 		"GO_INSTALL_FLAGS",
 		"GO_INSTALL_TARGET",
@@ -137,7 +141,7 @@ func runOtherMakeTarget(target string) int {
 }
 
 func runMakePlatforms() int {
-	platforms := strings.TrimSpace(os.Getenv("RELEASE_PLATFORMS"))
+	platforms := strings.TrimSpace(os.Getenv(releasePlatformsEnv))
 	if platforms == "" {
 		platforms = strings.Join(declaredPlatforms(), " ")
 	}

@@ -11,13 +11,50 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"text/template"
 
 	gomakefile "goodkind.io/go-makefile"
 	"goodkind.io/go-makefile/internal/version"
 )
 
-//go:embed bundle/go.mk
-var makeRules []byte
+//go:embed bundle/go.mk.tmpl
+var makeRulesTemplate string
+
+type bundledGoCommandSpec struct {
+	Prefix         string
+	DefaultTargets string
+}
+
+type bundledGoMKData struct {
+	TestAndScanCommands []bundledGoCommandSpec
+	DeadcodeCommands    []bundledGoCommandSpec
+}
+
+var bundledGoMKSchema = bundledGoMKData{
+	TestAndScanCommands: []bundledGoCommandSpec{
+		{Prefix: "GO_TEST", DefaultTargets: allGoPackages},
+		{Prefix: "GO_VET", DefaultTargets: allGoPackages},
+		{Prefix: "GOVULNCHECK", DefaultTargets: allGoPackages},
+	},
+	DeadcodeCommands: []bundledGoCommandSpec{
+		{Prefix: "DEADCODE", DefaultTargets: allGoPackages},
+	},
+}
+
+func renderBundledGoMK() ([]byte, error) {
+	tmpl := template.New("bundle/go.mk.tmpl").Delims("[[", "]]").Option("missingkey=error")
+	tmpl, err := tmpl.Parse(makeRulesTemplate)
+	if err != nil {
+		return nil, recordOperationError("parse bundled go.mk template", err)
+	}
+
+	var rendered bytes.Buffer
+	if err := tmpl.Execute(&rendered, bundledGoMKSchema); err != nil {
+		return nil, recordOperationError("render bundled go.mk template", err)
+	}
+
+	return rendered.Bytes(), nil
+}
 
 const bundleLintConfig = "golangci.yml"
 
@@ -84,8 +121,13 @@ func provisionBundle(cfg provisionConfig) error {
 		}
 	}
 
+	makeRules, err := renderBundledGoMK()
+	if err != nil {
+		return err
+	}
+
 	// A direct include must keep the file that starts the next upgrade.
-	if os.Getenv("_GO_MK_DIRECT") == "1" {
+	if os.Getenv(bootstrapDirectModeEnv) == "1" {
 		if err := publishBundleFile("direct.mk", makeRules, cfg.provisioned); err != nil {
 			return err
 		}

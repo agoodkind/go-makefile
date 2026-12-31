@@ -182,3 +182,37 @@ func TestIsTruthy(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandedPackageTargetsExcludesPackages(t *testing.T) {
+	repo := t.TempDir()
+	goModPath := filepath.Join(repo, "go.mod")
+	pkgAPath := filepath.Join(repo, "pkg", "a", "a.go")
+	intPath := filepath.Join(repo, "internal", "test", "integration", "int.go")
+	subPath := filepath.Join(repo, "internal", "test", "integration", "sub", "sub.go")
+	genPath := filepath.Join(repo, "generated", "gen.go")
+	gomk.WriteFixtureFile(t, goModPath, "module example.com/excludetest\n\ngo 1.24\n")
+	gomk.WriteFixtureFile(t, pkgAPath, "package a\n")
+	gomk.WriteFixtureFile(t, intPath, "package integration\n")
+	gomk.WriteFixtureFile(t, subPath, "package sub\n")
+	gomk.WriteFixtureFile(t, genPath, "package generated\n")
+
+	t.Chdir(repo)
+	t.Setenv("GO_MK_EXCLUDE_PACKAGES", "./generated")
+	t.Setenv("GO_TEST_EXCLUDE_PACKAGES", "example.com/excludetest/internal/test/integration")
+
+	expand := gomk.TestExpandedPackageTargetsFor("GO_TEST_EXCLUDE_PACKAGES")
+	got, err := expand([]string{"./..."})
+	if err != nil {
+		t.Fatalf("expandedPackageTargetsFor failed: %v", err)
+	}
+
+	want := []string{"./pkg/a"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("expanded targets = %v, want %v", got, want)
+	}
+
+	t.Setenv("GO_TEST_EXCLUDE_PACKAGES", "./pkg/a ./internal/test/integration")
+	if _, emptyErr := expand([]string{"./..."}); emptyErr == nil {
+		t.Fatal("expected error when exclusions drop every package")
+	}
+}

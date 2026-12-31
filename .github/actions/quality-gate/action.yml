@@ -11,6 +11,21 @@ inputs:
   cgo-toolchain-id:
     description: Compiler identity from the job that saved the cgo dependency cache.
     default: ''
+  test-flags:
+    description: Extra runtime flags passed to go test via GO_TEST_RUN_FLAGS.
+    default: ''
+  vet-flags:
+    description: Extra runtime flags passed to go vet via GO_VET_RUN_FLAGS.
+    default: ''
+  govulncheck-flags:
+    description: Extra runtime flags passed to govulncheck via GOVULNCHECK_RUN_FLAGS.
+    default: ''
+  deadcode-flags:
+    description: Extra runtime flags passed to deadcode via DEADCODE_RUN_FLAGS.
+    default: ''
+  build-flags:
+    description: Extra runtime flags passed to go build via GO_BUILD_RUN_FLAGS.
+    default: ''
 
 runs:
   using: composite
@@ -55,6 +70,11 @@ runs:
       env:
         GATE: ${{ steps.manifest.outputs.quality_gate }}
         GO_MK_CI_REPORT_GOLANGCI_RUN: ${{ steps.manifest.outputs.lint_cache_key != '' }}
+        GO_TEST_RUN_FLAGS: ${{ inputs.test-flags || env.GO_TEST_RUN_FLAGS }}
+        GO_VET_RUN_FLAGS: ${{ inputs.vet-flags || env.GO_VET_RUN_FLAGS }}
+        GOVULNCHECK_RUN_FLAGS: ${{ inputs.govulncheck-flags || env.GOVULNCHECK_RUN_FLAGS }}
+        DEADCODE_RUN_FLAGS: ${{ inputs.deadcode-flags || env.DEADCODE_RUN_FLAGS }}
+        GO_BUILD_RUN_FLAGS: ${{ inputs.build-flags || env.GO_BUILD_RUN_FLAGS }}
       run: make -- "${GATE:?Use the same go-makefile revision for the action and Makefile}"
 
     - name: Verify the golangci-lint cache before saving

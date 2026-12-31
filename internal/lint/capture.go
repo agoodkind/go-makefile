@@ -32,6 +32,8 @@ const (
 	gocycloThresholdFlag = "-over"
 	// DefaultGocycloExcludePattern excludes test files from gocyclo findings.
 	DefaultGocycloExcludePattern = `_test\.go:`
+	deadcodeFlagsEnv             = "DEADCODE_FLAGS"
+	deadcodeRunFlagsEnv          = "DEADCODE_RUN_FLAGS"
 	deadcodeTargetsEnv           = "DEADCODE_TARGETS"
 	deadcodeDefaultTargets       = "./..."
 )
@@ -132,13 +134,28 @@ func CaptureDeadcodeFindings(
 		return err
 	}
 
+	moduleFlags, err := splitFlagWords(deadcodeFlagsEnv)
+	if err != nil {
+		return err
+	}
+
+	runFlags, err := splitFlagWords(deadcodeRunFlagsEnv)
+	if err != nil {
+		return err
+	}
+
 	spec := lintEnvDefault(DeadcodeInstallEnv, DefaultDeadcodeInstall)
 	deadcodePath, err := ManagedToolPath(spec, deadcodeCheck)
 	if err != nil {
 		return err
 	}
 
-	if _, err := captureCommand(deadcodePath, targets, rawPath); err != nil {
+	arguments := make([]string, 0, len(moduleFlags)+len(runFlags)+len(targets))
+	arguments = append(arguments, moduleFlags...)
+	arguments = append(arguments, runFlags...)
+	arguments = append(arguments, targets...)
+
+	if _, err := captureCommand(deadcodePath, arguments, rawPath); err != nil {
 		return err
 	}
 

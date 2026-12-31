@@ -58,6 +58,7 @@ __GO_MK_ENGINE := $(if $(strip $(GO_MK_BIN)),$(GO_MK_BIN),$(CURDIR)/$(GO_MK_DIR)
 
 export _GO_MK_ROOT := $(CURDIR)
 export _GO_MK_SELF := $(lastword $(MAKEFILE_LIST))
+export _GO_MK_NOTICES_FILE
 export GO_MK_DEV_DIR GO_MK_NOTICE_MAKEFILE GO_MK_BASE_URL GO_MK_API_REPO GO_MK_API_REF
 export GO_MK_BIN GO_MK_BUILD_REPO GO_MK_BUILD_PKG GO_MK_RELEASE_BASE_URL
 
@@ -154,6 +155,7 @@ endif
 
 GO_BUILD_OUTPUT ?= $(if $(strip $(CMD)),$(BINARY))
 GO_BUILD_FLAGS ?=
+GO_BUILD_RUN_FLAGS ?=
 GO_BUILD_OUTPUT_FLAGS ?= $(if $(strip $(GO_BUILD_OUTPUT)),-o "$(GO_BUILD_OUTPUT)")
 GO_BUILD_TARGETS ?= $(if $(strip $(CMD)),$(CMD),./...)
 GO_INSTALL_FLAGS ?= $(filter-out -o %,$(GO_BUILD_FLAGS))
@@ -165,6 +167,7 @@ __commands += deploy clean
 # Keep these inputs private when Make runs a project's prerequisites.
 build: export _GO_MK_INPUT_GO_BUILD_OUTPUT_FLAGS = $(GO_BUILD_OUTPUT_FLAGS)
 build: export _GO_MK_INPUT_GO_BUILD_FLAGS = $(GO_BUILD_FLAGS)
+build: export _GO_MK_INPUT_GO_BUILD_RUN_FLAGS = $(GO_BUILD_RUN_FLAGS)
 build: export _GO_MK_INPUT_GO_BUILD_TARGETS = $(GO_BUILD_TARGETS)
 deploy: export _GO_MK_INPUT_GO_INSTALL_FLAGS = $(GO_INSTALL_FLAGS)
 deploy: export _GO_MK_INPUT_GO_INSTALL_TARGET = $(GO_INSTALL_TARGET)
@@ -178,10 +181,12 @@ endif
 
 # Tests and vulnerability checks
 
-export GO_TEST_TARGETS ?= ./...
-export GO_TEST_LDFLAGS ?=
-export GO_VET_TARGETS ?= ./...
-export GOVULNCHECK_TARGETS ?= ./...
+export GO_MK_EXCLUDE_PACKAGES ?=
+[[range .TestAndScanCommands]]export [[.Prefix]]_TARGETS ?= [[.DefaultTargets]]
+export [[.Prefix]]_FLAGS ?=
+export [[.Prefix]]_RUN_FLAGS ?=
+export [[.Prefix]]_EXCLUDE_PACKAGES ?=
+[[end]]export GO_TEST_LDFLAGS ?=
 export GOVULNCHECK_INSTALL ?= golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # Mutation testing
@@ -220,6 +225,7 @@ export GOLANGCI_LINT_BASELINE ?= .golangci-lint-baseline.txt
 export GOLANGCI_LINT_BASELINE_RUNS ?= 3
 export GOLANGCI_LINT_DEFAULT_EXCLUDE_PATHS ?=
 export GOLANGCI_LINT_EXCLUDE_PATHS ?=
+export GOLANGCI_LINT_EXCLUDE_PACKAGES ?=
 export GOLANGCI_LINT_BASELINE_SCOPE_PATTERN ?=
 export GOLANGCI_FMT_FILES ?=
 
@@ -242,8 +248,11 @@ export GOCYCLO_EXCLUDE_PATHS ?=
 # Unused code
 
 export DEADCODE_INSTALL ?= golang.org/x/tools/cmd/deadcode@latest
-export DEADCODE_TARGETS ?= ./...
-export DEADCODE_BASELINE ?= .deadcode-baseline.txt
+[[range .DeadcodeCommands]]export [[.Prefix]]_TARGETS ?= [[.DefaultTargets]]
+export [[.Prefix]]_FLAGS ?=
+export [[.Prefix]]_RUN_FLAGS ?=
+export [[.Prefix]]_EXCLUDE_PACKAGES ?=
+[[end]]export DEADCODE_BASELINE ?= .deadcode-baseline.txt
 export DEADCODE_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 export DEADCODE_EXCLUDE_PATHS ?=
 
@@ -286,6 +295,7 @@ export STATICCHECK_EXTRA_TARGETS ?= ./...
 export STATICCHECK_EXTRA_BASELINE ?= .staticcheck-extra-baseline.txt
 export STATICCHECK_EXTRA_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 export STATICCHECK_EXTRA_EXCLUDE_PATHS ?=
+export STATICCHECK_EXTRA_EXCLUDE_PACKAGES ?=
 
 export STATICCHECK_EXTRA_BUILD_REPO
 
@@ -333,7 +343,7 @@ export GO_MK_DEFAULT_PLATFORMS
 # Releases
 
 ifdef __release_module
-__commands += release release-tag release-compile release-package release-publish release-verify go-mk-release-assets
+__commands += release release-tag release-compile release-package release-dmg release-publish release-verify go-mk-release-assets
 
 include $(GO_MK_DIR)/go-release.mk
 endif
@@ -377,6 +387,7 @@ $(__commands):
 	@"$(__GO_MK_ENGINE)" make "$@"
 
 # Check for duplicate recipes without running the project's commands.
+_GO_MK_VALIDATE_PARSE ?=
 __go_mk_pid := $(shell echo $$PPID)
 __go_mk_check := "$(__GO_MK_ENGINE)" validate-make
 __go_mk_check += --make-pid $(__go_mk_pid)

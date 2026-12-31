@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 )
 
+const noticeMakefileEnv = "GO_MK_NOTICE_MAKEFILE"
+
 func stageTools(source, destination string) error {
 	slog.Info(
 		"notice stage tools",
@@ -91,7 +93,7 @@ func prepareSource(ctx context.Context) error {
 	}
 
 	arguments := []string{"--no-print-directory"}
-	if makefile := os.Getenv("GO_MK_NOTICE_MAKEFILE"); makefile != "" {
+	if makefile := os.Getenv(noticeMakefileEnv); makefile != "" {
 		makefile, err = preparationMakefile(makefile)
 		if err != nil {
 			return err

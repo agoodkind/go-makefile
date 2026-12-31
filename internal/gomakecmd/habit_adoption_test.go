@@ -49,7 +49,7 @@ func TestStaticcheckExtraBaselinesOlderTestFindingsOnce(t *testing.T) {
 		t,
 		consumerDir,
 		appliedNoticeFile,
-	); applied != "1\n2\n3\n14\n15\n16\n18\n19\n22\n24\n" {
+	); applied != "1\n2\n3\n14\n15\n16\n18\n19\n22\n24\n25\n" {
 		t.Fatalf("applied notices = %q, want all notices", applied)
 	}
 
@@ -102,6 +102,43 @@ func TestStaticcheckExtraDoesNotBaselineAConsumerNewerThanTheNotice(t *testing.T
 	}
 }
 
+func TestEnvKeyNoticePreservesOnlyExistingFindings(t *testing.T) {
+	t.Parallel()
+	const adopted = "2026-12-25T00:00:00Z"
+	const source = "package widget\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }\n"
+	consumerDir := newConsumerRepository(t, adopted)
+	writeConsumerFile(t, consumerDir, "widget/mode.go", source)
+	runConsumerGit(t, consumerDir, adopted, "add", "widget/mode.go")
+	runConsumerGit(t, consumerDir, adopted, "commit", "-m", "Read the application mode")
+	args := []string{
+		"staticcheck-extra",
+		"STATICCHECK_EXTRA_FLAGS=-env_key_constants",
+		"STATICCHECK_EXTRA_TEST_FLAGS=",
+	}
+	output, err := runConsumerMake(consumerDir, args...)
+	if err != nil {
+		t.Fatalf("existing environment key: %v\n%s", err, output)
+	}
+
+	if baseline := readConsumerFile(t, consumerDir, baselineFileName); !strings.Contains(
+		baseline,
+		"APP_MODE",
+	) {
+		t.Fatalf("missing original finding: %s", baseline)
+	}
+
+	writeConsumerFile(
+		t,
+		consumerDir,
+		"widget/mode.go",
+		source+"\nfunc level() string { return os.Getenv(\"APP_LEVEL\") }\n",
+	)
+	output, err = runConsumerMake(consumerDir, args...)
+	if err == nil || !strings.Contains(output, "APP_LEVEL") {
+		t.Fatalf("expected a new environment key violation: %s", output)
+	}
+}
+
 func newConsumerRepository(t *testing.T, commitDate string) string {
 	t.Helper()
 
@@ -109,11 +146,13 @@ func newConsumerRepository(t *testing.T, commitDate string) string {
 
 	consumerDir := t.TempDir()
 
+	bundledGoMK := writeBundledGoMKFixture(t, consumerDir)
 	files := map[string]string{
 		"go.mod":                "module example.com/consumer\n\ngo 1.26\n",
 		"widget/widget.go":      "package widget\n\nfunc Double(value int) int {\n\treturn value * 2\n}\n",
 		"widget/widget_test.go": "package widget\n\nimport \"testing\"\n\nfunc TestDouble(t *testing.T) {\n\tif Double(2) != 4 {\n\t\tt.Fatal(\"Double(2) != 4\")\n\t}\n}\n",
 		".make/golangci.yml":    "version: \"2\"\n",
+		".make/notices.txt":     gomk.ReadFixtureFile(t, filepath.Join(repoRoot, "notices.txt")),
 		".gitignore":            ".make/\n",
 		appliedNoticeFile:       "1\n",
 		"Makefile": "GO_MK_DEV_DIR := " + repoRoot + "\n" +
@@ -122,7 +161,7 @@ func newConsumerRepository(t *testing.T, commitDate string) string {
 			"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
 			"STATICCHECK_EXTRA_BIN := " + builtTestAnalyzer(t, repoRoot) + "\n" +
 			"GOLANGCI_LINT := " + builtTestLinter(t) + "\n" +
-			"_GO_MK_PROVISIONED := 1\ninclude " + makeIncludePath(repoRoot, "go.mk") + "\n",
+			"_GO_MK_PROVISIONED := 1\ninclude " + bundledGoMK + "\n",
 	}
 	for name, content := range files {
 		writeConsumerFile(t, consumerDir, name, content)

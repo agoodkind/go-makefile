@@ -15,6 +15,11 @@ import (
 )
 
 const (
+	gpgPrivateKeyEnv = "GPG_PRIVATE_KEY"
+	gpgPassphraseEnv = "GPG_PASSPHRASE"
+)
+
+const (
 	gpgFingerprintHexLen = 40
 	gpgKeyIDHexLen       = 16
 	gpgColonFprField     = 9
@@ -57,7 +62,7 @@ func SignChecksumsGPG(
 ) (GPGSignature, error) {
 	var empty GPGSignature
 
-	privateKey := strings.TrimSpace(os.Getenv("GPG_PRIVATE_KEY"))
+	privateKey := strings.TrimSpace(os.Getenv(gpgPrivateKeyEnv))
 	if privateKey == "" {
 		if cfg.RequireGPGSign {
 			return empty, errGPGPrivateKeyMissing
@@ -68,7 +73,7 @@ func SignChecksumsGPG(
 		return empty, nil
 	}
 
-	passphrase := os.Getenv("GPG_PASSPHRASE")
+	passphrase := os.Getenv(gpgPassphraseEnv)
 
 	return signFileWithArmoredKey(ctx, checksumsPath, privateKey, passphrase)
 }

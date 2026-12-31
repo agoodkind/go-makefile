@@ -10,11 +10,9 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 )
 
-const repeatedEnvKeyCount = 2
-
-// EnvKeyConstantsAnalyzer checks repeated environment keys in a Go package.
+// EnvKeyConstantsAnalyzer checks environment variable names in Go packages.
 //
-// Each repeated key uses one named constant before the first function in its
+// Declare each fixed key as a package constant before the first function in its
 // declaring file. A package can also reuse a constant from a dependency.
 //
 // For example, a mode check can use the same key for reads and writes.
@@ -23,7 +21,7 @@ const repeatedEnvKeyCount = 2
 //	// Effect: os.Getenv(modeEnv) and os.Setenv(modeEnv, "debug") use APP_MODE.
 var EnvKeyConstantsAnalyzer = &analysis.Analyzer{
 	Name: "env_key_constants",
-	Doc:  "require one package constant above functions for each repeated environment key",
+	Doc:  "require one package constant above functions for each fixed environment key",
 	Run:  runEnvKeyConstants,
 }
 
@@ -127,11 +125,9 @@ func reportEnvKeyConstants(
 	uses []envKeyUse,
 	firstFunctions map[*token.File]token.Pos,
 ) {
-	counts := make(map[string]int)
 	preferred := make(map[string]*types.Const)
 
 	for _, use := range uses {
-		counts[use.key]++
 		if preferred[use.key] == nil && envKeyAtTop(pass, use.name, firstFunctions) {
 			preferred[use.key] = use.name
 		}
@@ -140,10 +136,6 @@ func reportEnvKeyConstants(
 	reported := make(map[*types.Const]bool)
 
 	for _, use := range uses {
-		if counts[use.key] < repeatedEnvKeyCount {
-			continue
-		}
-
 		target := preferred[use.key]
 		if target != nil {
 			if use.name != target {

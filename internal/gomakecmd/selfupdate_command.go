@@ -17,6 +17,12 @@ import (
 )
 
 const (
+	selfupdateModeEnv = "GO_MK_SELFUPDATE_MODE"
+	githubTokenEnv    = "GITHUB_TOKEN"
+	ghTokenEnv        = "GH_TOKEN"
+)
+
+const (
 	errUnsupportedSelfUpdateService sentinelError = "cannot install an update service on this operating system"
 )
 
@@ -174,7 +180,7 @@ func runGoMkSelfUpdateScheduler(
 				return !envFalse("GO_MK_SELFUPDATE_ENABLED")
 			},
 			Mode: func() string {
-				mode := strings.TrimSpace(os.Getenv("GO_MK_SELFUPDATE_MODE"))
+				mode := strings.TrimSpace(os.Getenv(selfupdateModeEnv))
 				if mode == "" {
 					return selfupdate.ModeApply
 				}
@@ -402,12 +408,12 @@ func defaultedBuildInfo(value string, fallback string) string {
 }
 
 func selfUpdateAuthToken() string {
-	token := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+	token := strings.TrimSpace(os.Getenv(githubTokenEnv))
 	if token != "" {
 		return token
 	}
 
-	return strings.TrimSpace(os.Getenv("GH_TOKEN"))
+	return strings.TrimSpace(os.Getenv(ghTokenEnv))
 }
 
 func envFalse(name string) bool {

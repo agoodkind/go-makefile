@@ -221,3 +221,53 @@ func TestProvisionCreatesWorldReadableMakeFiles(t *testing.T) {
 		},
 	)
 }
+
+func TestRenderBundledGoMKExportsSchemaVariables(t *testing.T) {
+	t.Parallel()
+
+	rendered, err := gomk.TestRenderBundledGoMK()
+	if err != nil {
+		t.Fatalf("renderBundledGoMK failed: %v", err)
+	}
+
+	text := string(rendered)
+	for _, required := range []string{
+		"# go-mk release wrapper",
+		"export GO_TEST_TARGETS ?= ./...",
+		"export GO_TEST_FLAGS ?=",
+		"export GO_TEST_RUN_FLAGS ?=",
+		"export GO_VET_TARGETS ?= ./...",
+		"export GO_VET_FLAGS ?=",
+		"export GO_VET_RUN_FLAGS ?=",
+		"export GOVULNCHECK_TARGETS ?= ./...",
+		"export GOVULNCHECK_FLAGS ?=",
+		"export GOVULNCHECK_RUN_FLAGS ?=",
+		"export DEADCODE_TARGETS ?= ./...",
+		"export DEADCODE_FLAGS ?=",
+		"export DEADCODE_RUN_FLAGS ?=",
+	} {
+		if !strings.Contains(text, required) {
+			t.Fatalf("rendered bundle/go.mk missing %q", required)
+		}
+	}
+}
+
+func writeBundledGoMKFixture(t *testing.T, consumerDir string) string {
+	t.Helper()
+
+	rendered, err := gomk.TestRenderBundledGoMK()
+	if err != nil {
+		t.Fatalf("renderBundledGoMK: %v", err)
+	}
+
+	dest := filepath.Join(consumerDir, ".make", "go.mk")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(dest, rendered, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	return ".make/go.mk"
+}

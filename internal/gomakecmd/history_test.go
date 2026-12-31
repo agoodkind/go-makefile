@@ -169,10 +169,11 @@ func TestLegacyMakefileNoticePreservesEffectiveDate(t *testing.T) {
 					".make/notices.txt",
 					"2\tINTRODUCED=2026-10-05T00:00:00-07:00 GATE=staticcheck-extra PATTERN=_test\\.go:\tCheck existing tests\n",
 				)
+				bundledGoMK := writeBundledGoMKFixture(t, consumer)
 				output, gateErr := runConsumerMake(
 					consumer,
 					"-f",
-					filepath.Join(repository, "go.mk"),
+					bundledGoMK,
 					"GO_MK_DEV_DIR="+repository,
 					"GO_MK_BIN="+engine,
 					"GOLANGCI_LINT="+builtTestLinter(t),

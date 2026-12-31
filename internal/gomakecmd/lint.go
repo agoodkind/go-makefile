@@ -23,6 +23,8 @@ import (
 	"goodkind.io/go-makefile/internal/logsummary"
 )
 
+const dirEnv = "GO_MK_DIR"
+
 // goFindingPattern and goLocationPattern mirror GO_MK_GO_FINDING_PATTERN
 // and GO_MK_GO_LOCATION_PATTERN from scripts/go-mk-lint.sh. The first
 // matches a golangci-style "file:line:col: message" line or a trailing
@@ -53,7 +55,7 @@ func lintEnvDefault(name, fallback string) string {
 const makeDir = ".make"
 
 func activeMakeDir() string {
-	if dir := strings.TrimSpace(os.Getenv("GO_MK_DIR")); dir != "" {
+	if dir := strings.TrimSpace(os.Getenv(dirEnv)); dir != "" {
 		return filepath.Clean(dir)
 	}
 

@@ -35,8 +35,19 @@ import (
 	"strings"
 )
 
+const includeNestedWorktreesEnv = "GO_MK_LINT_INCLUDE_NESTED_WORKTREES"
+
 const (
-	errGoPackageLoad sentinelError = "cannot load a Go package"
+	errGoPackageLoad         sentinelError = "cannot load a Go package"
+	errEmptyExcludedPackages sentinelError = "package filtering excluded every Go package"
+
+	globalExcludePackagesEnv      = "GO_MK_EXCLUDE_PACKAGES"
+	goTestExcludePackagesEnv      = "GO_TEST_EXCLUDE_PACKAGES"
+	goVetExcludePackagesEnv       = "GO_VET_EXCLUDE_PACKAGES"
+	govulncheckExcludePackagesEnv = "GOVULNCHECK_EXCLUDE_PACKAGES"
+	deadcodeExcludePackagesEnv    = "DEADCODE_EXCLUDE_PACKAGES"
+	golangciExcludePackagesEnv    = "GOLANGCI_LINT_EXCLUDE_PACKAGES"
+	staticcheckExcludePackagesEnv = "STATICCHECK_EXTRA_EXCLUDE_PACKAGES"
 )
 
 // nestedWorktreeRoots walks from the current working directory and returns
@@ -48,7 +59,7 @@ const (
 // When GO_MK_LINT_INCLUDE_NESTED_WORKTREES=1 is set the function returns an
 // empty set, which makes the per-gate filter helpers a no-op.
 func nestedWorktreeRoots() (map[string]struct{}, error) {
-	if isTruthy(os.Getenv("GO_MK_LINT_INCLUDE_NESTED_WORKTREES")) {
+	if isTruthy(os.Getenv(includeNestedWorktreesEnv)) {
 		return map[string]struct{}{}, nil
 	}
 
@@ -164,35 +175,45 @@ func dropPathsUnderNestedWorktrees(paths []string, roots map[string]struct{}) []
 //
 // When there are no nested worktrees or no "./..." pattern, targets is
 // returned unchanged so the tool sees exactly what the user configured.
-func expandedPackageTargets(targets []string) ([]string, error) {
+func expandedPackageTargetsFor(excludeEnvKey string) func([]string) ([]string, error) {
+	return func(targets []string) ([]string, error) {
+		return expandedPackageTargetsWithExcludes(targets, excludeEnvKey)
+	}
+}
+
+func expandedPackageTargetsWithExcludes(
+	targets []string,
+	excludeEnvKey string,
+) ([]string, error) {
 	roots, err := nestedWorktreeRoots()
 	if err != nil {
 		return nil, err
 	}
 
-	if len(roots) == 0 {
+	excludes := configuredExcludedPackages(excludeEnvKey)
+	if len(roots) == 0 && len(excludes) == 0 {
 		return targets, nil
 	}
 
-	if !slices.Contains(targets, "./...") {
+	if len(excludes) == 0 && !slices.Contains(targets, "./...") {
 		return targets, nil
 	}
 
-	pkgs, err := listFilteredPackages(roots)
-	if err != nil {
-		return nil, err
-	}
-
-	result := make([]string, 0, len(targets)+len(pkgs))
-	expanded := false
+	result := make([]string, 0, len(targets))
 
 	for _, target := range targets {
-		if target == "./..." {
-			if !expanded {
-				result = append(result, pkgs...)
-				expanded = true
+		if strings.Contains(target, "...") {
+			pkgs, listErr := listFilteredPackages(target, roots, excludes)
+			if listErr != nil {
+				return nil, listErr
 			}
 
+			result = append(result, pkgs...)
+
+			continue
+		}
+
+		if targetExcludedByList(target, excludes) {
 			continue
 		}
 
@@ -200,20 +221,92 @@ func expandedPackageTargets(targets []string) ([]string, error) {
 	}
 
 	slices.Sort(result)
+	result = slices.Compact(result)
 
-	return slices.Compact(result), nil
+	if len(excludes) > 0 && len(result) == 0 {
+		return nil, commandError{
+			kind: errEmptyExcludedPackages,
+			message: fmt.Sprintf(
+				"package filtering selected zero packages; check %s and %s",
+				globalExcludePackagesEnv,
+				excludeEnvKey,
+			),
+		}
+	}
+
+	return result, nil
 }
 
-// listFilteredPackages runs `go list -f '{{.Dir}}\t{{.ImportPath}}' ./...`
-// and returns the "./"-prefixed relative directory of every package whose
-// directory is not under any of the given nested worktree roots. Relative
-// directory targets are used rather than import paths because golangci-lint
-// v2 stats each positional argument as a filesystem path relative to the
-// current working directory; an import path would resolve to a nonexistent
-// "<cwd>/<importpath>" and fail typechecking. go/packages-based tools
-// (staticcheck, deadcode) resolve the same relative patterns, so all three
-// gates accept this form.
-func listFilteredPackages(roots map[string]struct{}) ([]string, error) {
+func configuredExcludedPackages(excludeEnvKey string) []string {
+	var excludes []string
+
+	for _, raw := range strings.Fields(os.Getenv(globalExcludePackagesEnv)) {
+		excludes = append(excludes, normalizeExcludePattern(raw))
+	}
+
+	if excludeEnvKey != "" {
+		for _, raw := range strings.Fields(os.Getenv(excludeEnvKey)) {
+			excludes = append(excludes, normalizeExcludePattern(raw))
+		}
+	}
+
+	return excludes
+}
+
+func normalizeExcludePattern(pattern string) string {
+	trimmed := strings.TrimSpace(pattern)
+	trimmed = strings.TrimSuffix(trimmed, "/...")
+	trimmed = strings.TrimSuffix(trimmed, "/")
+
+	return trimmed
+}
+
+func packageMatchesExclusion(relTarget string, importPath string, excludes []string) bool {
+	relNoDot := strings.TrimPrefix(relTarget, "./")
+
+	for _, excluded := range excludes {
+		if excluded == "" {
+			continue
+		}
+
+		excludedNoDot := strings.TrimPrefix(excluded, "./")
+		if relTarget == excluded || strings.HasPrefix(relTarget, excluded+"/") {
+			return true
+		}
+
+		if relNoDot == excludedNoDot || strings.HasPrefix(relNoDot, excludedNoDot+"/") {
+			return true
+		}
+
+		if importPath != "" &&
+			(importPath == excluded || strings.HasPrefix(importPath, excluded+"/")) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func targetExcludedByList(target string, excludes []string) bool {
+	normalized := normalizeExcludePattern(target)
+	relTarget := normalized
+	firstSegment := strings.Split(relTarget, "/")[0]
+	if !strings.HasPrefix(relTarget, "./") && !strings.Contains(firstSegment, ".") {
+		relTarget = "./" + relTarget
+	}
+
+	return packageMatchesExclusion(relTarget, normalized, excludes)
+}
+
+// listFilteredPackages runs `go list -e -json <pattern>` and returns the
+// "./"-prefixed relative directory of every package outside nested worktree
+// roots and configured package exclusions. Relative directory targets are used
+// because golangci-lint v2 stats positional arguments as filesystem paths.
+func listFilteredPackages(
+	pattern string,
+	roots map[string]struct{},
+	excludes []string,
+) ([]string, error) {
 	slog.Info("lint list packages for nested worktree filter")
 	// -e keeps a package that cannot be loaded for the active GOOS/GOARCH in
 	// the output instead of failing the whole listing. Naming such a package
@@ -224,7 +317,7 @@ func listFilteredPackages(roots map[string]struct{}) ([]string, error) {
 	// every package absent from one target reported there, so drop exactly
 	// those and keep the expansion equivalent to the pattern it replaces.
 	ctx := context.Background()
-	out, err := exec.CommandContext(ctx, "go", goListSubcommand, "-e", "-json", "./...").Output()
+	out, err := exec.CommandContext(ctx, "go", goListSubcommand, "-e", "-json", pattern).Output()
 	if err != nil {
 		return nil, recordOperationError("list Go packages in the current worktree", err)
 	}
@@ -266,7 +359,8 @@ func listFilteredPackages(roots map[string]struct{}) ([]string, error) {
 		}
 
 		relTarget := "./" + filepath.ToSlash(rel)
-		if pathInAnyRoot(relTarget, roots) {
+		if pathInAnyRoot(relTarget, roots) ||
+			packageMatchesExclusion(relTarget, pkg.ImportPath, excludes) {
 			continue
 		}
 
@@ -281,6 +375,7 @@ func listFilteredPackages(roots map[string]struct{}) ([]string, error) {
 // listedPackage is the subset of `go list -json` the expansion reads.
 type listedPackage struct {
 	Dir            string              `json:"Dir"`
+	ImportPath     string              `json:"ImportPath"`
 	GoFiles        []string            `json:"GoFiles"`
 	CgoFiles       []string            `json:"CgoFiles"`
 	TestGoFiles    []string            `json:"TestGoFiles"`

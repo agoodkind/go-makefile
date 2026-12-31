@@ -15,6 +15,12 @@ import (
 )
 
 const (
+	rootEnv         = "GO_MK_ROOT"
+	buildPackageEnv = "GO_MK_BUILD_PKG"
+	buildRepoEnv    = "GO_MK_BUILD_REPO"
+)
+
+const (
 	errUnavailableEngine sentinelError = "cannot use the configured engine"
 )
 
@@ -79,7 +85,7 @@ func resolveEngineBinary() error {
 	}
 
 	outputPath := engineBinaryOutputPath()
-	repoPath := strings.TrimSpace(os.Getenv("GO_MK_BUILD_REPO"))
+	repoPath := strings.TrimSpace(os.Getenv(buildRepoEnv))
 	if repoPath == "" {
 		return installEngineRelease(outputPath)
 	}
@@ -114,7 +120,7 @@ func selectedEngineBinaryPath() string {
 func engineBinaryOutputPath() string {
 	root := strings.TrimSpace(os.Getenv(lint.ConsumerRootEnv))
 	if root == "" {
-		root = strings.TrimSpace(os.Getenv("GO_MK_ROOT"))
+		root = strings.TrimSpace(os.Getenv(rootEnv))
 	}
 
 	if root == "" {
@@ -125,7 +131,7 @@ func engineBinaryOutputPath() string {
 }
 
 func buildEngineFromRepo(repoPath string, outputPath string) error {
-	packagePath := strings.TrimSpace(os.Getenv("GO_MK_BUILD_PKG"))
+	packagePath := strings.TrimSpace(os.Getenv(buildPackageEnv))
 	if packagePath == "" {
 		packagePath = "./cmd/go-mk"
 	}

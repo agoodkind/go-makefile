@@ -9,6 +9,8 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+const staticcheckExtraTargetsEnv = "STATICCHECK_EXTRA_TARGETS"
+
 var errMissingAnalyzer = errors.New("notice requires an executable staticcheck-extra analyzer")
 
 // Capture saves observed diagnostics from one analyzer invocation.
@@ -59,7 +61,7 @@ func Capture[Mode ~int](
 		return write(findingsPath, nil)
 	}
 
-	targetText := os.Getenv("STATICCHECK_EXTRA_TARGETS")
+	targetText := os.Getenv(staticcheckExtraTargetsEnv)
 	if targetText == "" {
 		targetText = "./..."
 	}

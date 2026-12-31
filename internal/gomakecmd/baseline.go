@@ -9,6 +9,13 @@ import (
 	"goodkind.io/go-makefile/internal/notice/execution"
 )
 
+const (
+	baselineConfirmEnv      = "BASELINE_CONFIRM"
+	baselineTokenCommandEnv = "BASELINE_TOKEN_CMD"
+	baselineTokenEnv        = "BASELINE_TOKEN"
+	deadcodeExcludePathsEnv = "DEADCODE_EXCLUDE_PATHS"
+)
+
 // baselineMode is the named enum of baseline update modes, mirroring the shell
 // normalize_mode case arm. A named string type keeps the validation switch off
 // bare string literals, satisfying the bare-string-switch analyzer.
@@ -162,16 +169,16 @@ func flushBaseline(collector *baselineCollector) error {
 // confirm check passes, so a routine make run with BASELINE_CONFIRM unset never
 // invokes it.
 func baselineGatePasses() bool {
-	if !gate.ConfirmAccepted(os.Getenv("BASELINE_CONFIRM")) {
+	if !gate.ConfirmAccepted(os.Getenv(baselineConfirmEnv)) {
 		return false
 	}
 
-	expectedRaw, ok := gateTokenExpected(os.Getenv("BASELINE_TOKEN_CMD"))
+	expectedRaw, ok := gateTokenExpected(os.Getenv(baselineTokenCommandEnv))
 	if !ok {
 		return false
 	}
 
-	return gate.TokensMatch(expectedRaw, os.Getenv("BASELINE_TOKEN"))
+	return gate.TokensMatch(expectedRaw, os.Getenv(baselineTokenEnv))
 }
 
 // updateGolangciBaseline queues the complete set of golangci-lint findings.
@@ -347,7 +354,7 @@ func updateDeadcodeBaseline(collector *baselineCollector, mode string) int {
 	rawPath := makeDir + "/deadcode-baseline.raw.out"
 	excludePattern := lint.ExcludePattern(
 		lintEnvDefault("DEADCODE_DEFAULT_EXCLUDE_PATHS", `_test\.go:`),
-		os.Getenv("DEADCODE_EXCLUDE_PATHS"),
+		os.Getenv(deadcodeExcludePathsEnv),
 	)
 	if err := runCaptureDeadcode([]string{rawPath, findingsPath}); err != nil {
 		return statusFromError(err)
@@ -384,7 +391,7 @@ func updateStaticcheckBaseline(collector *baselineCollector, mode string) int {
 		os.Getenv(lint.StaticcheckScopePatternEnv),
 		staticcheckFlagsText(),
 	)
-	if os.Getenv("STATICCHECK_EXTRA_FLAGS") != "" && scopePattern == "" {
+	if os.Getenv(staticcheckFlagsEnv) != "" && scopePattern == "" {
 		switch baselineMode(mode) {
 		case modeSync, modePruneFixed, modeRemoveFixed:
 			writeStdout(

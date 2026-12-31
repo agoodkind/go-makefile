@@ -19,6 +19,17 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+const (
+	installBinsEnv        = "INSTALL_BINS"
+	codesignTimestampEnv  = "CODESIGN_TIMESTAMP"
+	goBuildExtraFlagsEnv  = "GO_BUILD_EXTRA_FLAGS"
+	bundleIDEnv           = "BUNDLE_ID"
+	installPreCommandEnv  = "GO_MK_INSTALL_PRE_CMD"
+	installPostCommandEnv = "GO_MK_INSTALL_POST_CMD"
+	xdgBinHomeEnv         = "XDG_BIN_HOME"
+	homeEnv               = "HOME"
+)
+
 // binSpec is one binary to build and install: its installed name, its main
 // package, and the directory it installs into.
 type binSpec struct {
@@ -153,20 +164,27 @@ func loadInstallConfig() (installConfig, error) {
 		distDir = "dist"
 	}
 
-	bins, err := parseInstallBins(os.Getenv("INSTALL_BINS"), binary, mainPkg, installDir)
+	bins, err := parseInstallBins(os.Getenv(installBinsEnv), binary, mainPkg, installDir)
 	if err != nil {
 		return installConfig{}, err
 	}
 
-	timestamp := strings.TrimSpace(os.Getenv("CODESIGN_TIMESTAMP"))
+	timestamp := strings.TrimSpace(os.Getenv(codesignTimestampEnv))
 	if timestamp == "" {
 		timestamp = "none"
 	}
 
-	extraFlags, err := shlex.Split(os.Getenv("GO_BUILD_EXTRA_FLAGS"))
+	extraFlags, err := shlex.Split(os.Getenv(goBuildExtraFlagsEnv))
 	if err != nil {
 		return installConfig{}, recordOperationError("parse GO_BUILD_EXTRA_FLAGS", err)
 	}
+
+	runFlags, err := shlex.Split(os.Getenv(makeBuildRunFlagsEnv))
+	if err != nil {
+		return installConfig{}, recordOperationError("parse GO_BUILD_RUN_FLAGS", err)
+	}
+
+	extraFlags = append(extraFlags, runFlags...)
 
 	return installConfig{
 		bins:                 bins,
@@ -175,11 +193,11 @@ func loadInstallConfig() (installConfig, error) {
 		ldflags:              strings.TrimSpace(os.Getenv(makeBuildLdflagsEnv)),
 		extraFlags:           extraFlags,
 		codesignIdentity:     strings.TrimSpace(os.Getenv(makeIdentityEnv)),
-		bundleID:             strings.TrimSpace(os.Getenv("BUNDLE_ID")),
+		bundleID:             strings.TrimSpace(os.Getenv(bundleIDEnv)),
 		codesignTimestamp:    timestamp,
 		codesignEntitlements: strings.TrimSpace(os.Getenv(makeEntitlementsEnv)),
-		installPreCommand:    strings.TrimSpace(os.Getenv("GO_MK_INSTALL_PRE_CMD")),
-		installPostCommand:   strings.TrimSpace(os.Getenv("GO_MK_INSTALL_POST_CMD")),
+		installPreCommand:    strings.TrimSpace(os.Getenv(installPreCommandEnv)),
+		installPostCommand:   strings.TrimSpace(os.Getenv(installPostCommandEnv)),
 	}, nil
 }
 
@@ -187,11 +205,11 @@ func loadInstallConfig() (installConfig, error) {
 // ~/.local/bin. The make layer normally exports INSTALL_DIR, so this is the
 // fallback for a direct invocation.
 func defaultInstallDir() string {
-	if xdg := strings.TrimSpace(os.Getenv("XDG_BIN_HOME")); xdg != "" {
+	if xdg := strings.TrimSpace(os.Getenv(xdgBinHomeEnv)); xdg != "" {
 		return xdg
 	}
 
-	return filepath.Join(os.Getenv("HOME"), ".local", "bin")
+	return filepath.Join(os.Getenv(homeEnv), ".local", "bin")
 }
 
 // parseInstallBins parses the INSTALL_BINS declaration into one binSpec per
@@ -312,7 +330,7 @@ func compileGOOS() string {
 		return activePlatform.goos
 	}
 
-	if goos := strings.TrimSpace(os.Getenv("GOOS")); goos != "" {
+	if goos := strings.TrimSpace(os.Getenv(lint.GoOSEnv)); goos != "" {
 		return goos
 	}
 

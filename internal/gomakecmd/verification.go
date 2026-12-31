@@ -40,11 +40,20 @@ func runBuildCheckRaw() int {
 
 // runVetStep runs go vet as a captured build-check step.
 func runVetStep() (report.StepResult, int) {
-	return vet.Step(expandedPackageTargets, lintEnv, markQualityViolation)
+	return vet.Step(
+		expandedPackageTargetsFor(goVetExcludePackagesEnv),
+		lintEnv,
+		markQualityViolation,
+	)
 }
 
 func runVet() error {
-	err := vet.Print(expandedPackageTargets, lintEnv, markQualityViolation, writeStderr)
+	err := vet.Print(
+		expandedPackageTargetsFor(goVetExcludePackagesEnv),
+		lintEnv,
+		markQualityViolation,
+		writeStderr,
+	)
 
 	return recordOperationError("run Go vet", err)
 }
@@ -75,6 +84,7 @@ func runGovulncheckStep() report.StepResult {
 	return checkrun.ScanVulnerabilities(
 		checkrun.DefaultGovulncheckInstall,
 		lintEnvDefault,
+		expandedPackageTargetsFor(govulncheckExcludePackagesEnv),
 		installGovulncheck,
 		runGovulncheck,
 	)

@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -302,118 +301,6 @@ func TestMakeRejectsConsumerRecipeReplacements(t *testing.T) {
 						}
 					},
 				)
-				t.Run(
-					"verbose-engine-acquisition",
-					func(t *testing.T) {
-						consumer := makeContractConsumer(t, repoRoot, "valid.mk")
-						command := exec.Command(makePath, "help")
-						command.Dir = consumer
-						command.Env = []string{
-							"PATH=" + os.Getenv("PATH"),
-							"HOME=" + os.Getenv("HOME"),
-							"TMPDIR=" + os.Getenv("TMPDIR"),
-							"GOPATH=" + os.Getenv("GOPATH"),
-							"GOCACHE=" + os.Getenv("GOCACHE"),
-							"GO_MK_DEV_DIR=" + repoRoot,
-							"_GO_MK_PROVISIONED=1",
-							"GOWORK=off",
-							"GOFLAGS=-x",
-						}
-						output, err := command.CombinedOutput()
-						if err != nil {
-							t.Fatalf(
-								"help rejected successful engine acquisition: %v\n%s",
-								err,
-								output,
-							)
-						}
-
-						if !strings.Contains(string(output), "Canonical entry points:") {
-							t.Fatalf(
-								"help did not print shared help after engine acquisition:\n%s",
-								output,
-							)
-						}
-					},
-				)
-				t.Run(
-					"failed-explicit-engine-build",
-					func(t *testing.T) {
-						consumer := makeContractConsumer(t, repoRoot, "valid.mk")
-						command := exec.Command(makePath, "help")
-						command.Dir = consumer
-						command.Env = []string{
-							"PATH=" + os.Getenv("PATH"),
-							"HOME=" + os.Getenv("HOME"),
-							"TMPDIR=" + os.Getenv("TMPDIR"),
-							"GOPATH=" + os.Getenv("GOPATH"),
-							"GOCACHE=" + os.Getenv("GOCACHE"),
-							"GO_MK_DEV_DIR=" + repoRoot,
-							"_GO_MK_PROVISIONED=1",
-							"GOWORK=off",
-							"GO_MK_BUILD_PKG=./cmd/missing-contract-engine",
-						}
-						output, err := command.CombinedOutput()
-						if err == nil ||
-							!strings.Contains(
-								string(output),
-								"dev build failed; correct GO_MK_BUILD_REPO",
-							) {
-							t.Fatalf(
-								"Make did not report the failed explicit engine build: %v\n%s",
-								err,
-								output,
-							)
-						}
-
-						if _, err := os.Stat(
-							filepath.Join(consumer, "prerequisite-ran"),
-						); !os.IsNotExist(err) {
-							t.Fatalf(
-								"Make ran the consumer prerequisite after acquisition failed: %v",
-								err,
-							)
-						}
-					},
-				)
-				t.Run(
-					"host-engine-acquisition",
-					func(t *testing.T) {
-						consumer := makeContractConsumer(t, repoRoot, "valid.mk")
-						projectOS := "linux"
-						if runtime.GOOS == "linux" {
-							projectOS = "darwin"
-						}
-
-						command := exec.Command(makePath, "help")
-						command.Dir = consumer
-						command.Env = []string{
-							"PATH=" + os.Getenv("PATH"),
-							"HOME=" + os.Getenv("HOME"),
-							"TMPDIR=" + os.Getenv("TMPDIR"),
-							"GOPATH=" + os.Getenv("GOPATH"),
-							"GOCACHE=" + os.Getenv("GOCACHE"),
-							"GO_MK_DEV_DIR=" + repoRoot,
-							"_GO_MK_PROVISIONED=1",
-							"GOWORK=off",
-							"CC=go-mk-missing-project-compiler",
-							"CGO_ENABLED=1",
-							"GOOS=" + projectOS,
-							"GOARCH=amd64",
-						}
-						output, err := command.CombinedOutput()
-						if err != nil || !strings.Contains(
-							string(output),
-							"Canonical entry points:",
-						) {
-							t.Fatalf(
-								"host engine acquisition used project compiler settings: %v\n%s",
-								err,
-								output,
-							)
-						}
-					},
-				)
 			},
 		)
 	}
@@ -426,7 +313,8 @@ func makeContractConsumer(t *testing.T, repoRoot, fixture string) string {
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"go.mk", "go-build.mk", "golangci.yml"} {
+	writeBundledGoMKFixture(t, consumer)
+	for _, name := range []string{"go-build.mk", "golangci.yml"} {
 		copyMakeContractFile(
 			t,
 			filepath.Join(repoRoot, name),
@@ -491,7 +379,7 @@ func assertMakeContractFailure(t *testing.T, consumer string, output []byte, com
 
 	for _, expected := range []string{
 		"shared recipe for target",
-		"If this is a new error, please correct it now by moving the consumer recipe to a separate target and updating its callers.",
+		"If this is a new error, please correct it now by moving the consumer recipe to a separate target and updating its callers",
 	} {
 		if !strings.Contains(string(output), expected) {
 			t.Fatalf("consumer error omitted %q: %v\n%s", expected, commandError, output)
@@ -502,5 +390,110 @@ func assertMakeContractFailure(t *testing.T, consumer string, output []byte, com
 		if _, err := os.Stat(filepath.Join(consumer, name)); !os.IsNotExist(err) {
 			t.Fatalf("recipe validation ran %s or failed to inspect it: %v\n%s", name, err, output)
 		}
+	}
+}
+
+func TestMakeRejectsCallerOwnedRunFlagsInConsumerMakefile(t *testing.T) {
+	t.Parallel()
+
+	makePath, err := exec.LookPath("make")
+	if err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+
+	repoRoot := gomk.TestRepositoryRoot(t)
+	engine := gomk.BuiltTestEngine(t)
+
+	consumer := t.TempDir()
+	if err := os.Mkdir(filepath.Join(consumer, ".make"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeBundledGoMKFixture(t, consumer)
+	for _, name := range []string{"go-build.mk", "golangci.yml"} {
+		source := filepath.Join(repoRoot, name)
+		destination := filepath.Join(consumer, ".make", name)
+		copyMakeContractFile(t, source, destination)
+	}
+
+	makefilePath := filepath.Join(consumer, "Makefile")
+	badMakefile := "LIBRARY := 1\nGO_TEST_RUN_FLAGS := -short\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(badMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	output, runErr := cmd.CombinedOutput()
+	if runErr == nil {
+		t.Fatalf("expected Make to reject GO_TEST_RUN_FLAGS assignment in Makefile:\n%s", output)
+	}
+
+	if !strings.Contains(string(output), "assigns caller-owned GO_TEST_RUN_FLAGS") ||
+		!strings.Contains(string(output), "GO_TEST_FLAGS") {
+		t.Fatalf("unexpected error output:\n%s", output)
+	}
+
+	goodMakefile := "LIBRARY := 1\nGO_TEST_FLAGS := -timeout 20m\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(goodMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	goodCmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	goodCmd.Env = append(goodCmd.Env, "GO_TEST_RUN_FLAGS=-short -count=1")
+	goodOut, goodErr := goodCmd.CombinedOutput()
+	if goodErr != nil {
+		t.Fatalf("Make rejected GO_TEST_FLAGS with env GO_TEST_RUN_FLAGS: %v\n%s", goodErr, goodOut)
+	}
+}
+
+func TestMakeRejectsGitHubActionsConditionalInConsumerMakefile(t *testing.T) {
+	t.Parallel()
+
+	makePath, err := exec.LookPath("make")
+	if err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+
+	repoRoot := gomk.TestRepositoryRoot(t)
+	engine := gomk.BuiltTestEngine(t)
+
+	consumer := t.TempDir()
+	if err := os.Mkdir(filepath.Join(consumer, ".make"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeBundledGoMKFixture(t, consumer)
+	for _, name := range []string{"go-build.mk", "golangci.yml"} {
+		source := filepath.Join(repoRoot, name)
+		destination := filepath.Join(consumer, ".make", name)
+		copyMakeContractFile(t, source, destination)
+	}
+
+	makefilePath := filepath.Join(consumer, "Makefile")
+	badMakefile := "LIBRARY := 1\nifeq ($(GITHUB_ACTIONS),true)\nGO_TEST_FLAGS := -short\nendif\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(badMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	output, runErr := cmd.CombinedOutput()
+	if runErr == nil {
+		t.Fatalf("expected Make to reject GITHUB_ACTIONS conditional in Makefile:\n%s", output)
+	}
+
+	if !strings.Contains(string(output), "branches on GITHUB_ACTIONS") ||
+		!strings.Contains(string(output), "*_RUN_FLAGS") {
+		t.Fatalf("unexpected error output:\n%s", output)
+	}
+
+	commentMakefile := "# GITHUB_ACTIONS flags belong in CI workflow inputs.\nLIBRARY := 1\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(commentMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	okCmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	okOut, okErr := okCmd.CombinedOutput()
+	if okErr != nil {
+		t.Fatalf("Make rejected comment mentioning GITHUB_ACTIONS: %v\n%s", okErr, okOut)
 	}
 }

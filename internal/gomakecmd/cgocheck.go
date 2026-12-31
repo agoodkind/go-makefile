@@ -20,6 +20,8 @@ import (
 	"goodkind.io/go-makefile/internal/report"
 )
 
+const optionalCgoEnv = "GO_MK_CGO_OPTIONAL"
+
 const (
 	goListSubcommand   = "list"
 	cgoPackageCapacity = 64
@@ -44,7 +46,7 @@ func cgoDisabled() bool {
 func cgoOptionalAllowlist() map[string]bool {
 	allow := map[string]bool{}
 
-	for importPath := range strings.FieldsSeq(os.Getenv("GO_MK_CGO_OPTIONAL")) {
+	for importPath := range strings.FieldsSeq(os.Getenv(optionalCgoEnv)) {
 		allow[importPath] = true
 	}
 

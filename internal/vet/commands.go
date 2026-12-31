@@ -12,6 +12,15 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/google/shlex"
+)
+
+const goVetTargetsEnv = "GO_VET_TARGETS"
+
+const (
+	goVetFlagsEnv    = "GO_VET_FLAGS"
+	goVetRunFlagsEnv = "GO_VET_RUN_FLAGS"
 )
 
 // Commands selects production files for each Go vet command.
@@ -26,9 +35,19 @@ func Commands(
 	expand func([]string) ([]string, error),
 	environment func() []string,
 ) ([][]string, error) {
-	targets := os.Getenv("GO_VET_TARGETS")
+	targets := os.Getenv(goVetTargetsEnv)
 	if targets == "" {
 		targets = "./..."
+	}
+
+	moduleFlags, err := splitVetFlags(goVetFlagsEnv)
+	if err != nil {
+		return nil, err
+	}
+
+	runFlags, err := splitVetFlags(goVetRunFlagsEnv)
+	if err != nil {
+		return nil, err
 	}
 
 	packages, err := expand(strings.Fields(targets))
@@ -71,6 +90,8 @@ func Commands(
 		}
 
 		arguments := []string{checkName, "-json"}
+		arguments = append(arguments, moduleFlags...)
+		arguments = append(arguments, runFlags...)
 
 		for _, file := range files {
 			arguments = append(arguments, filepath.Join(pkg.Dir, file))
@@ -80,4 +101,20 @@ func Commands(
 	}
 
 	return commands, nil
+}
+
+func splitVetFlags(envKey string) ([]string, error) {
+	raw := strings.TrimSpace(os.Getenv(envKey))
+	if raw == "" {
+		return nil, nil
+	}
+
+	words, err := shlex.Split(raw)
+	if err != nil {
+		slog.Error("parse vet flags failed", slog.String("env", envKey), slog.Any("err", err))
+
+		return nil, fmt.Errorf("parse %s: %w", envKey, err)
+	}
+
+	return words, nil
 }

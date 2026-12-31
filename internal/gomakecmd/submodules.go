@@ -20,6 +20,8 @@ import (
 	"strings"
 )
 
+const generateOutputsEnv = "GO_MK_GENERATE_OUTPUTS"
+
 // prepareSubmodulesForOutputs initializes, top-down, the submodules that
 // each output path descends through. It interleaves discovery and init: a
 // nested .gitmodules is only readable after its parent submodule is checked
@@ -180,7 +182,7 @@ func gitInitSubmodule(parent, submodulePath string) error {
 // restore lands its files in initialized working trees. It is a no-op when
 // no outputs are declared or none descend into a submodule.
 func runPrepareGeneratedSubmodules() error {
-	outputs := strings.Fields(os.Getenv("GO_MK_GENERATE_OUTPUTS"))
+	outputs := strings.Fields(os.Getenv(generateOutputsEnv))
 	if len(outputs) == 0 {
 		return nil
 	}

@@ -49,6 +49,7 @@ const (
 	cgoCacheStampFile     = ".go-mk-cgo-cache-key"
 	crossCompilerEnvExtra = 2
 
+	appleEnvPrefix      = "APPLE_"
 	githubWorkspaceEnv  = "GITHUB_WORKSPACE"
 	gitMetadataEntry    = ".git"
 	releaseDetectPrefix = "releases="
@@ -90,6 +91,30 @@ func runReleaseCompile() int {
 
 func runReleasePackage() int {
 	return runReleaseStage("package")
+}
+
+func runReleaseDMG() int {
+	return statusFromError(release.DiskImages(context.Background(), runDiskTool))
+}
+
+func runDiskTool(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stderr = os.Stderr
+	cmd.Env = slices.DeleteFunc(
+		os.Environ(),
+		func(value string) bool {
+			return strings.HasPrefix(value, appleEnvPrefix)
+		},
+	)
+
+	slog.InfoContext(ctx, "run disk image tool", "tool", name, "operation", args[0])
+
+	data, err := cmd.Output()
+	if err != nil {
+		return nil, recordOperationError(name+" "+args[0], err)
+	}
+
+	return data, nil
 }
 
 func runReleasePublish() int {

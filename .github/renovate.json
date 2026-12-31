@@ -1,13 +1,16 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "enabledManagers": [
-    "custom.regex"
+    "custom.regex",
+    "dockerfile"
   ],
   "includePaths": [
     "internal/lint/tools.json",
     "go.mk",
     "internal/checkrun/vulnerability.go",
-    ".github/workflows/_ci.yml"
+    ".github/workflows/_ci.yml",
+    ".github/actions/install-golangci-lint/action.yml",
+    "images/dmg/Dockerfile"
   ],
   "dependencyDashboard": {
     "enabled": false
@@ -46,6 +49,41 @@
       ],
       "depNameTemplate": "github.com/golangci/golangci-lint/v2",
       "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".github/actions/install-golangci-lint/action.yml"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)        version: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "github.com/golangci/golangci-lint/v2",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "images/dmg/Dockerfile"
+      ],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>JuliaBinaryWrappers/libdmg_hfsplus_jll\\.jl)/releases/download/libdmg_hfsplus-v(?<currentValue>\\d+\\.\\d+\\.\\d+\\+\\d+)/libdmg_hfsplus\\.v[\\d.]+\\.x86_64-linux-gnu\\.tar\\.gz"
+      ],
+      "datasourceTemplate": "custom.libdmg",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+(?<build>\\d+)$",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/libdmg_hfsplus-v{{{newValue}}}/libdmg_hfsplus.v{{{replace '[+].*$' '' newValue}}}.x86_64-linux-gnu.tar.gz"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "images/dmg/Dockerfile"
+      ],
+      "matchStrings": [
+        "ADD --checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>indygreg/apple-platform-rs)/releases/download/apple-codesign/(?<currentValue>\\d+\\.\\d+\\.\\d+)/apple-codesign-[\\d.]+-x86_64-unknown-linux-musl\\.tar\\.gz"
+      ],
+      "datasourceTemplate": "custom.rcodesign",
+      "versioningTemplate": "semver",
+      "autoReplaceStringTemplate": "ADD --checksum=sha256:{{{newDigest}}} https://github.com/{{{depName}}}/releases/download/apple-codesign/{{{newValue}}}/apple-codesign-{{{newValue}}}-x86_64-unknown-linux-musl.tar.gz"
     }
   ],
   "packageRules": [
@@ -53,7 +91,26 @@
       "matchManagers": [
         "custom.regex"
       ],
-      "groupName": "lint tools"
+      "groupName": "lint tools",
+      "matchDatasources": [
+        "go"
+      ]
     }
-  ]
+  ],
+  "customDatasources": {
+    "libdmg": {
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/{{{packageName}}}/main/Artifacts.toml",
+      "format": "toml",
+      "transformTemplates": [
+        "{\"releases\": [libdmg_hfsplus[arch='x86_64' and os='linux' and libc='glibc'].download.{'version': $substringBefore($substringAfter(url, 'libdmg_hfsplus-v'), '/'), 'digest': sha256}]}"
+      ]
+    },
+    "rcodesign": {
+      "defaultRegistryUrlTemplate": "https://github.com/{{{packageName}}}/releases/latest/download/SHA256SUMS",
+      "format": "plain",
+      "transformTemplates": [
+        "{\"releases\": [releases.version.$match(/^([a-f0-9]{64})\\s+apple-codesign-(\\d+\\.\\d+\\.\\d+)-x86_64-unknown-linux-musl\\.tar\\.gz$/).{'version': groups[1], 'digest': groups[0]}]}"
+      ]
+    }
+  }
 }

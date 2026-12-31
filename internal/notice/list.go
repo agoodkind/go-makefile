@@ -13,6 +13,8 @@ import (
 	"strings"
 )
 
+const compilerOverrideEnv = "GO_MK_CC"
+
 const goListFileTemplate = `{{$dir := .Dir}}` +
 	`{{range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}` +
 	`{{range .CgoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}` +
@@ -48,7 +50,7 @@ func Files(
 	)
 	command.Env = append(slices.Clone(environment), "GOOS="+goos, "GOARCH="+goarch)
 	if (goos != runtime.GOOS || goarch != runtime.GOARCH) &&
-		strings.TrimSpace(os.Getenv("GO_MK_CC")) == "" {
+		strings.TrimSpace(os.Getenv(compilerOverrideEnv)) == "" {
 		command.Env = append(command.Env, "CGO_ENABLED=0")
 	}
 

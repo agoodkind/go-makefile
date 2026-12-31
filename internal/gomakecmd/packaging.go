@@ -21,6 +21,14 @@ import (
 )
 
 const (
+	goInstallFlagsEnv     = "GO_INSTALL_FLAGS"
+	goBuildOutputFlagsEnv = "GO_BUILD_OUTPUT_FLAGS"
+	goBuildOutputEnv      = "GO_BUILD_OUTPUT"
+	goBuildFlagsEnv       = "GO_BUILD_FLAGS"
+	selectedModulesEnv    = "_GO_MK_MODULES"
+)
+
+const (
 	darwinOS          = "darwin"
 	allGoPackages     = "./..."
 	goBuildSubcommand = "build"
@@ -29,6 +37,7 @@ const (
 	makeInstallDirEnv     = "INSTALL_DIR"
 	makeDistDirEnv        = "DIST_DIR"
 	makeBuildTagsEnv      = "GO_BUILD_TAGS"
+	makeBuildRunFlagsEnv  = "GO_BUILD_RUN_FLAGS"
 	makeBuildLdflagsEnv   = "GO_BUILD_LDFLAGS"
 	makeIdentityEnv       = "CODESIGN_IDENTITY"
 	makeEntitlementsEnv   = "CODESIGN_ENTITLEMENTS"
@@ -54,7 +63,7 @@ const (
 )
 
 func usesBuildModule() bool {
-	modules, supplied := os.LookupEnv("_GO_MK_MODULES")
+	modules, supplied := os.LookupEnv(selectedModulesEnv)
 	if supplied {
 		return slices.Contains(strings.Fields(modules), "go-build.mk")
 	}
@@ -178,7 +187,7 @@ func runStandaloneBuild(action buildAction) int {
 
 		writeStdout("deploy: installing " + target + "\n")
 
-		flags := os.Getenv("GO_INSTALL_FLAGS")
+		flags := os.Getenv(goInstallFlagsEnv)
 
 		return statusFromError(runStandaloneGo([]string{"install"}, flags, target))
 	case buildClean:
@@ -200,9 +209,9 @@ func runStandaloneBuild(action buildAction) int {
 func standaloneBuild() error {
 	mainPkg := os.Getenv(lint.CommandEnv)
 	args := []string{goBuildSubcommand}
-	outputFlags, customOutput := os.LookupEnv("GO_BUILD_OUTPUT_FLAGS")
+	outputFlags, customOutput := os.LookupEnv(goBuildOutputFlagsEnv)
 	if !customOutput {
-		output, set := os.LookupEnv("GO_BUILD_OUTPUT")
+		output, set := os.LookupEnv(goBuildOutputEnv)
 		if !set && mainPkg != "" {
 			output = os.Getenv(makeBinaryEnv)
 		}
@@ -219,7 +228,8 @@ func standaloneBuild() error {
 	return runStandaloneGo(
 		args,
 		outputFlags,
-		os.Getenv("GO_BUILD_FLAGS"),
+		os.Getenv(goBuildFlagsEnv),
+		os.Getenv(makeBuildRunFlagsEnv),
 		lintEnvDefault("GO_BUILD_TARGETS", mainPkg),
 	)
 }

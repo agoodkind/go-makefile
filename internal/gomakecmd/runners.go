@@ -35,7 +35,10 @@ const (
 // through moduleGoFiles, which applies the same filter to the resolved file
 // list.
 func golangciCommand(mode string) (string, []string, error) {
-	binary, arguments, err := lint.GolangciCommand(mode, expandedPackageTargets)
+	binary, arguments, err := lint.GolangciCommand(
+		mode,
+		expandedPackageTargetsFor(golangciExcludePackagesEnv),
+	)
 
 	return binary, arguments, recordOperationError("assemble GolangCI command", err)
 }
@@ -525,7 +528,7 @@ func captureDeadcodeFindings(rawPath, findingsPath string) error {
 		findingsPath,
 		goLocationPattern,
 		lintEnvDefault,
-		expandedPackageTargets,
+		expandedPackageTargetsFor(deadcodeExcludePackagesEnv),
 		captureCommand,
 		extractFindings,
 		writeFindingsFile,

@@ -6,6 +6,12 @@ import (
 	"runtime"
 )
 
+const (
+	xdgStateHomeEnv = "XDG_STATE_HOME"
+	xdgCacheHomeEnv = "XDG_CACHE_HOME"
+	homeEnv         = "HOME"
+)
+
 // DefaultStatePath returns the updater state file path.
 //
 // It places state for the requested binary under the XDG state directory.
@@ -28,7 +34,7 @@ func DefaultCacheDir(binary string) string {
 }
 
 func defaultStateBaseDir() string {
-	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
+	if base := os.Getenv(xdgStateHomeEnv); base != "" {
 		return base
 	}
 
@@ -36,7 +42,7 @@ func defaultStateBaseDir() string {
 }
 
 func defaultCacheBaseDir() string {
-	if base := os.Getenv("XDG_CACHE_HOME"); base != "" {
+	if base := os.Getenv(xdgCacheHomeEnv); base != "" {
 		return base
 	}
 
@@ -54,5 +60,5 @@ func userHomeDir() string {
 		return home
 	}
 
-	return os.Getenv("HOME")
+	return os.Getenv(homeEnv)
 }

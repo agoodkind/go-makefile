@@ -23,9 +23,9 @@
   {
     "tool": "staticcheck-extra",
     "id": "env_key_constants",
-    "summary": "Reuse one named constant for each repeated environment key in a Go package. Declare it above functions or use an existing constant from an imported package.",
-    "bad": "package example\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }\n\nfunc resetMode() error { return os.Unsetenv(\"APP_MODE\") }",
-    "good": "package example\n\nimport \"os\"\n\nconst modeEnv = \"APP_MODE\"\n\nfunc mode() string { return os.Getenv(modeEnv) }\n\nfunc resetMode() error { return os.Unsetenv(modeEnv) }"
+    "summary": "Declare each fixed environment variable name as a package constant above the first function, even for a single use. Reuse an existing constant when available.",
+    "bad": "package example\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }",
+    "good": "package example\n\nimport \"os\"\n\nconst modeEnv = \"APP_MODE\"\n\nfunc mode() string { return os.Getenv(modeEnv) }"
   },
   {
     "tool": "staticcheck-extra",

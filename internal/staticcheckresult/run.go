@@ -56,11 +56,8 @@ func RunGate(
 
 	excludePattern := exclude()
 	flags := lint.StaticcheckFlagsText()
-	scope := lint.StaticcheckScopePattern(
-		os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN"),
-		flags,
-	)
-	baselinePath := os.Getenv("STATICCHECK_EXTRA_BASELINE")
+	scope := lint.StaticcheckScopePattern(os.Getenv(lint.StaticcheckScopePatternEnv), flags)
+	baselinePath := os.Getenv(lint.StaticcheckBaselineEnv)
 	if baselinePath == "" {
 		baselinePath = ".staticcheck-extra-baseline.txt"
 	}

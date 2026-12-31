@@ -298,7 +298,7 @@ func captureStaticcheckFindings(rawPath, findingsPath string, mode captureMode) 
 		mode,
 		captureNotice,
 		staticcheckSelectedBin,
-		expandedPackageTargets,
+		expandedPackageTargetsFor(staticcheckExcludePackagesEnv),
 		captureCommand,
 		readFileLines,
 		writeFindingsFile,
