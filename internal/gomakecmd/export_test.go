@@ -30,6 +30,7 @@ var (
 	TestGitListSubmodules                = gitListSubmodules
 	TestGolangciCacheUsable              = golangciCacheUsable
 	TestIsTruthy                         = isTruthy
+	TestExpandedPackageTargetsFor        = expandedPackageTargetsFor
 	TestLoggedGitOutput                  = loggedGitOutput
 	TestNestedWorktreeRoots              = nestedWorktreeRoots
 	TestPathInAnyRoot                    = pathInAnyRoot

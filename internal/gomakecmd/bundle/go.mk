@@ -180,16 +180,20 @@ endif
 
 # Tests and vulnerability checks
 
+export GO_MK_EXCLUDE_PACKAGES ?=
 export GO_TEST_TARGETS ?= ./...
 export GO_TEST_FLAGS ?=
 export GO_TEST_RUN_FLAGS ?=
 export GO_TEST_LDFLAGS ?=
+export GO_TEST_EXCLUDE_PACKAGES ?=
 export GO_VET_TARGETS ?= ./...
 export GO_VET_FLAGS ?=
 export GO_VET_RUN_FLAGS ?=
+export GO_VET_EXCLUDE_PACKAGES ?=
 export GOVULNCHECK_TARGETS ?= ./...
 export GOVULNCHECK_FLAGS ?=
 export GOVULNCHECK_RUN_FLAGS ?=
+export GOVULNCHECK_EXCLUDE_PACKAGES ?=
 export GOVULNCHECK_INSTALL ?= golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # Mutation testing
@@ -228,6 +232,7 @@ export GOLANGCI_LINT_BASELINE ?= .golangci-lint-baseline.txt
 export GOLANGCI_LINT_BASELINE_RUNS ?= 3
 export GOLANGCI_LINT_DEFAULT_EXCLUDE_PATHS ?=
 export GOLANGCI_LINT_EXCLUDE_PATHS ?=
+export GOLANGCI_LINT_EXCLUDE_PACKAGES ?=
 export GOLANGCI_LINT_BASELINE_SCOPE_PATTERN ?=
 export GOLANGCI_FMT_FILES ?=
 
@@ -253,6 +258,7 @@ export DEADCODE_INSTALL ?= golang.org/x/tools/cmd/deadcode@latest
 export DEADCODE_TARGETS ?= ./...
 export DEADCODE_FLAGS ?=
 export DEADCODE_RUN_FLAGS ?=
+export DEADCODE_EXCLUDE_PACKAGES ?=
 export DEADCODE_BASELINE ?= .deadcode-baseline.txt
 export DEADCODE_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 export DEADCODE_EXCLUDE_PATHS ?=
@@ -296,6 +302,7 @@ export STATICCHECK_EXTRA_TARGETS ?= ./...
 export STATICCHECK_EXTRA_BASELINE ?= .staticcheck-extra-baseline.txt
 export STATICCHECK_EXTRA_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 export STATICCHECK_EXTRA_EXCLUDE_PATHS ?=
+export STATICCHECK_EXTRA_EXCLUDE_PACKAGES ?=
 
 export STATICCHECK_EXTRA_BUILD_REPO
 
