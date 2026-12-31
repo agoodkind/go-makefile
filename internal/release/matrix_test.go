@@ -1,13 +1,9 @@
-package gomakecmd_test
+package release
 
 import (
 	"encoding/json"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	gomk "goodkind.io/go-makefile/internal/gomakecmd"
 )
 
 func TestReleaseMatrix(t *testing.T) {
@@ -45,25 +41,7 @@ func TestReleaseMatrix(t *testing.T) {
 			func(t *testing.T) {
 				t.Parallel()
 
-				cmd := exec.CommandContext(
-					t.Context(),
-					"jq",
-					"-erf",
-					"platforms.jq",
-					"platforms.json",
-				)
-				cmd.Dir = filepath.Join(
-					gomk.TestRepositoryRoot(t),
-					".github",
-					"actions",
-					"release-matrix",
-				)
-				cmd.Env = []string{
-					"PLATFORMS=" + test.platforms,
-					"WORKING_DIRECTORY=" + test.directory,
-					"DARWIN_RUNNER=" + test.darwinRunner,
-				}
-				raw, err := cmd.Output()
+				raw, err := Matrix(test.platforms, test.directory, test.darwinRunner)
 				if test.want == nil {
 					if err == nil || len(raw) != 0 {
 						t.Fatalf("expected rejection without partial output, got %q", raw)
@@ -78,9 +56,8 @@ func TestReleaseMatrix(t *testing.T) {
 				var matrix struct {
 					Include []map[string]string
 				}
-				payload, ok := strings.CutPrefix(string(raw), "matrix=")
-				if !ok || json.Unmarshal(
-					[]byte(payload),
+				if json.Unmarshal(
+					[]byte(raw),
 					&matrix,
 				) != nil || len(matrix.Include) != len(test.want) {
 					t.Fatalf("invalid release matrix: %s", raw)
