@@ -31,6 +31,7 @@ var (
 	TestGolangciCacheUsable              = golangciCacheUsable
 	TestIsTruthy                         = isTruthy
 	TestExpandedPackageTargetsFor        = expandedPackageTargetsFor
+	TestRenderBundledGoMK                = renderBundledGoMK
 	TestLoggedGitOutput                  = loggedGitOutput
 	TestNestedWorktreeRoots              = nestedWorktreeRoots
 	TestPathInAnyRoot                    = pathInAnyRoot
