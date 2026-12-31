@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+const cgoEnabledEnv = "CGO_ENABLED"
+
 const (
 	unsupportedCgoPlatform = "darwin/amd64"
 	cgoUnsupportedWarning  = "go-mk: " + unsupportedCgoPlatform +
@@ -28,7 +30,7 @@ var (
 //
 //	fmt.Println("CGO_ENABLED=" + CGOEnabledValue()) // CGO_ENABLED=0
 func CGOEnabledValue() string {
-	if value := strings.TrimSpace(os.Getenv("CGO_ENABLED")); value != "" {
+	if value := strings.TrimSpace(os.Getenv(cgoEnabledEnv)); value != "" {
 		return value
 	}
 

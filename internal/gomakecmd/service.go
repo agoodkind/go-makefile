@@ -14,6 +14,12 @@ import (
 	"goodkind.io/go-makefile/selfupdate"
 )
 
+const (
+	installBinEnv   = "INSTALL_BIN"
+	launchdLabelEnv = "LAUNCHD_LABEL"
+	systemdUnitEnv  = "SYSTEMD_UNIT"
+)
+
 type serviceTarget string
 
 const (
@@ -60,7 +66,7 @@ func runMakeService(target string) int {
 
 func loadProjectService(home string) (projectService, error) {
 	binary := os.Getenv(makeBinaryEnv)
-	program := os.Getenv("INSTALL_BIN")
+	program := os.Getenv(installBinEnv)
 	if program == "" && binary != "" {
 		program = filepath.Join(lintEnvDefault(makeInstallDirEnv, defaultInstallDir()), binary)
 	}
@@ -73,7 +79,7 @@ func loadProjectService(home string) (projectService, error) {
 		filepath.Join(home, "Library", "Logs", binary+".log"),
 	)
 	if runtime.GOOS == darwinOS {
-		label := os.Getenv("LAUNCHD_LABEL")
+		label := os.Getenv(launchdLabelEnv)
 		if label == "" {
 			return service, errServiceLabel
 		}
@@ -92,7 +98,7 @@ func loadProjectService(home string) (projectService, error) {
 		return service, nil
 	}
 
-	unit := os.Getenv("SYSTEMD_UNIT")
+	unit := os.Getenv(systemdUnitEnv)
 	if unit == "" {
 		return service, errServiceUnit
 	}

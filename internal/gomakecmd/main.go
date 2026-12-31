@@ -22,6 +22,8 @@ import (
 	"goodkind.io/go-makefile/internal/logsummary"
 )
 
+const baselineOutputFormatEnv = "BASELINE_OUTPUT_FORMAT"
+
 const (
 	actionNormalize  findingsAction = "normalize"
 	actionKey        findingsAction = "key"
@@ -116,7 +118,7 @@ func runWriteBatch(args []string) error {
 // (which builds the manifest in process). Both honor the
 // BASELINE_OUTPUT_FORMAT=json override and print the same summary.
 func writeManifest(manifest baseline.Manifest, emitJSON bool) error {
-	if os.Getenv("BASELINE_OUTPUT_FORMAT") == "json" {
+	if os.Getenv(baselineOutputFormatEnv) == "json" {
 		emitJSON = true
 	}
 

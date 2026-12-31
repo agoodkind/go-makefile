@@ -15,6 +15,8 @@ import (
 	"goodkind.io/go-makefile/internal/report"
 )
 
+const optionalPlatformStubEnv = "GO_MK_PLATFORM_STUB_OPTIONAL"
+
 const (
 	minimumStubPlatforms   = 2
 	initialPackageCapacity = 64
@@ -161,7 +163,7 @@ type platformCgoPresence struct {
 func platformStubAllowlist() map[string]bool {
 	allow := map[string]bool{}
 
-	for importPath := range strings.FieldsSeq(os.Getenv("GO_MK_PLATFORM_STUB_OPTIONAL")) {
+	for importPath := range strings.FieldsSeq(os.Getenv(optionalPlatformStubEnv)) {
 		allow[importPath] = true
 	}
 

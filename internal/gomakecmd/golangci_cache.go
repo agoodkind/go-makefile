@@ -14,11 +14,20 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+const (
+	ciPrimaryCommandEnv    = "GO_MK_CI_PRIMARY_COMMAND"
+	ciPrimaryOutcomeEnv    = "GO_MK_CI_PRIMARY_OUTCOME"
+	ciGolangciRanEnv       = "GO_MK_CI_GOLANGCI_RAN"
+	ciLintCacheHitEnv      = "GO_MK_CI_LINT_CACHE_HIT"
+	ciLintCachePathsEnv    = "GO_MK_CI_LINT_CACHE_PATHS"
+	ciReportGolangciRunEnv = "GO_MK_CI_REPORT_GOLANGCI_RUN"
+)
+
 func runGolangciCacheSaveDecision() int {
-	primaryCommand := os.Getenv("GO_MK_CI_PRIMARY_COMMAND")
-	primaryOutcome := os.Getenv("GO_MK_CI_PRIMARY_OUTCOME")
-	golangciRan := os.Getenv("GO_MK_CI_GOLANGCI_RAN") == ciTrueValue
-	cacheHit := os.Getenv("GO_MK_CI_LINT_CACHE_HIT") == ciTrueValue
+	primaryCommand := os.Getenv(ciPrimaryCommandEnv)
+	primaryOutcome := os.Getenv(ciPrimaryOutcomeEnv)
+	golangciRan := os.Getenv(ciGolangciRanEnv) == ciTrueValue
+	cacheHit := os.Getenv(ciLintCacheHitEnv) == ciTrueValue
 
 	shouldVerify := primaryOutcome == "success" ||
 		(primaryCommand == "make build-check" && primaryOutcome == "failure" && golangciRan)
@@ -26,7 +35,7 @@ func runGolangciCacheSaveDecision() int {
 		return writeGolangciCacheSaveDecision(false)
 	}
 
-	directories, err := readGolangciCacheDirectories(os.Getenv("GO_MK_CI_LINT_CACHE_PATHS"))
+	directories, err := readGolangciCacheDirectories(os.Getenv(ciLintCachePathsEnv))
 	if err != nil {
 		writeStderr("go-mk-golangci-cache: " + err.Error() + "\n")
 
@@ -49,7 +58,7 @@ func runGolangciCacheSaveDecision() int {
 }
 
 func reportGolangciRunToCI() {
-	if os.Getenv("GO_MK_CI_REPORT_GOLANGCI_RUN") != ciTrueValue {
+	if os.Getenv(ciReportGolangciRunEnv) != ciTrueValue {
 		return
 	}
 

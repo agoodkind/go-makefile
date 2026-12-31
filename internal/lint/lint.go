@@ -24,6 +24,11 @@ import (
 	"strings"
 )
 
+const (
+	staticcheckExtraFlagsEnv     = "STATICCHECK_EXTRA_FLAGS"
+	staticcheckExtraTestFlagsEnv = "STATICCHECK_EXTRA_TEST_FLAGS"
+)
+
 // StaticcheckFlagsText combines the configured production and test flags.
 //
 // An exact scope selects its enabled configured analyzer. Other scopes
@@ -34,9 +39,9 @@ import (
 //	STATICCHECK_EXTRA_FLAGS="-first" STATICCHECK_EXTRA_TEST_FLAGS="-second"
 func StaticcheckFlagsText() string {
 	configured := strings.TrimSpace(
-		os.Getenv("STATICCHECK_EXTRA_FLAGS") + " " + os.Getenv("STATICCHECK_EXTRA_TEST_FLAGS"),
+		os.Getenv(staticcheckExtraFlagsEnv) + " " + os.Getenv(staticcheckExtraTestFlagsEnv),
 	)
-	scope := os.Getenv("STATICCHECK_EXTRA_BASELINE_SCOPE_PATTERN")
+	scope := os.Getenv(StaticcheckScopePatternEnv)
 	if analyzer, exact := strings.CutSuffix(scope, ":"); exact && token.IsIdentifier(analyzer) {
 		for word := range strings.FieldsSeq(configured) {
 			name, value, flag := parseStaticcheckFlagWord(word)

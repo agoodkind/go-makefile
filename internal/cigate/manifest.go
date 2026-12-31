@@ -14,6 +14,13 @@ import (
 	"goodkind.io/go-makefile/internal/lint"
 )
 
+const (
+	lintGatesEnv      = "LINT_GATES"
+	jobLayoutEnv      = "GO_MK_JOB_LAYOUT"
+	ciQualityGateEnv  = "GO_MK_CI_QUALITY_GATE"
+	cgoToolchainIDEnv = "GO_MK_CGO_TOOLCHAIN_ID"
+)
+
 var (
 	errQualityGateRequired = errors.New("set GO_MK_CI_QUALITY_GATE to a quality gate target")
 	errCacheManifest       = errors.New(
@@ -36,7 +43,7 @@ func Run(
 	defaultLintGates string,
 	now func() time.Time,
 ) int {
-	layout := layoutMode(os.Getenv("GO_MK_JOB_LAYOUT"))
+	layout := layoutMode(os.Getenv(jobLayoutEnv))
 	if layout == qualityGateLayout {
 		if err := writeGateManifest(
 			cacheManifest,
@@ -67,7 +74,7 @@ func writeGateManifest(
 	defaultLintGates string,
 	now time.Time,
 ) error {
-	target := os.Getenv("GO_MK_CI_QUALITY_GATE")
+	target := os.Getenv(ciQualityGateEnv)
 	if target == "" {
 		return errQualityGateRequired
 	}
@@ -77,7 +84,7 @@ func writeGateManifest(
 		return err
 	}
 
-	restoreCgo := gate.usesCgo && os.Getenv("GO_MK_CGO_TOOLCHAIN_ID") != ""
+	restoreCgo := gate.usesCgo && os.Getenv(cgoToolchainIDEnv) != ""
 	restoreLint := gate.restoresLintCache(defaultLintGates)
 	key, prefix := "", ""
 	if restoreLint {
@@ -120,7 +127,7 @@ func (gate entry) restoresLintCache(defaultLintGates string) bool {
 		return true
 	}
 
-	gates := strings.Fields(os.Getenv("LINT_GATES"))
+	gates := strings.Fields(os.Getenv(lintGatesEnv))
 	if len(gates) == 0 {
 		gates = strings.Fields(defaultLintGates)
 	}

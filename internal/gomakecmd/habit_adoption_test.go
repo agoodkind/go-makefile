@@ -49,7 +49,7 @@ func TestStaticcheckExtraBaselinesOlderTestFindingsOnce(t *testing.T) {
 		t,
 		consumerDir,
 		appliedNoticeFile,
-	); applied != "1\n2\n3\n14\n15\n16\n18\n19\n22\n24\n" {
+	); applied != "1\n2\n3\n14\n15\n16\n18\n19\n22\n24\n25\n" {
 		t.Fatalf("applied notices = %q, want all notices", applied)
 	}
 
@@ -99,6 +99,43 @@ func TestStaticcheckExtraDoesNotBaselineAConsumerNewerThanTheNotice(t *testing.T
 		statErr,
 	) {
 		t.Fatalf("baseline stat error = %v, want no baseline file", statErr)
+	}
+}
+
+func TestEnvKeyNoticePreservesOnlyExistingFindings(t *testing.T) {
+	t.Parallel()
+	const adopted = "2026-12-25T00:00:00Z"
+	const source = "package widget\n\nimport \"os\"\n\nfunc mode() string { return os.Getenv(\"APP_MODE\") }\n"
+	consumerDir := newConsumerRepository(t, adopted)
+	writeConsumerFile(t, consumerDir, "widget/mode.go", source)
+	runConsumerGit(t, consumerDir, adopted, "add", "widget/mode.go")
+	runConsumerGit(t, consumerDir, adopted, "commit", "-m", "Read the application mode")
+	args := []string{
+		"staticcheck-extra",
+		"STATICCHECK_EXTRA_FLAGS=-env_key_constants",
+		"STATICCHECK_EXTRA_TEST_FLAGS=",
+	}
+	output, err := runConsumerMake(consumerDir, args...)
+	if err != nil {
+		t.Fatalf("existing environment key: %v\n%s", err, output)
+	}
+
+	if baseline := readConsumerFile(t, consumerDir, baselineFileName); !strings.Contains(
+		baseline,
+		"APP_MODE",
+	) {
+		t.Fatalf("missing original finding: %s", baseline)
+	}
+
+	writeConsumerFile(
+		t,
+		consumerDir,
+		"widget/mode.go",
+		source+"\nfunc level() string { return os.Getenv(\"APP_LEVEL\") }\n",
+	)
+	output, err = runConsumerMake(consumerDir, args...)
+	if err == nil || !strings.Contains(output, "APP_LEVEL") {
+		t.Fatalf("expected a new environment key violation: %s", output)
 	}
 }
 

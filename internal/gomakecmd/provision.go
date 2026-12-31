@@ -26,6 +26,14 @@ import (
 )
 
 const (
+	devDirEnv       = "GO_MK_DEV_DIR"
+	provisionedEnv  = "_GO_MK_PROVISIONED"
+	modulesEnv      = "GO_MK_MODULES"
+	codeloadBaseEnv = "GO_MK_CODELOAD_BASE"
+	apiRefEnv       = "GO_MK_API_REF"
+)
+
+const (
 	errProvisionAssets           sentinelError = "cannot provision Go Makefile assets"
 	errMissingProvisionedAsset   sentinelError = "error: _GO_MK_PROVISIONED=1 but .make is missing a required asset"
 	errIncompleteProvisionAssets sentinelError = "provisioned assets are incomplete"
@@ -78,8 +86,8 @@ func runProvision() int {
 }
 
 func loadProvisionConfig() provisionConfig {
-	modules := strings.Fields(strings.TrimSpace(os.Getenv("GO_MK_MODULES")))
-	codeloadBase := strings.TrimSpace(os.Getenv("GO_MK_CODELOAD_BASE"))
+	modules := strings.Fields(strings.TrimSpace(os.Getenv(modulesEnv)))
+	codeloadBase := strings.TrimSpace(os.Getenv(codeloadBaseEnv))
 	if codeloadBase == "" {
 		codeloadBase = defaultCodeloadBase
 	}
@@ -89,7 +97,7 @@ func loadProvisionConfig() provisionConfig {
 		apiRepo = defaultProvisionRepo
 	}
 
-	apiRef := strings.TrimSpace(os.Getenv("GO_MK_API_REF"))
+	apiRef := strings.TrimSpace(os.Getenv(apiRefEnv))
 	if apiRef == "" {
 		apiRef = defaultProvisionRef
 	}
@@ -97,9 +105,9 @@ func loadProvisionConfig() provisionConfig {
 	return provisionConfig{
 		apiRepo:      apiRepo,
 		apiRef:       apiRef,
-		devDir:       strings.TrimSpace(os.Getenv("GO_MK_DEV_DIR")),
+		devDir:       strings.TrimSpace(os.Getenv(devDirEnv)),
 		modules:      modules,
-		provisioned:  strings.TrimSpace(os.Getenv("_GO_MK_PROVISIONED")) == "1",
+		provisioned:  strings.TrimSpace(os.Getenv(provisionedEnv)) == "1",
 		codeloadBase: strings.TrimRight(codeloadBase, "/"),
 	}
 }
@@ -288,6 +296,7 @@ func installProvisionFromDevDir(cfg provisionConfig) error {
 
 func installProvisionFromStage(stageDir string, cfg provisionConfig) error {
 	dir := provisionDir()
+
 	for _, assetName := range provisionRequiredAssets(cfg) {
 		sourcePath := filepath.Join(stageDir, assetName)
 		targetPath := filepath.Join(dir, assetName)

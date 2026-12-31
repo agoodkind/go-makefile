@@ -12,6 +12,8 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
+const goCacheEnv = "GOCACHE"
+
 func fileName(pass *analysis.Pass, pos token.Pos) string {
 	return filepath.ToSlash(pass.Fset.Position(pos).Filename)
 }
@@ -62,7 +64,7 @@ func isGoBuildCacheDescriptorPath(path string) bool {
 		return false
 	}
 
-	if gocache := os.Getenv("GOCACHE"); gocache != "" {
+	if gocache := os.Getenv(goCacheEnv); gocache != "" {
 		if pathIsWithin(slashPath, filepath.ToSlash(filepath.Clean(gocache))) {
 			return true
 		}

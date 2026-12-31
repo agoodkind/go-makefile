@@ -30,6 +30,8 @@ import (
 	"strings"
 )
 
+const reuseOutputsEnv = "GO_MK_REUSE_OUTPUTS"
+
 // reuseStampVersion changes whenever the fingerprint's meaning changes, so a
 // stamp written by an older engine can never satisfy a newer one.
 const reuseStampVersion = "1"
@@ -116,7 +118,7 @@ type reuseRecord struct {
 // reuseEnabled reports whether the consumer opted into reuse. It is off
 // unless asked for, so no consumer changes behavior until it says so.
 func reuseEnabled() bool {
-	_, ok := reuseTruthyValues[strings.ToLower(strings.TrimSpace(os.Getenv("GO_MK_REUSE_OUTPUTS")))]
+	_, ok := reuseTruthyValues[strings.ToLower(strings.TrimSpace(os.Getenv(reuseOutputsEnv)))]
 
 	return ok
 }

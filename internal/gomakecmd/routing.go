@@ -13,6 +13,8 @@ import (
 	"github.com/google/shlex"
 )
 
+const disableAutoShadowEnv = "GO_MK_WORKSPACE_NO_AUTOSHADOW"
+
 const workspaceUseEnv = "GO_MK_WORKSPACE_USE"
 
 func runMakeWorkspace() int {
@@ -64,7 +66,7 @@ func prepareWorkspace(root string, declared []string) error {
 	}
 
 	slog.Warn("go list failed in parent workspace", "err", listErr, "output", string(output))
-	if os.Getenv("GO_MK_WORKSPACE_NO_AUTOSHADOW") != "" {
+	if os.Getenv(disableAutoShadowEnv) != "" {
 		writeStdout(
 			"go-mk-workspace: inherited go.work at " + inherited +
 				" does not cover this module. Run 'go work init .' or set GOWORK=off\n",

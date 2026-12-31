@@ -35,6 +35,8 @@ import (
 	"strings"
 )
 
+const includeNestedWorktreesEnv = "GO_MK_LINT_INCLUDE_NESTED_WORKTREES"
+
 const (
 	errGoPackageLoad         sentinelError = "cannot load a Go package"
 	errEmptyExcludedPackages sentinelError = "package filtering excluded every Go package"
@@ -57,7 +59,7 @@ const (
 // When GO_MK_LINT_INCLUDE_NESTED_WORKTREES=1 is set the function returns an
 // empty set, which makes the per-gate filter helpers a no-op.
 func nestedWorktreeRoots() (map[string]struct{}, error) {
-	if isTruthy(os.Getenv("GO_MK_LINT_INCLUDE_NESTED_WORKTREES")) {
+	if isTruthy(os.Getenv(includeNestedWorktreesEnv)) {
 		return map[string]struct{}{}, nil
 	}
 
@@ -237,6 +239,7 @@ func expandedPackageTargetsWithExcludes(
 
 func configuredExcludedPackages(excludeEnvKey string) []string {
 	var excludes []string
+
 	for _, raw := range strings.Fields(os.Getenv(globalExcludePackagesEnv)) {
 		excludes = append(excludes, normalizeExcludePattern(raw))
 	}
@@ -260,6 +263,7 @@ func normalizeExcludePattern(pattern string) string {
 
 func packageMatchesExclusion(relTarget string, importPath string, excludes []string) bool {
 	relNoDot := strings.TrimPrefix(relTarget, "./")
+
 	for _, excluded := range excludes {
 		if excluded == "" {
 			continue
