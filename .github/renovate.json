@@ -9,6 +9,7 @@
     "go.mk",
     "internal/checkrun/vulnerability.go",
     ".github/workflows/_ci.yml",
+    ".github/actions/install-golangci-lint/action.yml",
     "images/dmg/Dockerfile"
   ],
   "dependencyDashboard": {
@@ -45,6 +46,17 @@
       ],
       "matchStrings": [
         "(?:^|\\r?\\n)      golangci_lint_version:\\r?\\n(?: {8}[^\\r\\n]*\\r?\\n)*? {8}default: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "github.com/golangci/golangci-lint/v2",
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        ".github/actions/install-golangci-lint/action.yml"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)        version: (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)(?:\\r?\\n|$)"
       ],
       "depNameTemplate": "github.com/golangci/golangci-lint/v2",
       "datasourceTemplate": "go"

@@ -1,12 +1,14 @@
 package lint
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,6 +16,13 @@ import (
 
 //go:embed tools.json
 var toolPins []byte
+
+const (
+	golangciInstallOverride = "GOLANGCI_LINT_INSTALL"
+	golangciVersionCommand  = "version"
+	golangciShortFlag       = "--short"
+	versionPrefix           = "v"
+)
 
 type toolPin struct {
 	Override string `json:"override"`
@@ -56,12 +65,63 @@ func GolangciInstallSpec() (string, error) {
 	}
 
 	for _, pin := range pins {
-		if pin.Override == "GOLANGCI_LINT_INSTALL" {
+		if pin.Override == golangciInstallOverride {
 			return pin.spec(), nil
 		}
 	}
 
 	return "", errMissingGolangciPin
+}
+
+func pinnedGolangciVersion() (string, bool) {
+	spec, err := GolangciInstallSpec()
+	if err != nil {
+		return "", false
+	}
+
+	_, version, ok := strings.Cut(spec, installVersionSeparator)
+	version = strings.TrimPrefix(strings.TrimSpace(version), versionPrefix)
+	if !ok || version == "" {
+		return "", false
+	}
+
+	return version, true
+}
+
+func matchingPathGolangci(executable func(string) bool) (string, bool) {
+	want, ok := pinnedGolangciVersion()
+	if !ok {
+		return "", false
+	}
+
+	path, err := exec.LookPath(DefaultGolangciBinary)
+	if err != nil || !executable(path) {
+		return "", false
+	}
+
+	// #nosec G204 -- path resolves the pinned golangci-lint binary from PATH.
+	output, err := exec.CommandContext(
+		context.Background(),
+		path,
+		golangciVersionCommand,
+		golangciShortFlag,
+	).Output()
+	if err != nil {
+		return "", false
+	}
+
+	got := strings.TrimPrefix(strings.TrimSpace(string(output)), versionPrefix)
+	if got != want {
+		return "", false
+	}
+
+	slog.Info(
+		"reuse golangci-lint from PATH",
+		slog.String("path", path),
+		slog.String("version", got),
+	)
+
+	return path, true
 }
 
 // PrepareTools checks a direct GolangCI path or installs the pinned tools.
@@ -87,6 +147,10 @@ func PrepareTools(
 			return fmt.Errorf("%w: %s", errGolangciNotExecutable, binary)
 		}
 
+		return nil
+	}
+
+	if _, ok := matchingPathGolangci(executable); ok {
 		return nil
 	}
 
