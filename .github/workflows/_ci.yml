@@ -650,7 +650,7 @@ jobs:
         run: ${{ inputs.pre_make_commands }}
       - name: Install golangci-lint
         if: needs.prepare.outputs.run == 'true' && (matrix.install_golangci_lint || (inputs.test_uses_golangci_lint && matrix.command == 'make test'))
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         env:
           GOBIN: ${{ runner.temp }}/go-mk-golangci-bin
         with:
