@@ -16,11 +16,12 @@ func TestReleaseExportsCgoOptionalFromConsumerMakefile(t *testing.T) {
 	repoRoot := gomk.TestRepositoryRoot(t)
 
 	consumerDir := newReleaseMakeFixture(t)
+	bundledGoMK := writeBundledGoMKFixture(t, consumerDir)
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n_GO_MK_PROVISIONED := 1\n" +
 		"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
 		"BINARY := probe\nCMD := ./cmd/probe\n" +
 		"GO_MK_CGO_OPTIONAL := " + testAllowlistedCgoPackage + "\n" +
-		"include " + makeIncludePath(repoRoot, "go.mk") + "\n" +
+		"include " + bundledGoMK + "\n" +
 		"include " + makeIncludePath(repoRoot, "go-release.mk") + "\n" +
 		"probe-cgo-optional:\n\t@printf 'cgo_optional=%s\\n' \"$$GO_MK_CGO_OPTIONAL\"\n"
 	writeConsumerFile(t, consumerDir, "Makefile", makefile)
@@ -43,10 +44,11 @@ func TestReleaseExportsLibraryFromConsumerMakefile(t *testing.T) {
 	repoRoot := gomk.TestRepositoryRoot(t)
 
 	consumerDir := newReleaseMakeFixture(t)
+	bundledGoMK := writeBundledGoMKFixture(t, consumerDir)
 	makefile := "GO_MK_DEV_DIR := " + repoRoot + "\n_GO_MK_PROVISIONED := 1\n" +
 		"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
 		"LIBRARY := 1\n" +
-		"include " + makeIncludePath(repoRoot, "go.mk") + "\n" +
+		"include " + bundledGoMK + "\n" +
 		"include " + makeIncludePath(repoRoot, "go-release.mk") + "\n" +
 		"probe-library:\n\t@printf 'library=%s\\n' \"$$LIBRARY\"\n"
 	writeConsumerFile(t, consumerDir, "Makefile", makefile)

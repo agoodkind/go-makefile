@@ -109,11 +109,13 @@ func newConsumerRepository(t *testing.T, commitDate string) string {
 
 	consumerDir := t.TempDir()
 
+	bundledGoMK := writeBundledGoMKFixture(t, consumerDir)
 	files := map[string]string{
 		"go.mod":                "module example.com/consumer\n\ngo 1.26\n",
 		"widget/widget.go":      "package widget\n\nfunc Double(value int) int {\n\treturn value * 2\n}\n",
 		"widget/widget_test.go": "package widget\n\nimport \"testing\"\n\nfunc TestDouble(t *testing.T) {\n\tif Double(2) != 4 {\n\t\tt.Fatal(\"Double(2) != 4\")\n\t}\n}\n",
 		".make/golangci.yml":    "version: \"2\"\n",
+		".make/notices.txt":     gomk.ReadFixtureFile(t, filepath.Join(repoRoot, "notices.txt")),
 		".gitignore":            ".make/\n",
 		appliedNoticeFile:       "1\n",
 		"Makefile": "GO_MK_DEV_DIR := " + repoRoot + "\n" +
@@ -122,7 +124,7 @@ func newConsumerRepository(t *testing.T, commitDate string) string {
 			"GO_MK_BIN := $(CURDIR)/.make/go-mk\n" +
 			"STATICCHECK_EXTRA_BIN := " + builtTestAnalyzer(t, repoRoot) + "\n" +
 			"GOLANGCI_LINT := " + builtTestLinter(t) + "\n" +
-			"_GO_MK_PROVISIONED := 1\ninclude " + makeIncludePath(repoRoot, "go.mk") + "\n",
+			"_GO_MK_PROVISIONED := 1\ninclude " + bundledGoMK + "\n",
 	}
 	for name, content := range files {
 		writeConsumerFile(t, consumerDir, name, content)

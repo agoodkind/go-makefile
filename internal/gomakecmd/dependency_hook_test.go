@@ -101,6 +101,7 @@ func writeCgoHookCompilerFixture(t *testing.T, repoRoot string) string {
 
 	ccObservedPath := filepath.Join(workDir, "cc-observed.txt")
 	cxxObservedPath := filepath.Join(workDir, "cxx-observed.txt")
+	bundledGoMK := writeBundledGoMKFixture(t, workDir)
 	makefile := fmt.Sprintf(
 		`GO_MK_DEV_DIR := %s
 _GO_MK_PROVISIONED := 1
@@ -112,7 +113,7 @@ go-mk-cgo-dep-demolib:
 	@printf '%%s\n' "$$CXX" > "%s"
 `,
 		repoRoot,
-		makeIncludePath(repoRoot, "go.mk"),
+		bundledGoMK,
 		ccObservedPath,
 		cxxObservedPath,
 	)
@@ -223,6 +224,7 @@ func writeCgoPrereqFixture(t *testing.T, repoRoot string, declareDeps bool) stri
 		depTarget = "\ngo-mk-cgo-dep-demolib:\n\t@echo demolib-provisioned\n"
 	}
 
+	bundledGoMK := writeBundledGoMKFixture(t, workDir)
 	makefile := fmt.Sprintf(
 		`GO_MK_DEV_DIR := %s
 _GO_MK_PROVISIONED := 1
@@ -230,7 +232,7 @@ _GO_MK_PROVISIONED := 1
 %s`,
 		repoRoot,
 		depsLine,
-		makeIncludePath(repoRoot, "go.mk"),
+		bundledGoMK,
 		depTarget,
 	)
 	if err := os.WriteFile(
