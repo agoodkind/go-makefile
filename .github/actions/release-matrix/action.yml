@@ -19,10 +19,9 @@ runs:
   steps:
     - id: plan
       shell: bash
+      working-directory: ${{ github.action_path }}
       env:
-        PLATFORMS: ${{ inputs.platforms }}
-        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        RELEASE_PLATFORMS: ${{ inputs.platforms }}
+        RELEASE_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         DARWIN_RUNNER: ${{ inputs.darwin-runner }}
-      run: >-
-        jq -erf "$GITHUB_ACTION_PATH/platforms.jq"
-        "$GITHUB_ACTION_PATH/platforms.json" >> "$GITHUB_OUTPUT"
+      run: go run goodkind.io/go-makefile/cmd/go-mk release-matrix
