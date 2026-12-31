@@ -445,3 +445,55 @@ func TestMakeRejectsCallerOwnedRunFlagsInConsumerMakefile(t *testing.T) {
 		t.Fatalf("Make rejected GO_TEST_FLAGS with env GO_TEST_RUN_FLAGS: %v\n%s", goodErr, goodOut)
 	}
 }
+
+func TestMakeRejectsGitHubActionsConditionalInConsumerMakefile(t *testing.T) {
+	t.Parallel()
+
+	makePath, err := exec.LookPath("make")
+	if err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+
+	repoRoot := gomk.TestRepositoryRoot(t)
+	engine := gomk.BuiltTestEngine(t)
+
+	consumer := t.TempDir()
+	if err := os.Mkdir(filepath.Join(consumer, ".make"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeBundledGoMKFixture(t, consumer)
+	for _, name := range []string{"go-build.mk", "golangci.yml"} {
+		source := filepath.Join(repoRoot, name)
+		destination := filepath.Join(consumer, ".make", name)
+		copyMakeContractFile(t, source, destination)
+	}
+
+	makefilePath := filepath.Join(consumer, "Makefile")
+	badMakefile := "LIBRARY := 1\nifeq ($(GITHUB_ACTIONS),true)\nGO_TEST_FLAGS := -short\nendif\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(badMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	output, runErr := cmd.CombinedOutput()
+	if runErr == nil {
+		t.Fatalf("expected Make to reject GITHUB_ACTIONS conditional in Makefile:\n%s", output)
+	}
+
+	if !strings.Contains(string(output), "branches on GITHUB_ACTIONS") ||
+		!strings.Contains(string(output), "*_RUN_FLAGS") {
+		t.Fatalf("unexpected error output:\n%s", output)
+	}
+
+	commentMakefile := "# GITHUB_ACTIONS flags belong in CI workflow inputs.\nLIBRARY := 1\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(commentMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	okCmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	okOut, okErr := okCmd.CombinedOutput()
+	if okErr != nil {
+		t.Fatalf("Make rejected comment mentioning GITHUB_ACTIONS: %v\n%s", okErr, okOut)
+	}
+}

@@ -27,6 +27,7 @@ const (
 		"pass its path with -f"
 	errConflictingMakeRecipe sentinelError = "a Makefile replaces a shared recipe"
 	errCallerOwnedRunFlags   sentinelError = "a Makefile assigns a caller-owned run-flags variable"
+	errGitHubActionsBranch   sentinelError = "a Makefile branches on GITHUB_ACTIONS"
 )
 
 //go:embed makecontract-stop.mk
@@ -107,6 +108,10 @@ var makeRecipeWarning = regexp.MustCompile(
 
 var callerOwnedRunFlagsAssignment = regexp.MustCompile(
 	`^\s*(?:(?:export|override|private)\s+)*((?:GO_TEST|GO_VET|GOVULNCHECK|DEADCODE|GO_BUILD)_RUN_FLAGS)\s*(?:::=|:=|\?=|\+=|!=|=)`,
+)
+
+var githubActionsConditional = regexp.MustCompile(
+	`^\s*(?:else\s+)?(?:ifeq|ifneq|ifdef|ifndef)\b.*\bGITHUB_ACTIONS\b`,
 )
 
 var callerRunFlagsModuleReplacement = map[string]string{
@@ -547,6 +552,17 @@ func checkConsumerMakefileAssignments(path string) error {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
+		}
+
+		if githubActionsConditional.MatchString(line) {
+			return commandError{
+				kind: errGitHubActionsBranch,
+				message: fmt.Sprintf(
+					"%s:%d branches on GITHUB_ACTIONS. Pass CI-only flags through workflow inputs or *_RUN_FLAGS instead",
+					path,
+					index+1,
+				),
+			}
 		}
 
 		match := callerOwnedRunFlagsAssignment.FindStringSubmatch(line)
