@@ -154,6 +154,7 @@ endif
 
 GO_BUILD_OUTPUT ?= $(if $(strip $(CMD)),$(BINARY))
 GO_BUILD_FLAGS ?=
+GO_BUILD_RUN_FLAGS ?=
 GO_BUILD_OUTPUT_FLAGS ?= $(if $(strip $(GO_BUILD_OUTPUT)),-o "$(GO_BUILD_OUTPUT)")
 GO_BUILD_TARGETS ?= $(if $(strip $(CMD)),$(CMD),./...)
 GO_INSTALL_FLAGS ?= $(filter-out -o %,$(GO_BUILD_FLAGS))
@@ -165,6 +166,7 @@ __commands += deploy clean
 # Keep these inputs private when Make runs a project's prerequisites.
 build: export _GO_MK_INPUT_GO_BUILD_OUTPUT_FLAGS = $(GO_BUILD_OUTPUT_FLAGS)
 build: export _GO_MK_INPUT_GO_BUILD_FLAGS = $(GO_BUILD_FLAGS)
+build: export _GO_MK_INPUT_GO_BUILD_RUN_FLAGS = $(GO_BUILD_RUN_FLAGS)
 build: export _GO_MK_INPUT_GO_BUILD_TARGETS = $(GO_BUILD_TARGETS)
 deploy: export _GO_MK_INPUT_GO_INSTALL_FLAGS = $(GO_INSTALL_FLAGS)
 deploy: export _GO_MK_INPUT_GO_INSTALL_TARGET = $(GO_INSTALL_TARGET)
@@ -179,9 +181,15 @@ endif
 # Tests and vulnerability checks
 
 export GO_TEST_TARGETS ?= ./...
+export GO_TEST_FLAGS ?=
+export GO_TEST_RUN_FLAGS ?=
 export GO_TEST_LDFLAGS ?=
 export GO_VET_TARGETS ?= ./...
+export GO_VET_FLAGS ?=
+export GO_VET_RUN_FLAGS ?=
 export GOVULNCHECK_TARGETS ?= ./...
+export GOVULNCHECK_FLAGS ?=
+export GOVULNCHECK_RUN_FLAGS ?=
 export GOVULNCHECK_INSTALL ?= golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # Mutation testing
@@ -243,6 +251,8 @@ export GOCYCLO_EXCLUDE_PATHS ?=
 
 export DEADCODE_INSTALL ?= golang.org/x/tools/cmd/deadcode@latest
 export DEADCODE_TARGETS ?= ./...
+export DEADCODE_FLAGS ?=
+export DEADCODE_RUN_FLAGS ?=
 export DEADCODE_BASELINE ?= .deadcode-baseline.txt
 export DEADCODE_DEFAULT_EXCLUDE_PATHS ?= _test\.go:
 export DEADCODE_EXCLUDE_PATHS ?=

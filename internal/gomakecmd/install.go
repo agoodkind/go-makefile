@@ -168,6 +168,13 @@ func loadInstallConfig() (installConfig, error) {
 		return installConfig{}, recordOperationError("parse GO_BUILD_EXTRA_FLAGS", err)
 	}
 
+	runFlags, err := shlex.Split(os.Getenv(makeBuildRunFlagsEnv))
+	if err != nil {
+		return installConfig{}, recordOperationError("parse GO_BUILD_RUN_FLAGS", err)
+	}
+
+	extraFlags = append(extraFlags, runFlags...)
+
 	return installConfig{
 		bins:                 bins,
 		distDir:              distDir,

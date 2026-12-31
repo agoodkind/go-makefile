@@ -504,3 +504,55 @@ func assertMakeContractFailure(t *testing.T, consumer string, output []byte, com
 		}
 	}
 }
+
+func TestMakeRejectsCallerOwnedRunFlagsInConsumerMakefile(t *testing.T) {
+	t.Parallel()
+
+	makePath, err := exec.LookPath("make")
+	if err != nil {
+		t.Skipf("make unavailable: %v", err)
+	}
+
+	repoRoot := gomk.TestRepositoryRoot(t)
+	engine := gomk.BuiltTestEngine(t)
+
+	consumer := t.TempDir()
+	if err := os.Mkdir(filepath.Join(consumer, ".make"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"go.mk", "go-build.mk", "golangci.yml"} {
+		source := filepath.Join(repoRoot, name)
+		destination := filepath.Join(consumer, ".make", name)
+		copyMakeContractFile(t, source, destination)
+	}
+
+	makefilePath := filepath.Join(consumer, "Makefile")
+	badMakefile := "LIBRARY := 1\nGO_TEST_RUN_FLAGS := -short\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(badMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	output, runErr := cmd.CombinedOutput()
+	if runErr == nil {
+		t.Fatalf("expected Make to reject GO_TEST_RUN_FLAGS assignment in Makefile:\n%s", output)
+	}
+
+	if !strings.Contains(string(output), "assigns caller-owned GO_TEST_RUN_FLAGS") ||
+		!strings.Contains(string(output), "GO_TEST_FLAGS") {
+		t.Fatalf("unexpected error output:\n%s", output)
+	}
+
+	goodMakefile := "LIBRARY := 1\nGO_TEST_FLAGS := -timeout 20m\ninclude .make/go.mk\n"
+	if err := os.WriteFile(makefilePath, []byte(goodMakefile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	goodCmd := makeContractCommand(makePath, consumer, engine, repoRoot, []string{"help"})
+	goodCmd.Env = append(goodCmd.Env, "GO_TEST_RUN_FLAGS=-short -count=1")
+	goodOut, goodErr := goodCmd.CombinedOutput()
+	if goodErr != nil {
+		t.Fatalf("Make rejected GO_TEST_FLAGS with env GO_TEST_RUN_FLAGS: %v\n%s", goodErr, goodOut)
+	}
+}

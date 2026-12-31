@@ -149,11 +149,12 @@ GO_BUILD_TAGS          ?=
 GO_BUILD_TAGS_FLAG     := $(if $(strip $(GO_BUILD_TAGS)),-tags '$(GO_BUILD_TAGS)',)
 GO_BUILD_LDFLAGS_FLAG  := $(if $(strip $(GO_BUILD_LDFLAGS)),-ldflags '$(GO_BUILD_LDFLAGS)',)
 GO_BUILD_EXTRA_FLAGS   ?=
+GO_BUILD_RUN_FLAGS     ?=
 
 # Override go.mk's GO_BUILD_FLAGS so its `build` target picks up our ldflags
 # even when called via the legacy path. The standardized `build` below uses
 # the same vars.
-GO_BUILD_FLAGS := $(GO_BUILD_TAGS_FLAG) $(GO_BUILD_LDFLAGS_FLAG) $(GO_BUILD_EXTRA_FLAGS)
+GO_BUILD_FLAGS := $(GO_BUILD_TAGS_FLAG) $(GO_BUILD_LDFLAGS_FLAG) $(GO_BUILD_EXTRA_FLAGS) $(GO_BUILD_RUN_FLAGS)
 
 # Codesign: macOS-only, opt-in. Project sets BUNDLE_ID; identity is
 # auto-detected from the keychain or pinned via CERT_ID in config.mk.
@@ -186,6 +187,7 @@ export GO_BUILD_TAGS
 export GO_BUILD_CUSTOM_LDFLAGS
 export GO_BUILD_LDFLAGS
 export GO_BUILD_EXTRA_FLAGS
+export GO_BUILD_RUN_FLAGS
 export BUNDLE_ID
 export CODESIGN_IDENTITY
 export CODESIGN_TIMESTAMP
