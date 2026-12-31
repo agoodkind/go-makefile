@@ -480,6 +480,41 @@ func TestScaffoldUpdatesManagedMakefileHeaderIdempotently(t *testing.T) {
 	}
 }
 
+func TestScaffoldDetectsNestedModuleLayout(t *testing.T) {
+	repoDir := t.TempDir()
+	scaffoldGoldenEnvironment(t, repoDir)
+	gomk.InitializeFixtureRepository(t, repoDir)
+
+	canonical := gomk.ReadFixtureFile(t, filepath.Join(gomk.TestRepositoryRoot(t), "bootstrap.mk"))
+	gomk.WriteFixtureFile(t, filepath.Join(repoDir, "bootstrap.mk"), canonical)
+	gomk.WriteFixtureFile(t, filepath.Join(repoDir, ".gitignore"), ".gomk/\n.make/\n")
+
+	childDir := filepath.Join(repoDir, "adapters", "opensearch")
+	gomk.MakeFixtureDirectory(t, childDir)
+	writeScaffoldTestGoMod(t, childDir, "example.com/root/adapters/opensearch")
+
+	t.Chdir(childDir)
+
+	stdout, _ := runScaffoldForTestOutput(t, scaffoldOptions{forceLibrary: true, yes: true})
+	assertFileContains(t, filepath.Join(childDir, "Makefile"), "include ../../bootstrap.mk")
+
+	if _, err := os.Stat(filepath.Join(childDir, "bootstrap.mk")); !os.IsNotExist(err) {
+		t.Fatalf("expected no child bootstrap.mk, stat err = %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(childDir, ".github")); !os.IsNotExist(err) {
+		t.Fatalf("expected no child .github directory, stat err = %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(childDir, ".gitignore")); !os.IsNotExist(err) {
+		t.Fatalf("expected no child .gitignore, stat err = %v", err)
+	}
+
+	if !strings.Contains(stdout, "skipping bootstrap.mk (uses ../../bootstrap.mk)") {
+		t.Fatalf("stdout missing parent bootstrap skip:\n%s", stdout)
+	}
+}
+
 func TestScaffoldCommandDispatches(t *testing.T) {
 	repoDir := filepath.Join(t.TempDir(), "scaffold-cmd")
 	gomk.MakeFixtureDirectory(t, repoDir)

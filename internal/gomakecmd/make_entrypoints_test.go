@@ -99,10 +99,11 @@ func TestMakeEntryPoints(t *testing.T) {
 					}
 
 					context := struct {
-						Layout string
-						Binary string
-						Cmd    string
-						Vpkg   string
+						Layout           string
+						Binary           string
+						Cmd              string
+						Vpkg             string
+						BootstrapInclude string
 					}{
 						Layout: layout,
 						Binary: "probe",
@@ -147,6 +148,7 @@ func TestMakeEntryPoints(t *testing.T) {
 					provision.Dir = consumer
 					provision.Env = append(
 						os.Environ(),
+						"GO_MK_DIR=.gomk",
 						"GO_MK_DEV_DIR="+repoRoot,
 						"GO_MK_MODULES=go-build.mk go-release.mk",
 						"_GO_MK_PROVISIONED=",
@@ -159,6 +161,7 @@ func TestMakeEntryPoints(t *testing.T) {
 					command.Dir = consumer
 					command.Env = append(
 						os.Environ(),
+						"GO_MK_DIR=.gomk",
 						"GO_MK_DEV_DIR=",
 						"GO_MK_BIN="+engine,
 						"_GO_MK_PROVISIONED=1",
@@ -195,6 +198,7 @@ func TestMakeEntryPoints(t *testing.T) {
 									command.Dir = consumer
 									command.Env = append(
 										os.Environ(),
+										"GO_MK_DIR=.gomk",
 										"GO_MK_DEV_DIR=",
 										"GO_MK_BIN="+engine,
 										"_GO_MK_PROVISIONED=1",
