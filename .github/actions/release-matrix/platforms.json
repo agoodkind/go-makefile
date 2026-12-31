@@ -1,0 +1,8 @@
+{
+  "linux/amd64": {"runner": "ubuntu-24.04"},
+  "linux/arm64": {"runner": "ubuntu-24.04-arm"},
+  "freebsd/amd64": {"runner": "ubuntu-24.04"},
+  "freebsd/arm64": {"runner": "ubuntu-24.04"},
+  "darwin/amd64": {"runner": "ubuntu-24.04", "cc": "o64-clang", "cxx": "o64-clang++"},
+  "darwin/arm64": {"runner": "ubuntu-24.04", "cc": "oa64-clang", "cxx": "oa64-clang++"}
+}

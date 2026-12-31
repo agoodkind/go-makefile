@@ -5,6 +5,10 @@ name: Build
 on:
   workflow_call:
     inputs:
+      release_matrix:
+        description: Platform matrix from the shared release tag job.
+        type: string
+        default: ""
       cgo:
         description: Build with CGO_ENABLED=1.
         required: false
@@ -59,76 +63,25 @@ env:
 jobs:
   plan:
     name: Plan matrix
+    if: inputs.release_matrix == ''
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
-      module_suffix: ${{ steps.plan.outputs.module_suffix }}
     steps:
       - id: plan
-        env:
-          PLATFORMS: ${{ inputs.platforms }}
-          DARWIN_RUNNER: ${{ inputs.darwin_runner }}
-          WORKING_DIRECTORY: ${{ inputs.working_directory }}
-        # FreeBSD jobs cross-compile from Linux amd64. Darwin jobs use the
-        # cross compiler unless the caller supplies a macOS runner.
-        # A module suffix prevents artifact collisions across workflow calls.
-        run: |
-          module_slug="$(printf '%s' "${WORKING_DIRECTORY}" | sed -E 's/[^A-Za-z0-9]+/-/g; s/^-+//; s/-+$//')"
-          if [ -n "${module_slug}" ]; then
-            echo "module_suffix=-${module_slug}" >> "${GITHUB_OUTPUT}"
-          else
-            echo "module_suffix=" >> "${GITHUB_OUTPUT}"
-          fi
-          rows='[]'
-          for platform in ${PLATFORMS}; do
-            goos="${platform%%/*}"
-            goarch="${platform##*/}"
-            case "${goos}/${goarch}" in
-              linux/amd64)
-                row='{"goos":"linux","goarch":"amd64","runner":"ubuntu-24.04","container":"","cc":"","cxx":""}'
-                ;;
-              linux/arm64)
-                row='{"goos":"linux","goarch":"arm64","runner":"ubuntu-24.04-arm","container":"","cc":"","cxx":""}'
-                ;;
-              freebsd/amd64)
-                row='{"goos":"freebsd","goarch":"amd64","runner":"ubuntu-24.04","container":"","cc":"","cxx":""}'
-                ;;
-              freebsd/arm64)
-                row='{"goos":"freebsd","goarch":"arm64","runner":"ubuntu-24.04","container":"","cc":"","cxx":""}'
-                ;;
-              darwin/amd64)
-                if [ -n "${DARWIN_RUNNER}" ]; then
-                  row=$(jq -nc --arg r "${DARWIN_RUNNER}" '{goos:"darwin",goarch:"amd64",runner:$r,container:"",cc:"",cxx:""}')
-                else
-                  row='{"goos":"darwin","goarch":"amd64","runner":"ubuntu-24.04","container":"ghcr.io/agoodkind/darwin-cross-ccache:darwin-cross-v1.27.3-4.1","cc":"o64-clang","cxx":"o64-clang++"}'
-                fi
-                ;;
-              darwin/arm64)
-                if [ -n "${DARWIN_RUNNER}" ]; then
-                  row=$(jq -nc --arg r "${DARWIN_RUNNER}" '{goos:"darwin",goarch:"arm64",runner:$r,container:"",cc:"",cxx:""}')
-                else
-                  row='{"goos":"darwin","goarch":"arm64","runner":"ubuntu-24.04","container":"ghcr.io/agoodkind/darwin-cross-ccache:darwin-cross-v1.27.3-4.1","cc":"oa64-clang","cxx":"oa64-clang++"}'
-                fi
-                ;;
-              *)
-                echo "unsupported platform: ${platform}" >&2
-                exit 1
-                ;;
-            esac
-            rows=$(jq -c --argjson row "${row}" '. + [$row]' <<<"${rows}")
-          done
-          if [ "$(jq 'length' <<<"${rows}")" = "0" ]; then
-            echo "platforms resolved to an empty matrix" >&2
-            exit 1
-          fi
-          echo "matrix=$(jq -c '{include: .}' <<<"${rows}")" >> "${GITHUB_OUTPUT}"
+        uses: agoodkind/go-makefile/.github/actions/release-matrix@main
+        with:
+          platforms: ${{ inputs.platforms }}
+          working-directory: ${{ inputs.working_directory }}
+          darwin-runner: ${{ inputs.darwin_runner }}
 
   compile:
     name: ${{ matrix.goos }}/${{ matrix.goarch }}
     needs: plan
+    if: ${{ !cancelled() && (inputs.release_matrix != '' || needs.plan.result == 'success') }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(inputs.release_matrix || needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     steps:
@@ -330,6 +283,6 @@ jobs:
           key: ${{ steps.darwin-ccache-restore.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v7
         with:
-          name: build${{ needs.plan.outputs.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
+          name: build${{ matrix.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
           path: ${{ inputs.working_directory }}/dist
           if-no-files-found: error

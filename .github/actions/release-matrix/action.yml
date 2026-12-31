@@ -1,0 +1,28 @@
+name: Plan release platforms
+description: Select build runners and compilers for each requested release platform.
+inputs:
+  platforms:
+    description: Space-separated OS and architecture pairs.
+    required: true
+  working-directory:
+    description: Module directory for archive names.
+    required: true
+  darwin-runner:
+    description: Optional native macOS runner.
+    default: ""
+outputs:
+  matrix:
+    description: GitHub Actions matrix for compilation and packaging.
+    value: ${{ steps.plan.outputs.matrix }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        PLATFORMS: ${{ inputs.platforms }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        DARWIN_RUNNER: ${{ inputs.darwin-runner }}
+      run: >-
+        jq -erf "$GITHUB_ACTION_PATH/platforms.jq"
+        "$GITHUB_ACTION_PATH/platforms.json" >> "$GITHUB_OUTPUT"
