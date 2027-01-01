@@ -35,10 +35,9 @@ runs:
           ${{ inputs.working-directory }}/go.work.sum
 
     - name: Install go-mk bootstrap helper
-      shell: bash
-      env:
-        GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
-      run: bash "${GITHUB_ACTION_PATH}/../bootstrap/install.sh"
+      uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
 
     - name: Build go-mk cache manifest
       id: go-mk-cache

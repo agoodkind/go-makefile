@@ -30,10 +30,30 @@ runs:
       with:
         key: darwin-${{ inputs.goarch }}-${{ inputs.working-directory }}-${{ inputs.container }}-${{ inputs.cc }}
 
-    - name: Configure darwin cross compilers
+    - name: Create ccache masquerade directory
+      shell: bash
+      run: mkdir -p "${RUNNER_TEMP}/ccache-masquerade"
+
+    - name: Link cross C compiler to ccache
+      shell: bash
+      env:
+        CROSS_CC: ${{ inputs.cc }}
+      run: ln -sf "$(command -v ccache)" "${RUNNER_TEMP}/ccache-masquerade/${CROSS_CC}"
+
+    - name: Link cross C++ compiler to ccache
+      shell: bash
+      env:
+        CROSS_CXX: ${{ inputs.cxx }}
+      run: ln -sf "$(command -v ccache)" "${RUNNER_TEMP}/ccache-masquerade/${CROSS_CXX}"
+
+    - name: Prepend ccache masquerade directory to PATH
+      shell: bash
+      run: echo "${RUNNER_TEMP}/ccache-masquerade" >> "${GITHUB_PATH}"
+
+    - name: Export darwin cross compiler environment
       shell: bash
       env:
         TARGET_GOARCH: ${{ inputs.goarch }}
         CROSS_CC: ${{ inputs.cc }}
         CROSS_CXX: ${{ inputs.cxx }}
-      run: bash "${GITHUB_ACTION_PATH}/configure.sh"
+      run: printf 'GO_MK_TARGET_GOOS=darwin\nGO_MK_TARGET_GOARCH=%s\nGO_MK_CC=%s\nGO_MK_CXX=%s\n' "${TARGET_GOARCH}" "${CROSS_CC}" "${CROSS_CXX}" >> "${GITHUB_ENV}"

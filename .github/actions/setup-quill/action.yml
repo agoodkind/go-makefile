@@ -13,16 +13,14 @@ runs:
   using: composite
   steps:
     - name: Set up Go
-      id: setup-go
       uses: actions/setup-go@v7
       with:
         go-version-file: ${{ inputs.working-directory }}/go.mod
 
-    - name: Cache quill
-      uses: actions/cache@v6
-      with:
-        path: ~/go/bin/quill
-        key: quill-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ inputs.quill-version }}
+    - name: Add Go bin to PATH
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: echo "$(go env GOPATH)/bin" >> "${GITHUB_PATH}"
 
     - name: Install quill
       shell: bash
@@ -30,4 +28,4 @@ runs:
       env:
         GOFLAGS: ''
         QUILL_VERSION: ${{ inputs.quill-version }}
-      run: bash "${GITHUB_ACTION_PATH}/install.sh"
+      run: go install "github.com/anchore/quill/cmd/quill@${QUILL_VERSION}"

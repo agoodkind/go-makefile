@@ -66,10 +66,9 @@ runs:
         merge-multiple: true
 
     - name: Install go-mk bootstrap helper
-      shell: bash
-      env:
-        GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
-      run: bash "${GITHUB_ACTION_PATH}/../bootstrap/install.sh"
+      uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
 
     - name: Package
       shell: bash

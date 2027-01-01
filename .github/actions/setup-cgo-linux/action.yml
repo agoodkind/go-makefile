@@ -25,4 +25,4 @@ runs:
       shell: bash
       env:
         APT_PACKAGES: ${{ inputs.apt-packages }}
-      run: bash "${GITHUB_ACTION_PATH}/install.sh"
+      run: xargs -r sudo apt-get install --update -y -- <<< "${APT_PACKAGES}"
