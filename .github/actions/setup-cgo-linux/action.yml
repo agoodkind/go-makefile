@@ -1,0 +1,28 @@
+name: Set up Linux CGO toolchain
+description: Set up ccache and install requested apt packages for Linux CGO builds.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module for ccache key hashing.
+    default: '.'
+  goarch:
+    description: Target Linux GOARCH value.
+    required: true
+  apt-packages:
+    description: Space-separated apt packages to install alongside ccache.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Set up ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: linux-${{ inputs.goarch }}-${{ inputs.working-directory }}
+        create-symlink: true
+
+    - name: Install native build packages
+      shell: bash
+      env:
+        APT_PACKAGES: ${{ inputs.apt-packages }}
+      run: xargs -r sudo apt-get install --update -y -- <<< "${APT_PACKAGES}"

@@ -1,0 +1,59 @@
+name: Set up macOS CGO cross-compilation toolchain
+description: Configure ccache masquerade wrappers and environment variables inside goreleaser-cross for macOS CGO builds.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module for ccache key hashing.
+    default: '.'
+  goarch:
+    description: Target macOS GOARCH value.
+    required: true
+  container:
+    description: Cross-compilation container image identifier.
+    required: true
+  cc:
+    description: Cross C compiler binary name.
+    required: true
+  cxx:
+    description: Cross C++ compiler binary name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Trust workspace for git in container
+      shell: bash
+      run: git config --global --add safe.directory '*'
+
+    - name: Set up ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: darwin-${{ inputs.goarch }}-${{ inputs.working-directory }}-${{ inputs.container }}-${{ inputs.cc }}
+
+    - name: Create ccache masquerade directory
+      shell: bash
+      run: mkdir -p "${RUNNER_TEMP}/ccache-masquerade"
+
+    - name: Link cross C compiler to ccache
+      shell: bash
+      env:
+        CROSS_CC: ${{ inputs.cc }}
+      run: ln -sf "$(command -v ccache)" "${RUNNER_TEMP}/ccache-masquerade/${CROSS_CC}"
+
+    - name: Link cross C++ compiler to ccache
+      shell: bash
+      env:
+        CROSS_CXX: ${{ inputs.cxx }}
+      run: ln -sf "$(command -v ccache)" "${RUNNER_TEMP}/ccache-masquerade/${CROSS_CXX}"
+
+    - name: Prepend ccache masquerade directory to PATH
+      shell: bash
+      run: echo "${RUNNER_TEMP}/ccache-masquerade" >> "${GITHUB_PATH}"
+
+    - name: Export darwin cross compiler environment
+      shell: bash
+      env:
+        TARGET_GOARCH: ${{ inputs.goarch }}
+        CROSS_CC: ${{ inputs.cc }}
+        CROSS_CXX: ${{ inputs.cxx }}
+      run: printf 'GO_MK_TARGET_GOOS=darwin\nGO_MK_TARGET_GOARCH=%s\nGO_MK_CC=%s\nGO_MK_CXX=%s\n' "${TARGET_GOARCH}" "${CROSS_CC}" "${CROSS_CXX}" >> "${GITHUB_ENV}"

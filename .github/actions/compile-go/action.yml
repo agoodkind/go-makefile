@@ -1,0 +1,53 @@
+name: Compile a pure-Go module
+description: Compile one pure-Go module target with Go build caching and upload the compiled binary artifact.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module.
+    default: '.'
+  goos:
+    description: Target GOOS value.
+    required: true
+  goarch:
+    description: Target GOARCH value.
+    required: true
+  release-tag:
+    description: Release tag threaded through version stamping.
+    default: ''
+  artifact-name:
+    description: Uploaded GitHub Actions artifact name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: ${{ inputs.working-directory }}/go.mod
+        cache-dependency-path: |
+          ${{ inputs.working-directory }}/go.mod
+          ${{ inputs.working-directory }}/go.sum
+          ${{ inputs.working-directory }}/go.work
+          ${{ inputs.working-directory }}/go.work.sum
+
+    - name: Install go-mk bootstrap helper
+      uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Compile
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        RELEASE_PLATFORMS: ${{ inputs.goos }}/${{ inputs.goarch }}
+        CGO_ENABLED: '0'
+      run: make release-compile
+
+    - name: Upload compiled binaries
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/dist
+        if-no-files-found: error
