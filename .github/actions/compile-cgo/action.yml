@@ -25,7 +25,6 @@ runs:
   using: composite
   steps:
     - name: Set up Go
-      id: setup-go
       uses: actions/setup-go@v7
       with:
         go-version-file: ${{ inputs.working-directory }}/go.mod
@@ -34,13 +33,6 @@ runs:
           ${{ inputs.working-directory }}/go.sum
           ${{ inputs.working-directory }}/go.work
           ${{ inputs.working-directory }}/go.work.sum
-
-    - name: Fingerprint submodule pins
-      id: submodule-pins
-      shell: bash
-      run: |
-        pins="$(git submodule status --recursive | awk '{ print $1, $2 }' | sort)"
-        printf 'digest=%s\n' "$(printf '%s' "${pins}" | sha256sum | cut -d' ' -f1)" >> "${GITHUB_OUTPUT}"
 
     - name: Install go-mk bootstrap helper
       shell: bash
@@ -65,33 +57,18 @@ runs:
         path: ${{ steps.go-mk-cache.outputs.cgo_cache_paths }}
         key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.cgo_cache_key }}
 
-    - name: Identify Go build cache generation
-      id: go-build-generation
-      shell: bash
-      run: printf 'week=%s\nimage=%s\n' "$(date -u +%G-%V)" "${ImageOS:-}" >> "${GITHUB_OUTPUT}"
-
-    - name: Cache compiled Go packages
-      uses: actions/cache@v6
-      with:
-        path: ${{ runner.temp }}/go-mk-build-${{ inputs.artifact-name }}
-        key: ${{ format('go-mk-build-v1-{0}-{1}-{2}-{3}-compile-{4}-{5}-{6}-{7}-{8}-true-{9}-{10}-{11}', runner.os, runner.arch, steps.setup-go.outputs.go-version, steps.go-build-generation.outputs.image, inputs.working-directory, inputs.goos, inputs.goarch, inputs.toolchain-id, hashFiles(format('{0}/go.mod', inputs.working-directory), format('{0}/go.sum', inputs.working-directory), format('{0}/go.work', inputs.working-directory), format('{0}/go.work.sum', inputs.working-directory), format('{0}/Makefile', inputs.working-directory), '.gitmodules'), steps.submodule-pins.outputs.digest, steps.go-mk-cache.outputs.cgo_cache_key, steps.go-build-generation.outputs.week) }}
-        restore-keys: ${{ format('go-mk-build-v1-{0}-{1}-{2}-{3}-compile-{4}-{5}-{6}-{7}-{8}-true-{9}-{10}-', runner.os, runner.arch, steps.setup-go.outputs.go-version, steps.go-build-generation.outputs.image, inputs.working-directory, inputs.goos, inputs.goarch, inputs.toolchain-id, hashFiles(format('{0}/go.mod', inputs.working-directory), format('{0}/go.sum', inputs.working-directory), format('{0}/go.work', inputs.working-directory), format('{0}/go.work.sum', inputs.working-directory), format('{0}/Makefile', inputs.working-directory), '.gitmodules'), steps.submodule-pins.outputs.digest, steps.go-mk-cache.outputs.cgo_cache_key) }}
-
     - name: Compile
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
-        GOCACHE: ${{ runner.temp }}/go-mk-build-${{ inputs.artifact-name }}
+        GO_MK_TARGET_GOOS: ${{ inputs.goos }}
+        GO_MK_TARGET_GOARCH: ${{ inputs.goarch }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         RELEASE_PLATFORMS: ${{ inputs.goos }}/${{ inputs.goarch }}
         CGO_ENABLED: '1'
         GO_MK_CGO_CACHE_KEY: ${{ steps.go-mk-cache.outputs.cgo_cache_key }}
         GO_MK_CGO_CACHE_HIT: ${{ steps.cgo-cache.outputs.cache-hit }}
       run: make release-compile
-
-    - name: Show ccache stats
-      shell: bash
-      run: ccache --show-stats
 
     - name: Upload compiled binaries
       uses: actions/upload-artifact@v7

@@ -1,5 +1,5 @@
 name: Set up Linux CGO toolchain
-description: Install ccache and requested apt packages, cache ccache, and export Linux CGO environment variables.
+description: Set up ccache and install requested apt packages for Linux CGO builds.
 
 inputs:
   working-directory:
@@ -15,41 +15,14 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Set up ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: linux-${{ inputs.goarch }}-${{ inputs.working-directory }}
+        create-symlink: true
+
     - name: Install native build packages
       shell: bash
       env:
-        APT_PACKAGES: ccache ${{ inputs.apt-packages }}
-      run: |
-        read -r -a packages <<< "${APT_PACKAGES}"
-        sudo apt-get install --update -y "${packages[@]}"
-
-    - name: Fingerprint submodule pins
-      id: submodule-pins
-      shell: bash
-      run: |
-        pins="$(git submodule status --recursive | awk '{ print $1, $2 }' | sort)"
-        printf 'digest=%s\n' "$(printf '%s' "${pins}" | sha256sum | cut -d' ' -f1)" >> "${GITHUB_OUTPUT}"
-
-    - name: Cache ccache
-      uses: actions/cache@v6
-      with:
-        path: ~/.ccache
-        key: ccache-${{ runner.os }}-${{ runner.arch }}-release-linux-${{ inputs.goarch }}-${{ hashFiles(format('{0}/go.mod', inputs.working-directory), format('{0}/go.sum', inputs.working-directory), format('{0}/go.work', inputs.working-directory), format('{0}/go.work.sum', inputs.working-directory)) }}-${{ steps.submodule-pins.outputs.digest }}
-        restore-keys: |
-          ccache-${{ runner.os }}-${{ runner.arch }}-release-linux-${{ inputs.goarch }}-
-
-    - name: Configure ccache and target
-      shell: bash
-      env:
-        TARGET_GOARCH: ${{ inputs.goarch }}
-      run: |
-        {
-          echo "CCACHE_DIR=${HOME}/.ccache"
-          echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
-          echo "CCACHE_COMPILERCHECK=content"
-          echo "CCACHE_NOHASHDIR=true"
-          echo "CC=ccache gcc"
-          echo "CXX=ccache g++"
-          echo "GO_MK_TARGET_GOOS=linux"
-          echo "GO_MK_TARGET_GOARCH=${TARGET_GOARCH}"
-        } >> "${GITHUB_ENV}"
+        APT_PACKAGES: ${{ inputs.apt-packages }}
+      run: bash "${GITHUB_ACTION_PATH}/install.sh"
