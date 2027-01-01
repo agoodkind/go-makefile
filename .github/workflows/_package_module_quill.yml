@@ -1,0 +1,76 @@
+name: Package a Go module with Quill
+
+# GitHub records this reusable workflow as the signer of every archive.
+on:
+  workflow_call:
+    inputs:
+      working_directory:
+        description: Directory containing the module Makefile.
+        required: true
+        type: string
+      module_suffix:
+        description: Artifact suffix from the release tag job.
+        required: true
+        type: string
+      release_tag:
+        description: Tag from the release tag job.
+        required: true
+        type: string
+      platforms:
+        description: Space-separated OS and architecture pairs from the release tag job.
+        required: true
+        type: string
+      archive_format:
+        description: Archive format from the release tag job.
+        required: true
+        type: string
+      require_darwin_codesign:
+        description: Fail macOS packaging when signing material is absent.
+        type: boolean
+        default: false
+    secrets:
+      APPLE_DEVELOPER_ID_P12_BASE64:
+        required: false
+      APPLE_DEVELOPER_ID_P12_PASSWORD:
+        required: false
+      APPLE_NOTARY_KEY_BASE64:
+        required: false
+      APPLE_NOTARY_KEY_ID:
+        required: false
+      APPLE_NOTARY_ISSUER_ID:
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  package:
+    name: All platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: agoodkind/go-makefile/.github/actions/setup-quill@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
+      - uses: agoodkind/go-makefile/.github/actions/package-module@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
+          platforms: ${{ inputs.platforms }}
+          release-tag: ${{ inputs.release_tag }}
+          archive-format: ${{ inputs.archive_format }}
+          download-artifact-pattern: build${{ inputs.module_suffix }}-*
+          artifact-name: release${{ inputs.module_suffix }}-archives
+          require-darwin-codesign: ${{ inputs.require_darwin_codesign }}
+          quill-sign-p12: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          quill-sign-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          quill-notary-key: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          quill-notary-key-id: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          quill-notary-issuer: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
