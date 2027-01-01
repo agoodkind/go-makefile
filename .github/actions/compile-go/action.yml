@@ -1,0 +1,68 @@
+name: Compile a pure-Go module
+description: Compile one pure-Go module target with Go build caching and upload the compiled binary artifact.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module.
+    default: '.'
+  goos:
+    description: Target GOOS value.
+    required: true
+  goarch:
+    description: Target GOARCH value.
+    required: true
+  release-tag:
+    description: Release tag threaded through version stamping.
+    default: ''
+  artifact-name:
+    description: Uploaded GitHub Actions artifact name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      id: setup-go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: ${{ inputs.working-directory }}/go.mod
+        cache-dependency-path: |
+          ${{ inputs.working-directory }}/go.mod
+          ${{ inputs.working-directory }}/go.sum
+          ${{ inputs.working-directory }}/go.work
+          ${{ inputs.working-directory }}/go.work.sum
+
+    - name: Install go-mk bootstrap helper
+      shell: bash
+      env:
+        GO_MK_BOOTSTRAP_DIR: ${{ inputs.working-directory }}
+      run: bash "${GITHUB_ACTION_PATH}/../bootstrap/install.sh"
+
+    - name: Identify Go build cache generation
+      id: go-build-generation
+      shell: bash
+      run: printf 'week=%s\nimage=%s\n' "$(date -u +%G-%V)" "${ImageOS:-}" >> "${GITHUB_OUTPUT}"
+
+    - name: Cache compiled Go packages
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/go-mk-build-${{ inputs.artifact-name }}
+        key: ${{ format('go-mk-build-v1-{0}-{1}-{2}-{3}-compile-{4}-{5}-{6}-{7}-false-{8}', runner.os, runner.arch, steps.setup-go.outputs.go-version, steps.go-build-generation.outputs.image, inputs.working-directory, inputs.goos, inputs.goarch, hashFiles(format('{0}/go.mod', inputs.working-directory), format('{0}/go.sum', inputs.working-directory), format('{0}/go.work', inputs.working-directory), format('{0}/go.work.sum', inputs.working-directory), format('{0}/Makefile', inputs.working-directory), '.gitmodules'), steps.go-build-generation.outputs.week) }}
+        restore-keys: ${{ format('go-mk-build-v1-{0}-{1}-{2}-{3}-compile-{4}-{5}-{6}-{7}-false-', runner.os, runner.arch, steps.setup-go.outputs.go-version, steps.go-build-generation.outputs.image, inputs.working-directory, inputs.goos, inputs.goarch, hashFiles(format('{0}/go.mod', inputs.working-directory), format('{0}/go.sum', inputs.working-directory), format('{0}/go.work', inputs.working-directory), format('{0}/go.work.sum', inputs.working-directory), format('{0}/Makefile', inputs.working-directory), '.gitmodules')) }}
+
+    - name: Compile
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GOCACHE: ${{ runner.temp }}/go-mk-build-${{ inputs.artifact-name }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        RELEASE_PLATFORMS: ${{ inputs.goos }}/${{ inputs.goarch }}
+        CGO_ENABLED: '0'
+      run: make release-compile
+
+    - name: Upload compiled binaries
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.working-directory }}/dist
+        if-no-files-found: error

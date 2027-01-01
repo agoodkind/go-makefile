@@ -1,0 +1,67 @@
+name: Set up macOS CGO cross-compilation toolchain
+description: Configure ccache masquerade wrappers and environment variables inside goreleaser-cross for macOS CGO builds.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module for ccache key hashing.
+    default: '.'
+  goarch:
+    description: Target macOS GOARCH value.
+    required: true
+  container:
+    description: Cross-compilation container image identifier.
+    required: true
+  cc:
+    description: Cross C compiler binary name.
+    required: true
+  cxx:
+    description: Cross C++ compiler binary name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Trust workspace for git in container
+      shell: bash
+      run: git config --global --add safe.directory '*'
+
+    - name: Fingerprint submodule pins
+      id: submodule-pins
+      shell: bash
+      run: |
+        pins="$(git submodule status --recursive | awk '{ print $1, $2 }' | sort)"
+        printf 'digest=%s\n' "$(printf '%s' "${pins}" | sha256sum | cut -d' ' -f1)" >> "${GITHUB_OUTPUT}"
+
+    - name: Cache darwin ccache
+      uses: actions/cache@v6
+      with:
+        path: ~/.ccache
+        key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-release-darwin-${{ inputs.goarch }}-${{ inputs.container }}-${{ inputs.cc }}-${{ hashFiles(format('{0}/go.mod', inputs.working-directory), format('{0}/go.sum', inputs.working-directory), format('{0}/go.work', inputs.working-directory), format('{0}/go.work.sum', inputs.working-directory)) }}-${{ steps.submodule-pins.outputs.digest }}
+        restore-keys: |
+          ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-release-darwin-${{ inputs.goarch }}-${{ inputs.container }}-${{ inputs.cc }}-
+
+    - name: Configure darwin cross compilers
+      shell: bash
+      env:
+        TARGET_GOARCH: ${{ inputs.goarch }}
+        CROSS_CC: ${{ inputs.cc }}
+        CROSS_CXX: ${{ inputs.cxx }}
+      run: |
+        mkdir -p "${HOME}/.ccache"
+        wrapper_dir="${RUNNER_TEMP}/ccache-masquerade"
+        mkdir -p "${wrapper_dir}"
+        ccache_bin="$(command -v ccache)"
+        ln -sf "${ccache_bin}" "${wrapper_dir}/${CROSS_CC}"
+        ln -sf "${ccache_bin}" "${wrapper_dir}/${CROSS_CXX}"
+        echo "${wrapper_dir}" >> "${GITHUB_PATH}"
+        {
+          echo "CCACHE_DIR=${HOME}/.ccache"
+          echo "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CCACHE_NOHASHDIR=true"
+          echo "GO_MK_TARGET_GOOS=darwin"
+          echo "GO_MK_TARGET_GOARCH=${TARGET_GOARCH}"
+          echo "GO_MK_CC=${CROSS_CC}"
+          echo "GO_MK_CXX=${CROSS_CXX}"
+        } >> "${GITHUB_ENV}"
+        CCACHE_DIR="${HOME}/.ccache" ccache --zero-stats
