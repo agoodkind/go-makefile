@@ -10,6 +10,10 @@ release dry run) is described in [docs/ci/overview.md](docs/ci/overview.md). The
 grants and `secrets: inherit` a consumer's `ci.yml` must set to call it are in
 [docs/ci/caller.md](docs/ci/caller.md).
 
+## GitHub YAML files (`.github/**/*.yml` and `.github/**/*.yaml`)
+
+Do not add `if:` conditionals or shell `if` / `||` branches to any `.yml` or `.yaml` file under `.github/`, including workflows, reusable workflows, and composite actions. Split distinct triggers, platforms, or build modes into separate workflow files or separate composite actions (for example `compile-go` versus `compile-cgo`, or `setup-cgo-linux` versus `setup-cgo-darwin`) so every step in a file runs unconditionally.
+
 ## Local `replace` directives in `go.mod`
 
 The shared `golangci.yml` enables `gomoddirectives.replace-local: true` so
