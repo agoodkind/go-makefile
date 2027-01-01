@@ -1,7 +1,25 @@
 #!/usr/bin/env bash
-# This fake gh returns one release tag and accepts every release asset.
 set -euo pipefail
 
-if [[ "$2" == "list" ]]; then
-    printf 'installer-tag\n'
-fi
+case "$1 $2" in
+    "release list")
+        if [[ -n "${FAKE_BUNDLE-}" ]]; then
+            exit 4
+        fi
+        printf 'installer-tag\n'
+        ;;
+    "release verify-asset")
+        [[ -z "${FAKE_BUNDLE-}" ]]
+        ;;
+    "attestation verify")
+        [[ "$*" == *"--repo agoodkind/go-makefile --bundle $3.sigstore.json"* ]]
+        [[ "$*" == *"--cert-identity https://github.com/agoodkind/go-makefile/.github/workflows/_package.yml@refs/heads/main"* ]]
+        [[ "$*" == *"--source-ref refs/heads/main --source-digest 0123456789abcdef0123456789abcdef01234567" ]]
+        read -r BUNDLE <"$3.sigstore.json"
+        if [[ "$BUNDLE" != valid ]]; then
+            printf 'rejected test attestation\n' >&2
+            exit 1
+        fi
+        ;;
+    *) exit 1 ;;
+esac
