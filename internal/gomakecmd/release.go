@@ -270,7 +270,12 @@ func loadReleaseConfig() (releaseconfig.Config, error) {
 // this function always receives an explicit tuple) and is the single source of
 // truth the make hook is given.
 func cgoPrefixForTarget(workDir, osName, arch string) string {
-	return filepath.Join(workDir, ".make", "cgo", osName+"-"+arch)
+	dir := strings.TrimSpace(os.Getenv(dirEnv))
+	if dir == "" {
+		dir = defaultGoMKDir
+	}
+
+	return filepath.Join(workDir, dir, "cgo", osName+"-"+arch)
 }
 
 // provisionCgoDeps runs the cgo dependency hook for one build target.
