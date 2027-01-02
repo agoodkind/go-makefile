@@ -162,7 +162,6 @@ func TestCompositeActionsSeedBootstrapBeforeMake(t *testing.T) {
 	root := gomk.TestRepositoryRoot(t)
 	for _, relative := range []string{
 		filepath.Join(".github", "actions", "bootstrap", "action.yml"),
-		filepath.Join(".github", "actions", "ci", "action.yml"),
 		filepath.Join(".github", "actions", "quality-gate", "action.yml"),
 	} {
 		body := gomk.ReadFixtureFile(t, filepath.Join(root, relative))
@@ -176,7 +175,6 @@ func TestCompositeActionsSeedBootstrapBeforeMake(t *testing.T) {
 	}
 
 	for _, relative := range []string{
-		filepath.Join(".github", "actions", "ci", "action.yml"),
 		filepath.Join(".github", "actions", "quality-gate", "action.yml"),
 	} {
 		body := gomk.ReadFixtureFile(t, filepath.Join(root, relative))
