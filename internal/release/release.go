@@ -33,6 +33,7 @@ const (
 	stageAllInOne releaseStage = ""
 	stageTag      releaseStage = "tag"
 	stageCompile  releaseStage = "compile"
+	stageSign     releaseStage = "sign"
 	stagePackage  releaseStage = "package"
 	// stageBuild is the fused compile-and-package stage the earlier single build
 	// matrix drove. It is retained for the transition window while the shared
@@ -133,6 +134,8 @@ func (runner *Runner) Run(stage string, cfg releaseconfig.Config) error {
 		return runner.emitReleaseTag(cfg)
 	case stageCompile:
 		return runner.compileStage(cfg)
+	case stageSign:
+		return runner.signStage(cfg)
 	case stagePackage:
 		return runner.packageStage(cfg)
 	case stageBuild:
@@ -296,15 +299,12 @@ func (runner *Runner) compileStage(cfg releaseconfig.Config) error {
 	return nil
 }
 
-// packageStage signs, notarizes, and archives the binaries the compile stage
-// produced, without recompiling, tagging, or publishing. The package job runs
-// after the compile matrix and restores the compiled binaries into the dist
-// directory, so this consumes dist/<name>_<os>_<arch>/<name> and writes one
-// tar.gz per (binary, platform) pair for the publish stage. Signing is skipped
-// when no signing material is present, so a dry run still archives.
-func (runner *Runner) packageStage(cfg releaseconfig.Config) error {
+// signStage signs and notarizes compiled Darwin binaries in place without
+// compiling, archiving, tagging, or publishing. Signing skips when no signing
+// material is present unless RequireDarwinCodesign is set.
+func (runner *Runner) signStage(cfg releaseconfig.Config) error {
 	if cfg.Library {
-		slog.Info("release skip package", slog.String("reason", "library mode"))
+		slog.Info("release skip sign", slog.String("reason", "library mode"))
 
 		return nil
 	}
@@ -313,7 +313,20 @@ func (runner *Runner) packageStage(cfg releaseconfig.Config) error {
 		return err
 	}
 
-	if err := runner.SignDarwin(cfg); err != nil {
+	return runner.SignDarwin(cfg)
+}
+
+// packageStage archives compiled binaries without compiling, signing, tagging,
+// or publishing. It consumes dist/<name>_<os>_<arch>/<name> and writes one
+// archive per (binary, platform) pair for the publish stage.
+func (runner *Runner) packageStage(cfg releaseconfig.Config) error {
+	if cfg.Library {
+		slog.Info("release skip package", slog.String("reason", "library mode"))
+
+		return nil
+	}
+
+	if err := createReleaseDirectory(cfg.DistDir); err != nil {
 		return err
 	}
 
@@ -338,6 +351,10 @@ func createReleaseDirectory(path string) error {
 // packageStage, so it stays identical to running the two stages back to back.
 func (runner *Runner) buildStage(cfg releaseconfig.Config) error {
 	if err := runner.compileStage(cfg); err != nil {
+		return err
+	}
+
+	if err := runner.signStage(cfg); err != nil {
 		return err
 	}
 

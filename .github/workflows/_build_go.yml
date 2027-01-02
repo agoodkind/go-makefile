@@ -1,31 +1,40 @@
-name: Package a Go module with Quill
+name: Build pure-Go module
 
-# GitHub records this reusable workflow as the signer of every archive.
 on:
   workflow_call:
     inputs:
       working_directory:
-        description: Directory containing the module Makefile.
-        required: true
+        description: Directory containing the Go module.
+        required: false
         type: string
+        default: '.'
       module_suffix:
         description: Artifact suffix from the release tag job.
+        required: false
+        type: string
+        default: ''
+      platforms:
+        description: Space-separated os/arch targets to compile.
         required: true
         type: string
       release_tag:
-        description: Tag from the release tag job.
-        required: true
+        description: Tag threaded through version stamping.
+        required: false
         type: string
-      platforms:
-        description: Space-separated OS and architecture pairs from the release tag job.
-        required: true
+        default: ''
+      submodules:
+        description: Submodule checkout mode passed to actions/checkout.
+        required: false
         type: string
-      archive_format:
-        description: Archive format from the release tag job.
-        required: true
+        default: 'false'
+      quill_version:
+        description: Pinned anchore/quill version for macOS code signing.
+        required: false
         type: string
+        default: 'v0.7.1'
       require_darwin_codesign:
-        description: Fail macOS packaging when signing material is absent.
+        description: Fail macOS signing when Apple credentials are absent.
+        required: false
         type: boolean
         default: false
     secrets:
@@ -42,35 +51,40 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-  attestations: write
 
 jobs:
-  package:
+  build:
     name: All platforms
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - uses: agoodkind/go-makefile/.github/actions/setup-quill@main
-        with:
-          working-directory: ${{ inputs.working_directory }}
-      - uses: agoodkind/go-makefile/.github/actions/package-module@main
+          submodules: ${{ inputs.submodules }}
+      - name: Compile targets
+        uses: agoodkind/go-makefile/.github/actions/compile-go@main
         with:
           working-directory: ${{ inputs.working_directory }}
           platforms: ${{ inputs.platforms }}
           release-tag: ${{ inputs.release_tag }}
-          archive-format: ${{ inputs.archive_format }}
-          download-artifact-pattern: build${{ inputs.module_suffix }}-*
-          artifact-name: release${{ inputs.module_suffix }}-archives
+      - name: Sign macOS binaries
+        uses: agoodkind/go-makefile/.github/actions/sign-darwin@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
+          platforms: ${{ inputs.platforms }}
+          quill-version: ${{ inputs.quill_version }}
           require-darwin-codesign: ${{ inputs.require_darwin_codesign }}
           quill-sign-p12: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
           quill-sign-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
           quill-notary-key: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
           quill-notary-key-id: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           quill-notary-issuer: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+      - name: Upload compiled binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: build${{ inputs.module_suffix }}-all
+          path: ${{ inputs.working_directory }}/dist
+          if-no-files-found: error

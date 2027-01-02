@@ -10,6 +10,11 @@ on:
         description: Space-separated release platforms from the tag job.
         type: string
         required: true
+      artifact_pattern:
+        description: Artifact glob pattern containing the macOS release archives.
+        type: string
+        required: false
+        default: 'release-*'
     secrets:
       APPLE_DEVELOPER_ID_P12_BASE64:
         required: true
@@ -43,7 +48,7 @@ jobs:
           go-version-file: go.mod
       - uses: actions/download-artifact@v8
         with:
-          pattern: release*-darwin-*
+          pattern: ${{ inputs.artifact_pattern }}
           path: archives
           merge-multiple: true
       - name: Build go-mk

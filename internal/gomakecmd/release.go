@@ -57,6 +57,12 @@ const (
 	cgoCacheKeyEnv      = "GO_MK_CGO_CACHE_KEY"
 	cgoCacheHitEnv      = "GO_MK_CGO_CACHE_HIT"
 	crossCXXOverrideEnv = "GO_MK_CXX"
+	releaseBinariesEnv       = "RELEASE_BINARIES"
+	quillSignP12Env          = "QUILL_SIGN_P12"
+	requireDarwinCodesignEnv = "REQUIRE_DARWIN_CODESIGN"
+	quillVersionEnv          = "QUILL_VERSION"
+	defaultQuillVersion      = "v0.7.1"
+	quillModulePath          = "github.com/anchore/quill/cmd/quill"
 )
 
 // runRelease loads the release configuration and runs the requested stage. The
@@ -89,8 +95,53 @@ func runReleaseCompile() int {
 	return runReleaseStage("compile")
 }
 
+func runReleaseSign() int {
+	return runReleaseStage("sign")
+}
+
 func runReleasePackage() int {
 	return runReleaseStage("package")
+}
+
+func runInstallQuill() int {
+	return statusFromError(installQuillIfNeeded(os.Getenv, goEnvPath, runProcess))
+}
+
+func installQuillIfNeeded(
+	getenv func(string) string,
+	readGoEnv func(string) (string, error),
+	run func(string, []string, []string) error,
+) error {
+	signP12 := strings.TrimSpace(getenv(quillSignP12Env))
+	requireSign := strings.TrimSpace(getenv(requireDarwinCodesignEnv)) == envTrueValue
+	if signP12 == "" && !requireSign {
+		slog.Info("install quill skipped: QUILL_SIGN_P12 unset")
+
+		return nil
+	}
+
+	gopath, err := readGoEnv("GOPATH")
+	if err != nil {
+		return err
+	}
+
+	candidate := filepath.Join(gopath, "bin", "quill")
+	if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
+		slog.Info("install quill skipped: cached binary present", slog.String("path", candidate))
+
+		return nil
+	}
+
+	version := strings.TrimSpace(getenv(quillVersionEnv))
+	if version == "" {
+		version = defaultQuillVersion
+	}
+
+	return run(
+		"go",
+		[]string{"install", quillModulePath + "@" + version},
+		[]string{"GOFLAGS="},
+	)
 }
 
 func runReleaseDMG() int {
@@ -122,6 +173,12 @@ func runReleasePublish() int {
 }
 
 func runReleaseVerify() int {
+	if strings.TrimSpace(os.Getenv(releaseBinariesEnv)) == "" {
+		slog.Info("release verify skipped: RELEASE_BINARIES unset")
+
+		return 0
+	}
+
 	cfg, err := loadReleaseConfig()
 	if err != nil {
 		return statusFromError(err)

@@ -570,6 +570,8 @@ const TestGolangciCacheDirName = golangciCacheDirName
 var (
 	TestDecodeReuseSourceFiles = decodeReuseSourceFiles
 	TestNormalizeLdflags       = normalizeLdflags
+	TestInstallQuillIfNeeded   = installQuillIfNeeded
+	TestRunReleaseVerify       = runReleaseVerify
 )
 
 const TestReuseStampFile = reuseStampFile

@@ -343,7 +343,7 @@ export GO_MK_DEFAULT_PLATFORMS
 # Releases
 
 ifdef __release_module
-__commands += release release-tag release-compile release-package release-dmg release-publish release-verify go-mk-release-assets
+__commands += release release-tag release-compile release-sign install-quill release-package release-dmg release-publish release-verify go-mk-release-assets
 
 include $(GO_MK_DIR)/go-release.mk
 endif

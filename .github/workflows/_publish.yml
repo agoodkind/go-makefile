@@ -115,7 +115,9 @@ env:
 jobs:
   publish:
     name: Publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -170,32 +172,6 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: ${{ inputs.working_directory }}/dist/${{ inputs.checksums_file }}
-
-  verify:
-    name: Verify
-    needs: publish
-    if: inputs.binary != ''
-    runs-on: ubuntu-latest
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-          submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: ${{ inputs.working_directory }}/go.mod
-          cache-dependency-path: |
-            ${{ inputs.working_directory }}/go.mod
-            ${{ inputs.working_directory }}/go.sum
-            ${{ inputs.working_directory }}/go.work
-            ${{ inputs.working_directory }}/go.work.sum
-      - name: Install go-mk bootstrap helper
-        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
-        with:
-          working-directory: ${{ inputs.working_directory }}
       - name: Verify release assets
         env:
           RELEASE_BINARIES: ${{ inputs.binary }}

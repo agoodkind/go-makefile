@@ -206,8 +206,18 @@ func registerEngineCommands(root *cobra.Command) {
 			runReleaseCompile,
 		},
 		{
+			"release-sign",
+			"Sign and notarize compiled macOS release binaries with Quill",
+			runReleaseSign,
+		},
+		{
+			"install-quill",
+			"Install pinned anchore/quill when signing is enabled and no cached binary exists",
+			runInstallQuill,
+		},
+		{
 			"release-package",
-			"Sign, notarize, and archive compiled release binaries",
+			"Archive compiled release binaries",
 			runReleasePackage,
 		},
 		{
