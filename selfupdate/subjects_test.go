@@ -14,7 +14,7 @@ func TestModuleAttestationMatchesEachArchiveByNameAndDigest(t *testing.T) {
 	t.Parallel()
 
 	const (
-		workflow = "https://github.com/agoodkind/go-makefile/.github/workflows/_package_module_quill.yml@refs/heads/main"
+		workflow = "https://github.com/agoodkind/go-makefile/.github/workflows/_package_module.yml@refs/heads/main"
 		repo     = "agoodkind/tack"
 		linux    = "terraform-provider-tack_linux_amd64.tar.gz"
 		darwin   = "terraform-provider-tack_darwin_arm64.tar.gz"

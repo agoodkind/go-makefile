@@ -66,63 +66,38 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  plan:
-    name: Plan matrix
-    if: inputs.release_matrix == ''
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-    steps:
-      - id: plan
-        uses: agoodkind/go-makefile/.github/actions/release-matrix@main
-        with:
-          platforms: ${{ inputs.platforms }}
-          working-directory: ${{ inputs.working_directory }}
-
   package:
-    name: ${{ matrix.goos }}/${{ matrix.goarch }}
-    needs: plan
-    if: ${{ !cancelled() && (inputs.release_matrix != '' || needs.plan.result == 'success') }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(inputs.release_matrix || needs.plan.outputs.matrix) }}
+    name: All platforms
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: ${{ inputs.submodules }}
-      - uses: actions/setup-go@v7
-        id: setup-go
+      - id: plan
+        uses: agoodkind/go-makefile/.github/actions/release-matrix@main
         with:
-          go-version-file: ${{ inputs.working_directory }}/go.mod
-          cache-dependency-path: |
-            ${{ inputs.working_directory }}/go.mod
-            ${{ inputs.working_directory }}/go.sum
-            ${{ inputs.working_directory }}/go.work
-            ${{ inputs.working_directory }}/go.work.sum
+          platforms: ${{ inputs.platforms }}
+          working-directory: ${{ inputs.working_directory }}
       - name: Download compiled binaries
         uses: actions/download-artifact@v8
         with:
-          name: build${{ matrix.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
+          pattern: build${{ fromJSON(steps.plan.outputs.matrix).include[0].module_suffix }}-*
           path: ${{ inputs.working_directory }}/dist
-      - name: Restore quill
-        id: quill-cache
-        if: matrix.goos == 'darwin'
-        uses: actions/cache/restore@v6
+          merge-multiple: true
+      - name: Sign macOS binaries
+        uses: agoodkind/go-makefile/.github/actions/sign-darwin@main
         with:
-          path: ~/go/bin/quill
-          key: quill-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ inputs.quill_version }}
-      - name: Add Go bin to PATH
-        if: matrix.goos == 'darwin'
-        run: echo "$(go env GOPATH)/bin" >> "${GITHUB_PATH}"
-        working-directory: ${{ inputs.working_directory }}
-      - name: Install quill
-        if: matrix.goos == 'darwin' && steps.quill-cache.outputs.cache-hit != 'true'
-        env:
-          GOFLAGS: ""
-        run: go install github.com/anchore/quill/cmd/quill@${{ inputs.quill_version }}
-        working-directory: ${{ inputs.working_directory }}
+          working-directory: ${{ inputs.working_directory }}
+          platforms: ${{ inputs.platforms }}
+          quill-version: ${{ inputs.quill_version }}
+          require-darwin-codesign: ${{ inputs.require_darwin_codesign }}
+          quill-sign-p12: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
+          quill-sign-password: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
+          quill-notary-key: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          quill-notary-key-id: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          quill-notary-issuer: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
       - name: Install go-mk bootstrap helper
         uses: agoodkind/go-makefile/.github/actions/bootstrap@main
         with:
@@ -130,31 +105,19 @@ jobs:
       - name: Package
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
-          RELEASE_PLATFORMS: ${{ matrix.goos }}/${{ matrix.goarch }}
+          RELEASE_PLATFORMS: ${{ inputs.platforms }}
           RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
           RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
           RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version }}
-          REQUIRE_DARWIN_CODESIGN: ${{ inputs.require_darwin_codesign }}
-          QUILL_SIGN_P12: ${{ secrets.APPLE_DEVELOPER_ID_P12_BASE64 }}
-          QUILL_SIGN_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
-          QUILL_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
-          QUILL_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          QUILL_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
         run: make release-package
         working-directory: ${{ inputs.working_directory }}
-      - name: Save quill
-        if: matrix.goos == 'darwin' && steps.quill-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/go/bin/quill
-          key: ${{ steps.quill-cache.outputs.cache-primary-key }}
       - uses: agoodkind/go-makefile/.github/actions/attest-release@main
         with:
           directory: ${{ inputs.working_directory }}/dist
           extension: ${{ inputs.archive_format || 'tar.gz' }}
       - uses: actions/upload-artifact@v7
         with:
-          name: release${{ matrix.module_suffix }}-${{ matrix.goos }}-${{ matrix.goarch }}
+          name: release${{ fromJSON(steps.plan.outputs.matrix).include[0].module_suffix }}-archives
           path: |
             ${{ inputs.working_directory }}/dist/*.${{ inputs.archive_format || 'tar.gz' }}
             ${{ inputs.working_directory }}/dist/*.${{ inputs.archive_format || 'tar.gz' }}.sigstore.json

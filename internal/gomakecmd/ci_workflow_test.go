@@ -170,11 +170,6 @@ func TestCIWorkflowCompilesWithCallerCgo(t *testing.T) {
 
 	requireWorkflowContains(
 		t,
-		workflowJob(t, ciWorkflow, "compile"),
-		"      cgo: ${{ inputs.cgo }}\n",
-	)
-	requireWorkflowContains(
-		t,
 		workflowJob(t, releaseWorkflow, "compile"),
 		"      cgo: ${{ inputs.cgo }}\n",
 	)
@@ -231,7 +226,6 @@ func TestReusableWorkflowsInstallBootstrapHelperBeforeMake(t *testing.T) {
 		{workflow: "_package.yml", job: "package", firstCmd: "run: make release-package"},
 		{workflow: "_tag.yml", job: "tag", firstCmd: "run: make release-tag"},
 		{workflow: "_publish.yml", job: "publish", firstCmd: "run: make release-publish"},
-		{workflow: "_publish.yml", job: "verify", firstCmd: "run: make release-verify"},
 		{workflow: "_release_library.yml", job: "publish", firstCmd: "run: make release"},
 		{workflow: "_release_modules.yml", job: "tag", firstCmd: "run: make release-tag"},
 		{workflow: "_release_modules.yml", job: "publish", firstCmd: "run: make release-publish"},

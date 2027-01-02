@@ -1,5 +1,5 @@
 name: Compile a CGO module
-description: Compile one CGO Go module target with CGO dependency caching and Go build caching, then upload the binary artifact.
+description: Compile one CGO Go module target into dist with Go build caching.
 
 inputs:
   working-directory:
@@ -11,15 +11,15 @@ inputs:
   goarch:
     description: Target GOARCH value.
     required: true
-  toolchain-id:
-    description: Toolchain or container identifier for CGO cache keys.
-    default: ''
   release-tag:
     description: Release tag threaded through version stamping.
     default: ''
-  artifact-name:
-    description: Uploaded GitHub Actions artifact name.
-    required: true
+  cgo-cache-key:
+    description: Optional CGO dependency manifest key from cache-cgo-deps.
+    default: ''
+  cgo-cache-hit:
+    description: Optional CGO dependency cache hit flag from cache-cgo-deps.
+    default: ''
 
 runs:
   using: composite
@@ -39,23 +39,6 @@ runs:
       with:
         working-directory: ${{ inputs.working-directory }}
 
-    - name: Build go-mk cache manifest
-      id: go-mk-cache
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      env:
-        GO_MK_TARGET_GOOS: ${{ inputs.goos }}
-        GO_MK_TARGET_GOARCH: ${{ inputs.goarch }}
-        GO_MK_CGO_TOOLCHAIN_ID: ${{ inputs.toolchain-id || format('{0}-{1}', runner.os, runner.arch) }}
-      run: make go-mk-cache-manifest
-
-    - name: Cache cgo dependencies
-      id: cgo-cache
-      uses: actions/cache@v6
-      with:
-        path: ${{ steps.go-mk-cache.outputs.cgo_cache_paths }}
-        key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.cgo_cache_key }}
-
     - name: Compile
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -65,13 +48,6 @@ runs:
         RELEASE_TAG: ${{ inputs.release-tag }}
         RELEASE_PLATFORMS: ${{ inputs.goos }}/${{ inputs.goarch }}
         CGO_ENABLED: '1'
-        GO_MK_CGO_CACHE_KEY: ${{ steps.go-mk-cache.outputs.cgo_cache_key }}
-        GO_MK_CGO_CACHE_HIT: ${{ steps.cgo-cache.outputs.cache-hit }}
+        GO_MK_CGO_CACHE_KEY: ${{ inputs.cgo-cache-key }}
+        GO_MK_CGO_CACHE_HIT: ${{ inputs.cgo-cache-hit }}
       run: make release-compile
-
-    - name: Upload compiled binaries
-      uses: actions/upload-artifact@v7
-      with:
-        name: ${{ inputs.artifact-name }}
-        path: ${{ inputs.working-directory }}/dist
-        if-no-files-found: error

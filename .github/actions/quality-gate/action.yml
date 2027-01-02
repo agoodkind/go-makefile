@@ -8,9 +8,6 @@ inputs:
   working-directory:
     description: Directory containing the Go module.
     default: .
-  cgo-toolchain-id:
-    description: Compiler identity from the job that saved the cgo dependency cache.
-    default: ''
   test-flags:
     description: Extra runtime flags passed to go test via GO_TEST_RUN_FLAGS.
     default: ''
@@ -42,17 +39,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         GO_MK_CI_QUALITY_GATE: ${{ inputs.gate }}
-        GO_MK_CGO_TOOLCHAIN_ID: ${{ inputs.cgo-toolchain-id }}
       run: make go-mk-quality-gate-manifest
-
-    - name: Restore cgo dependencies
-      if: >-
-        steps.manifest.outputs.restore_cgo == 'true' &&
-        steps.manifest.outputs.cgo_cache_enabled == 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: ${{ steps.manifest.outputs.cgo_cache_paths }}
-        key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.manifest.outputs.cgo_cache_key }}
 
     - name: Restore golangci-lint analysis
       id: lint-cache

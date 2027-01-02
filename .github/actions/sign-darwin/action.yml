@@ -1,0 +1,55 @@
+name: Sign and notarize macOS binaries
+description: Sign and notarize compiled macOS binaries in place with anchore/quill before artifact upload.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module.
+    default: '.'
+  platforms:
+    description: Space-separated os/arch targets containing macOS builds to sign.
+    required: true
+  quill-version:
+    description: Pinned anchore/quill version.
+    default: 'v0.7.1'
+  require-darwin-codesign:
+    description: Fail when macOS signing credentials are absent.
+    default: 'false'
+  quill-sign-p12:
+    description: Base64-encoded Apple Developer ID P12 certificate.
+    default: ''
+  quill-sign-password:
+    description: Password for the Apple Developer ID P12 certificate.
+    default: ''
+  quill-notary-key:
+    description: Base64-encoded Apple notary API private key.
+    default: ''
+  quill-notary-key-id:
+    description: Apple notary API key ID.
+    default: ''
+  quill-notary-issuer:
+    description: Apple notary API issuer ID.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Set up anchore/quill
+      uses: agoodkind/go-makefile/.github/actions/setup-quill@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
+        quill-version: ${{ inputs.quill-version }}
+        quill-sign-p12: ${{ inputs.quill-sign-p12 }}
+        require-darwin-codesign: ${{ inputs.require-darwin-codesign }}
+
+    - name: Sign and notarize macOS binaries
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RELEASE_PLATFORMS: ${{ inputs.platforms }}
+        REQUIRE_DARWIN_CODESIGN: ${{ inputs.require-darwin-codesign }}
+        QUILL_SIGN_P12: ${{ inputs.quill-sign-p12 }}
+        QUILL_SIGN_PASSWORD: ${{ inputs.quill-sign-password }}
+        QUILL_NOTARY_KEY: ${{ inputs.quill-notary-key }}
+        QUILL_NOTARY_KEY_ID: ${{ inputs.quill-notary-key-id }}
+        QUILL_NOTARY_ISSUER: ${{ inputs.quill-notary-issuer }}
+      run: make release-sign

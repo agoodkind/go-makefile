@@ -1,0 +1,78 @@
+name: CI checks (split runners)
+
+on:
+  workflow_call:
+    inputs:
+      working_directory:
+        description: Directory containing the Go module.
+        required: false
+        type: string
+        default: '.'
+      submodules:
+        description: Submodule checkout mode passed to actions/checkout.
+        required: false
+        type: string
+        default: 'false'
+      test_flags:
+        description: Extra runtime flags passed to go test via GO_TEST_RUN_FLAGS.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/go.mod
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - uses: agoodkind/go-makefile/.github/actions/install-golangci-lint@main
+      - name: Run build-check quality gate
+        uses: agoodkind/go-makefile/.github/actions/quality-gate@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
+          gate: build-check
+
+  test-and-build:
+    name: Test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/go.mod
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - name: Run unit tests
+        uses: agoodkind/go-makefile/.github/actions/quality-gate@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
+          gate: test
+          test-flags: ${{ inputs.test_flags }}
+      - name: Build binary
+        working-directory: ${{ inputs.working_directory }}
+        run: make build

@@ -20,24 +20,6 @@ inputs:
   binary-include-version:
     description: Append _v<version> to archived binary names.
     default: 'false'
-  require-darwin-codesign:
-    description: Fail macOS packaging when signing material is absent.
-    default: 'false'
-  quill-sign-p12:
-    description: Base64-encoded Apple Developer ID P12 certificate.
-    default: ''
-  quill-sign-password:
-    description: Password for the Apple Developer ID P12 certificate.
-    default: ''
-  quill-notary-key:
-    description: Base64-encoded Apple notary API private key.
-    default: ''
-  quill-notary-key-id:
-    description: Apple notary API key ID.
-    default: ''
-  quill-notary-issuer:
-    description: Apple notary API issuer ID.
-    default: ''
   download-artifact-pattern:
     description: Artifact name or glob pattern downloaded into working-directory/dist.
     required: true
@@ -79,12 +61,6 @@ runs:
         RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive-format }}
         RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive-include-version }}
         RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary-include-version }}
-        REQUIRE_DARWIN_CODESIGN: ${{ inputs.require-darwin-codesign }}
-        QUILL_SIGN_P12: ${{ inputs.quill-sign-p12 }}
-        QUILL_SIGN_PASSWORD: ${{ inputs.quill-sign-password }}
-        QUILL_NOTARY_KEY: ${{ inputs.quill-notary-key }}
-        QUILL_NOTARY_KEY_ID: ${{ inputs.quill-notary-key-id }}
-        QUILL_NOTARY_ISSUER: ${{ inputs.quill-notary-issuer }}
       run: make release-package
 
     - name: Attest release archives

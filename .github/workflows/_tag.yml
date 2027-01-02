@@ -69,7 +69,7 @@ env:
 jobs:
   tag:
     name: Tag
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       tag: ${{ steps.tag.outputs.tag }}

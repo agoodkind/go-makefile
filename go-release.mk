@@ -54,7 +54,7 @@
 # Detached GPG signing reads GPG_PRIVATE_KEY (and optional GPG_PASSPHRASE), and
 # registry publication reads RELEASE_REGISTRY_TOKEN.
 
-.PHONY: release release-tag release-compile release-package release-dmg release-publish release-verify
+.PHONY: release release-tag release-compile release-sign install-quill release-package release-dmg release-publish release-verify
 
 BUNDLE_ID                           ?= $(if $(strip $(BINARY)),io.goodkind.$(BINARY),)
 GO_BUILD_CUSTOM_LDFLAGS             ?=
@@ -115,7 +115,7 @@ ifndef __go_mk_bundled
 release: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" release
 
-release-tag release-compile release-package release-dmg release-publish release-verify: | go-mk-bin
+release-tag release-compile release-sign install-quill release-package release-dmg release-publish release-verify: | go-mk-bin
 	@"$(__GO_MK_ENGINE)" $@
 
 .PHONY: go-mk-release-assets
@@ -134,7 +134,7 @@ endif
 ifneq ($(strip $(GO_MK_PREREQS)),)
 ifneq ($(strip $(LIBRARY)),1)
 release-compile: | $(GO_MK_PREREQS)
-ifeq ($(filter tag publish package,$(RELEASE_STAGE)),)
+ifeq ($(filter tag publish sign package,$(RELEASE_STAGE)),)
 release: | $(GO_MK_PREREQS)
 endif
 endif

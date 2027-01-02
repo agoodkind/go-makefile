@@ -1,4 +1,4 @@
-name: Package a Go module without macOS targets
+name: Package a Go module
 
 # GitHub records this reusable workflow as the signer of every archive.
 on:
@@ -6,12 +6,14 @@ on:
     inputs:
       working_directory:
         description: Directory containing the module Makefile.
-        required: true
+        required: false
         type: string
+        default: '.'
       module_suffix:
         description: Artifact suffix from the release tag job.
-        required: true
+        required: false
         type: string
+        default: ''
       release_tag:
         description: Tag from the release tag job.
         required: true
@@ -22,8 +24,24 @@ on:
         type: string
       archive_format:
         description: Archive format from the release tag job.
-        required: true
+        required: false
         type: string
+        default: ''
+      archive_include_version:
+        description: Include stripped release version in archive filenames.
+        required: false
+        type: boolean
+        default: false
+      binary_include_version:
+        description: Append _v<version> to archived binary names.
+        required: false
+        type: boolean
+        default: false
+      submodules:
+        description: Submodule checkout mode passed to actions/checkout.
+        required: false
+        type: string
+        default: 'false'
 
 permissions:
   contents: read
@@ -42,13 +60,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          submodules: ${{ inputs.submodules }}
       - uses: agoodkind/go-makefile/.github/actions/package-module@main
         with:
           working-directory: ${{ inputs.working_directory }}
           platforms: ${{ inputs.platforms }}
           release-tag: ${{ inputs.release_tag }}
           archive-format: ${{ inputs.archive_format }}
+          archive-include-version: ${{ inputs.archive_include_version }}
+          binary-include-version: ${{ inputs.binary_include_version }}
           download-artifact-pattern: build${{ inputs.module_suffix }}-*
           artifact-name: release${{ inputs.module_suffix }}-archives
-          # Reject macOS targets when the caller chose the workflow without Quill.
-          require-darwin-codesign: 'true'

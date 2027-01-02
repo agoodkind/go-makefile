@@ -1,0 +1,49 @@
+name: Cache CGO dependencies
+description: Compute the go-mk CGO dependency manifest and cache per-target native dependencies under .make/cgo.
+
+inputs:
+  working-directory:
+    description: Directory containing the Go module.
+    default: '.'
+  goos:
+    description: Target GOOS value.
+    required: true
+  goarch:
+    description: Target GOARCH value.
+    required: true
+  toolchain-id:
+    description: Toolchain or container identifier for CGO cache keys.
+    default: ''
+
+outputs:
+  cgo-cache-key:
+    description: Manifest hash for the restored or built CGO dependency prefix.
+    value: ${{ steps.go-mk-cache.outputs.cgo_cache_key }}
+  cgo-cache-hit:
+    description: Whether actions/cache restored the exact CGO dependency key.
+    value: ${{ steps.cgo-cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install go-mk bootstrap helper
+      uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+      with:
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Build go-mk cache manifest
+      id: go-mk-cache
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GO_MK_TARGET_GOOS: ${{ inputs.goos }}
+        GO_MK_TARGET_GOARCH: ${{ inputs.goarch }}
+        GO_MK_CGO_TOOLCHAIN_ID: ${{ inputs.toolchain-id || format('{0}-{1}', runner.os, runner.arch) }}
+      run: make go-mk-cache-manifest
+
+    - name: Cache CGO dependencies
+      id: cgo-cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.go-mk-cache.outputs.cgo_cache_paths }}
+        key: go-mk-cgo-${{ runner.os }}-${{ runner.arch }}-${{ github.repository_id }}-${{ steps.go-mk-cache.outputs.cgo_cache_key }}
