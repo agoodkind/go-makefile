@@ -1,0 +1,52 @@
+name: Publish release
+description: Publish archives and staged assets, attest checksums and verify release files.
+inputs:
+  release:
+    description: Release settings from the calling workflow.
+    required: true
+  GPG_PRIVATE_KEY:
+    description: Optional signing key.
+  GPG_PASSPHRASE:
+    description: Passphrase for signing checksums.
+  RELEASE_REGISTRY_TOKEN:
+    description: Optional registry credential.
+runs:
+  using: composite
+  steps:
+    - name: Publish
+      env:
+        GPG_PRIVATE_KEY: ${{ inputs.GPG_PRIVATE_KEY }}
+        GPG_PASSPHRASE: ${{ inputs.GPG_PASSPHRASE }}
+        RELEASE_REGISTRY_TOKEN: ${{ inputs.RELEASE_REGISTRY_TOKEN }}
+        RELEASE_PRERELEASE: ${{ fromJSON(inputs.release).prerelease }}
+        RELEASE_TAG: ${{ fromJSON(inputs.release).release_tag }}
+        RELEASE_TAG_FORMAT: ${{ fromJSON(inputs.release).tag_format }}
+        RELEASE_ARCHIVE_FORMAT: ${{ fromJSON(inputs.release).archive_format }}
+        RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ fromJSON(inputs.release).archive_include_version }}
+        RELEASE_BINARY_INCLUDE_VERSION: ${{ fromJSON(inputs.release).binary_include_version }}
+        RELEASE_CHECKSUMS_FILE: ${{ fromJSON(inputs.release).checksums_file }}
+        RELEASE_REQUIRE_GPG_SIGN: ${{ fromJSON(inputs.release).require_gpg_sign }}
+        RELEASE_REGISTRY_URL: ${{ fromJSON(inputs.release).registry_url }}
+        RELEASE_REGISTRY_ORG_ID: ${{ fromJSON(inputs.release).registry_org_id }}
+        RELEASE_REGISTRY_PACKAGE_NAME: ${{ fromJSON(inputs.release).registry_package_name }}
+        RELEASE_REGISTRY_PACKAGE_DESCRIPTION: ${{ fromJSON(inputs.release).registry_package_description }}
+        RELEASE_REGISTRY_PROTOCOLS: ${{ fromJSON(inputs.release).registry_protocols }}
+        RELEASE_DOWNLOAD_BASE_URL: ${{ fromJSON(inputs.release).download_base_url }}
+      shell: bash
+      run: make release-publish
+      working-directory: ${{ fromJSON(inputs.release).working_directory }}
+    - name: Attest checksums
+      uses: actions/attest@v4
+      with:
+        subject-path: ${{ fromJSON(inputs.release).working_directory }}/dist/${{ fromJSON(inputs.release).checksums_file }}
+    - name: Verify release assets
+      env:
+        RELEASE_BINARIES: ${{ fromJSON(inputs.release).binary }}
+        RELEASE_TAG: ${{ fromJSON(inputs.release).release_tag }}
+        RELEASE_PLATFORMS: ${{ fromJSON(inputs.release).platforms }}
+        RELEASE_ARCHIVE_FORMAT: ${{ fromJSON(inputs.release).archive_format }}
+        RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ fromJSON(inputs.release).archive_include_version }}
+        CHECKSUMS_FILE: ${{ fromJSON(inputs.release).checksums_file }}
+      shell: bash
+      run: make release-verify
+      working-directory: ${{ fromJSON(inputs.release).working_directory }}
