@@ -25,6 +25,8 @@ const (
 	cacheManifestOutputDelimiter                    = "__GO_MK_CACHE_OUTPUT__"
 	cacheManifestDelimiterRandomBytes               = 8
 	errEmptyCompilerCommand           sentinelError = "empty compiler command"
+	goMKDirEnv                                      = "GO_MK_DIR"
+	defaultGoMKDir                                  = ".make"
 )
 
 var cacheManifestTrackedPathspecs = []string{
@@ -321,7 +323,12 @@ func cgoCacheManifestPath(config cacheManifestConfig) string {
 		return ""
 	}
 
-	return cacheManifestAbsolutePath(filepath.Join(".make", "cgo", goos+"-"+goarch))
+	dir := strings.TrimSpace(config.getenv(goMKDirEnv))
+	if dir == "" {
+		dir = defaultGoMKDir
+	}
+
+	return cacheManifestAbsolutePath(filepath.Join(dir, "cgo", goos+"-"+goarch))
 }
 
 // lintCacheManifestPaths gives CI the cache paths for host, matrix, and
