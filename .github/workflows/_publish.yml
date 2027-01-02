@@ -24,7 +24,7 @@ on:
         type: string
         default: ""
       additional_artifacts:
-        description: Optional newline-separated artifact names or glob patterns to include in the GitHub Release.
+        description: Optional artifact name or glob pattern (for example darwin-images or deb-*) to include in the GitHub Release.
         required: false
         type: string
         default: ""
@@ -132,6 +132,7 @@ jobs:
         if: inputs.additional_artifacts != ''
         with:
           path: ${{ inputs.working_directory }}/dist/assets
+          pattern: ${{ inputs.additional_artifacts }}
           merge-multiple: false
       - uses: actions/setup-go@v7
         with:
