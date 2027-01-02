@@ -25,7 +25,6 @@ const (
 	cacheManifestOutputDelimiter                    = "__GO_MK_CACHE_OUTPUT__"
 	cacheManifestDelimiterRandomBytes               = 8
 	errEmptyCompilerCommand           sentinelError = "empty compiler command"
-	goMKDirEnv                                      = "GO_MK_DIR"
 	defaultGoMKDir                                  = ".make"
 )
 
@@ -323,7 +322,7 @@ func cgoCacheManifestPath(config cacheManifestConfig) string {
 		return ""
 	}
 
-	dir := strings.TrimSpace(config.getenv(goMKDirEnv))
+	dir := strings.TrimSpace(config.getenv(dirEnv))
 	if dir == "" {
 		dir = defaultGoMKDir
 	}

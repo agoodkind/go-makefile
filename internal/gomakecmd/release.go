@@ -270,7 +270,7 @@ func loadReleaseConfig() (releaseconfig.Config, error) {
 // this function always receives an explicit tuple) and is the single source of
 // truth the make hook is given.
 func cgoPrefixForTarget(workDir, osName, arch string) string {
-	dir := strings.TrimSpace(os.Getenv(goMKDirEnv))
+	dir := strings.TrimSpace(os.Getenv(dirEnv))
 	if dir == "" {
 		dir = defaultGoMKDir
 	}
