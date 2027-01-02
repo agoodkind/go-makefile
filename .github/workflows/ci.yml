@@ -22,3 +22,52 @@ jobs:
       id-token: write
       attestations: write
     secrets: inherit
+
+  upload:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-images
+          path: README.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-amd64
+          path: go.mod
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-arm64
+          path: go.sum
+
+  release-assets:
+    needs: upload
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - patterns: ""
+            files: ""
+          - patterns: darwin-images
+            files: README.md
+          - patterns: deb-*
+            files: go.mod go.sum
+          - patterns: |
+              deb-amd64
+              deb-arm64
+            files: go.mod go.sum
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/download-release-assets
+        id: download
+        with:
+          patterns: ${{ matrix.patterns }}
+      - name: Verify files selected for publication
+        env:
+          RELEASE_ADDITIONAL_ASSETS_DIR: ${{ steps.download.outputs.directory }}
+          RELEASE_ADDITIONAL_ARTIFACTS: ${{ steps.download.outputs.artifacts }}
+          EXPECTED_ASSETS: ${{ matrix.files }}
+        run: go test -tags=integration ./internal/release -run '^TestDownloadedReleaseAssets$'

@@ -214,6 +214,8 @@ func TestReleaseLibraryWorkflowAndCIDetectAreDeclarative(t *testing.T) {
 }
 
 func TestReusableWorkflowsInstallBootstrapHelperBeforeMake(t *testing.T) {
+	const publishAction = "uses: agoodkind/go-makefile/.github/actions/publish-release@main"
+
 	cases := []struct {
 		workflow string
 		job      string
@@ -225,7 +227,8 @@ func TestReusableWorkflowsInstallBootstrapHelperBeforeMake(t *testing.T) {
 		{workflow: "_build.yml", job: "compile", firstCmd: "run: make go-mk-cache-manifest"},
 		{workflow: "_package.yml", job: "package", firstCmd: "run: make release-package"},
 		{workflow: "_tag.yml", job: "tag", firstCmd: "run: make release-tag"},
-		{workflow: "_publish.yml", job: "publish", firstCmd: "run: make release-publish"},
+		{workflow: "_publish.yml", job: "publish", firstCmd: publishAction},
+		{workflow: "_publish_archives.yml", job: "publish", firstCmd: publishAction},
 		{workflow: "_release_library.yml", job: "publish", firstCmd: "run: make release"},
 		{workflow: "_release_modules.yml", job: "tag", firstCmd: "run: make release-tag"},
 		{workflow: "_release_modules.yml", job: "publish", firstCmd: "run: make release-publish"},

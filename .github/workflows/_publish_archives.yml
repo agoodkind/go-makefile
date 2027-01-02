@@ -1,0 +1,142 @@
+name: Publish archives
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Git tag computed by _tag.yml.
+        required: true
+        type: string
+      platforms:
+        description: Space-separated os/arch targets verified when binary is set.
+        required: false
+        type: string
+        default: ""
+      module_suffix:
+        description: Artifact suffix returned by _tag.yml.
+        required: false
+        type: string
+        default: ""
+      artifact_pattern:
+        description: Override artifact download pattern. Empty uses release<module_suffix>-*.
+        required: false
+        type: string
+        default: ""
+      prerelease:
+        description: Publish a GitHub prerelease.
+        required: false
+        type: boolean
+        default: false
+      submodules:
+        description: Submodule checkout mode passed straight to actions/checkout.
+        required: false
+        type: string
+        default: "false"
+      binary:
+        description: Binary asset prefix to verify after publish.
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: Directory where make targets run.
+        required: false
+        type: string
+        default: "."
+      tag_format:
+        description: Tag format (timestamp or semver). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      archive_format:
+        description: Archive format (tar.gz or zip). Empty keeps the Makefile default.
+        required: false
+        type: string
+        default: ""
+      archive_include_version:
+        description: Include the stripped release version in archive filenames.
+        required: false
+        type: boolean
+        default: false
+      binary_include_version:
+        description: Append _v<version> to archived binary names.
+        required: false
+        type: boolean
+        default: false
+      checksums_file:
+        description: Checksums filename resolved by _tag.yml.
+        required: false
+        type: string
+        default: "checksums.txt"
+      require_gpg_sign:
+        description: Fail publish when GPG_PRIVATE_KEY is absent.
+        required: false
+        type: boolean
+        default: false
+      registry_url:
+        description: Optional JSON:API v1 artifact registry base URL.
+        required: false
+        type: string
+        default: ""
+      registry_org_id:
+        description: Organization ID for artifact registry publication.
+        required: false
+        type: string
+        default: ""
+      registry_package_name:
+        description: Package name registered under the organization.
+        required: false
+        type: string
+        default: ""
+      registry_package_description:
+        description: Optional description for a newly created registry package.
+        required: false
+        type: string
+        default: ""
+      registry_protocols:
+        description: Protocol versions registered with each published version.
+        required: false
+        type: string
+        default: ""
+      download_base_url:
+        description: Override base URL for published archive and checksum downloads.
+        required: false
+        type: string
+        default: ""
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ inputs.working_directory }}/dist
+          pattern: ${{ inputs.artifact_pattern || format('release{0}-*', inputs.module_suffix) }}
+          merge-multiple: true
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.working_directory }}/go.mod
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/go.mod
+            ${{ inputs.working_directory }}/go.sum
+            ${{ inputs.working_directory }}/go.work
+            ${{ inputs.working_directory }}/go.work.sum
+      - name: Install go-mk bootstrap helper
+        uses: agoodkind/go-makefile/.github/actions/bootstrap@main
+        with:
+          working-directory: ${{ inputs.working_directory }}
+      - uses: agoodkind/go-makefile/.github/actions/publish-release@main
+        with:
+          release: ${{ toJSON(inputs) }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}

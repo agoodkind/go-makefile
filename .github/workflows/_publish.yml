@@ -1,5 +1,5 @@
 # This workflow downloads packaged release artifacts and optional extra artifacts such as Debian packages, publishes one immutable GitHub Release, and verifies release assets.
-name: Publish
+name: Publish archives and additional assets
 
 on:
   workflow_call:
@@ -24,7 +24,7 @@ on:
         type: string
         default: ""
       additional_artifacts:
-        description: Optional artifact name or glob pattern (for example darwin-images or deb-*) to include in the GitHub Release.
+        description: One artifact name or wildcard pattern per line, such as darwin-images or deb-*.
         required: false
         type: string
         default: ""
@@ -128,12 +128,6 @@ jobs:
           path: ${{ inputs.working_directory }}/dist
           pattern: ${{ inputs.artifact_pattern || format('release{0}-*', inputs.module_suffix) }}
           merge-multiple: true
-      - uses: actions/download-artifact@v8
-        if: inputs.additional_artifacts != ''
-        with:
-          path: ${{ inputs.working_directory }}/dist/assets
-          pattern: ${{ inputs.additional_artifacts }}
-          merge-multiple: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ inputs.working_directory }}/go.mod
@@ -142,44 +136,21 @@ jobs:
             ${{ inputs.working_directory }}/go.sum
             ${{ inputs.working_directory }}/go.work
             ${{ inputs.working_directory }}/go.work.sum
+      - name: Download additional release assets
+        id: additional-artifacts
+        uses: agoodkind/go-makefile/.github/actions/download-release-assets@main
+        with:
+          patterns: ${{ inputs.additional_artifacts }}
       - name: Install go-mk bootstrap helper
         uses: agoodkind/go-makefile/.github/actions/bootstrap@main
         with:
           working-directory: ${{ inputs.working_directory }}
-      - name: Publish
-        env:
-          RELEASE_PRERELEASE: ${{ inputs.prerelease }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          RELEASE_TAG_FORMAT: ${{ inputs.tag_format }}
-          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
-          RELEASE_BINARY_INCLUDE_VERSION: ${{ inputs.binary_include_version }}
-          RELEASE_CHECKSUMS_FILE: ${{ inputs.checksums_file }}
-          RELEASE_ADDITIONAL_ASSETS_DIR: dist/assets
-          RELEASE_ADDITIONAL_ARTIFACTS: ${{ inputs.additional_artifacts }}
-          RELEASE_REQUIRE_GPG_SIGN: ${{ inputs.require_gpg_sign }}
-          RELEASE_REGISTRY_URL: ${{ inputs.registry_url }}
-          RELEASE_REGISTRY_ORG_ID: ${{ inputs.registry_org_id }}
-          RELEASE_REGISTRY_PACKAGE_NAME: ${{ inputs.registry_package_name }}
-          RELEASE_REGISTRY_PACKAGE_DESCRIPTION: ${{ inputs.registry_package_description }}
-          RELEASE_REGISTRY_PROTOCOLS: ${{ inputs.registry_protocols }}
-          RELEASE_DOWNLOAD_BASE_URL: ${{ inputs.download_base_url }}
+      - uses: agoodkind/go-makefile/.github/actions/publish-release@main
+        with:
+          release: ${{ toJSON(inputs) }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           RELEASE_REGISTRY_TOKEN: ${{ secrets.RELEASE_REGISTRY_TOKEN }}
-        run: make release-publish
-        working-directory: ${{ inputs.working_directory }}
-      - name: Attest checksums
-        uses: actions/attest@v4
-        with:
-          subject-path: ${{ inputs.working_directory }}/dist/${{ inputs.checksums_file }}
-      - name: Verify release assets
         env:
-          RELEASE_BINARIES: ${{ inputs.binary }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          RELEASE_PLATFORMS: ${{ inputs.platforms }}
-          RELEASE_ARCHIVE_FORMAT: ${{ inputs.archive_format }}
-          RELEASE_ARCHIVE_INCLUDE_VERSION: ${{ inputs.archive_include_version }}
-          CHECKSUMS_FILE: ${{ inputs.checksums_file }}
-        run: make release-verify
-        working-directory: ${{ inputs.working_directory }}
+          RELEASE_ADDITIONAL_ASSETS_DIR: ${{ steps.additional-artifacts.outputs.directory }}
+          RELEASE_ADDITIONAL_ARTIFACTS: ${{ steps.additional-artifacts.outputs.artifacts }}

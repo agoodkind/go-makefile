@@ -1,0 +1,27 @@
+name: Download additional release assets
+description: Stage matching artifacts for go-mk without merging files from separate uploads.
+inputs:
+  patterns:
+    description: Supply one artifact name or wildcard pattern per line.
+    required: true
+outputs:
+  directory:
+    description: Parent directory for go-mk to scan.
+    value: ${{ steps.plan.outputs.root }}
+  artifacts:
+    description: Patterns that select directories within the staging directory.
+    value: ${{ steps.plan.outputs.directory || inputs.patterns }}
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        RELEASE_ADDITIONAL_ARTIFACTS: ${{ inputs.patterns }}
+      run: go run goodkind.io/go-makefile/cmd/download-release-assets
+    - uses: actions/download-artifact@v8
+      with:
+        path: ${{ steps.plan.outputs.root }}/${{ steps.plan.outputs.directory }}
+        pattern: ${{ steps.plan.outputs.pattern }}
+        merge-multiple: false
